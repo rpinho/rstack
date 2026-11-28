@@ -387,10 +387,11 @@ def cut_check(row, text, cfg, checks, cover=None):
             pass
     names = [n.strip() for n in os.environ.get('RH_SIGNATURE_NAMES', '').split(',') if n.strip()]
     found, stats = voice_cuts.check(text, cuts, incoming, banks, {k: cfg[k] for k in voice_cuts.defaults()}, names)
-    # 11-28 (Ricardo: "You try the best you can. It's the best effort."): when the banks lack his words, low coverage
-    # is a warning on every channel (x_reply first, then x_post and email, general 1128k and URGENT). A missing or
-    # unusable .cuts file still fails; near-duplicate and xlint stay hard.
-    low = [f for f in found if f.startswith(LOW_COVERAGE)]
+    # 11-28: low coverage was a warning on every channel for a few hours ("You try the best you can"). The same day
+    # Ricardo called two of the replies that went out under it AI slop (30-45% word cover; "your quality degraded
+    # ... when we removed the guard"), so for x_post and x_reply VOICE_CUTS_WORDS/PAIRS are hard again (general
+    # 1128n). Email keeps the warning for now. A missing or unusable .cuts file fails everywhere.
+    low = [f for f in found if f.startswith(LOW_COVERAGE)] if row.get('channel') not in X_PUBLIC else []
     found = [f for f in found if f not in low]
     checks['cuts'] += found
     if cover is not None and stats and not found:

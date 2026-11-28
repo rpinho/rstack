@@ -252,29 +252,26 @@ def test_outreach_lint_refuses_plural_even_with_cuts_off(env, banks, tmp_path):
     assert 'VOICE_PLURAL' not in cli(root, 'lint', 'test', ident)[1]
 
 
-def test_low_coverage_is_best_effort_on_every_channel(env, banks, tmp_path, capsys):
-    """11-28 (Ricardo: "You try the best you can. It's the best effort."): when the banks lack his words, a draft with
-    a .cuts file whose coverage is low lints with a warning on x_reply, x_post and email; a missing .cuts still fails."""
+def test_low_coverage_is_hard_on_x_and_a_warning_for_email(env, banks, tmp_path, capsys):
+    """11-28 (general 1128n, Ricardo: "your quality degraded ... when we removed the guard"): a 30%-cover X reply or
+    post is refused again; a reply cut from a line he dictated passes; email keeps the best-effort warning."""
     text = 'Fascinating work, I wonder how this generalizes to other settings.'
-    ident, path = draft(env, text, to='@someone', channel='x_reply')
-    assert 'VOICE_CUTS_MISSING' in cli(env[0], 'lint', 'test', ident)[1]
-    Path(str(path) + '.cuts').write_text('v2:2\n')
-    rc, out, _ = cli(env[0], 'lint', 'test', ident)
-    assert 'best effort (Ricardo 11-28), not a block: VOICE_CUTS_WORDS' in out
-    assert not any(line.startswith('FAIL') and 'VOICE_CUTS' in line for line in out.splitlines())
-    for channel, to in (('email', 'Contact Alpha'), ('x_post', '@someone')):
-        other, other_path = draft(env, text, to=to, channel=channel)
-        assert 'VOICE_CUTS_MISSING' in cli(env[0], 'lint', 'test', other)[1]
-        Path(str(other_path) + '.cuts').write_text('v2:2\n')
-        out = cli(env[0], 'lint', 'test', other)[1]
-        assert 'best effort (Ricardo 11-28), not a block: VOICE_CUTS_WORDS' in out, channel
-        assert not any(line.startswith('FAIL') and 'VOICE_CUTS' in line for line in out.splitlines()), channel
-    # The voice-cuts command: --best-effort turns only low coverage into a WARN.
+    for channel in ('x_reply', 'x_post'):
+        ident, path = draft(env, text, to='@someone', channel=channel)
+        Path(str(path) + '.cuts').write_text('v2:2\n')
+        out = cli(env[0], 'lint', 'test', ident)[1]
+        assert 'VOICE_CUTS_WORDS' in out and 'best effort' not in out and 'FAIL' in out, channel
+    good, good_path = draft(env, "Probably, but I'm not sure it matters for small runs.", to='@someone', channel='x_reply')
+    Path(str(good_path) + '.cuts').write_text('v2:4\n')
+    out = cli(env[0], 'lint', 'test', good)[1]
+    assert 'VOICE_CUTS' not in out, out
+    mail, mail_path = draft(env, text, to='Contact Alpha', channel='email')
+    Path(str(mail_path) + '.cuts').write_text('v2:2\n')
+    assert 'best effort (Ricardo 11-28), not a block: VOICE_CUTS_WORDS' in cli(env[0], 'lint', 'test', mail)[1]
+    # The voice-cuts command stays strict unless --best-effort is passed.
     reply = tmp_path / 'reply.txt'
     reply.write_text(text)
     (tmp_path / 'reply.txt.cuts').write_text('v2:2')
     assert voice_cuts.main([str(reply)]) == 1
     assert voice_cuts.main([str(reply), '--best-effort']) == 0
     assert 'WARN: VOICE_CUTS_WORDS' in capsys.readouterr().out
-    (tmp_path / 'reply.txt.cuts').unlink()
-    assert voice_cuts.main([str(reply), '--best-effort']) == 1
