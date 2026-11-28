@@ -3,12 +3,13 @@
 
 Ricardo, 11-19: "How can we make them use it?" Replies and posts go through Grok; likes and follows
 through the API; the browser is last. This hook refuses a Claude in Chrome click, key or form input
-that submits an X action (reply, post, like, follow, repost) unless all three hold:
+that submits an X action (reply, post, like, follow, repost, DM) unless all four hold:
 
   1. the action kind has no Grok or API route, or that route failed for the same target in the
      last 15 minutes (x-route writes the route ledger; harness/x_route.py reads it);
   2. the tab passed x-handle-guard's probe for the expected handle in the selected browser;
-  3. the selected browser is not a denied device (the owner's private account), ever.
+  3. the selected browser is not a denied device (the owner's private account), ever;
+  4. a like, follow or DM has the local evidence required by the November 28 audit cuts.
 
 It acts only on tabs whose URL is x.com or twitter.com. A submit is recognised by its action_summary, which X actions here already must carry
 ("Posts the reply on X to @HANDLE", "Likes ...", "Follows @HANDLE"), and the summary must name the
@@ -28,6 +29,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'harness' if (ROOT / 'harness/x_route.py').exists() else ROOT))
+import x_engage_policy  # noqa: E402
 import x_route  # noqa: E402
 
 PREFIX = 'mcp__claude-in-chrome__'
@@ -35,7 +37,9 @@ ACTING = {'left_click', 'right_click', 'double_click', 'triple_click', 'key', 't
 # An @handle is not part of an e-mail address: no word character before it, no '.domain' after it.
 X_CONTEXT = re.compile(r'\bon X\b|\bx\.com\b|\btweet\b|\bX post\b|(?<![\w.])@[A-Za-z0-9_]{1,15}(?![\w.@-])|'
                        r'/status/\d+', re.I)
-KINDS = (('reply', re.compile(r'\b(?:posts?|sends?|submits?)\s+(?:the|a|our|my)?\s*repl(?:y|ies)\b|\brepl(?:y|ies) (?:to|on)\b'
+KINDS = (('dm', re.compile(r'\b(?:sends?|submits?)\s+(?:(?:the|a|our|my)\s+)?(?:DM|(?:direct )?message)\b|'
+                           r'\bDMs?\s+to\s+@', re.I)),
+         ('reply', re.compile(r'\b(?:posts?|sends?|submits?)\s+(?:the|a|our|my)?\s*repl(?:y|ies)\b|\brepl(?:y|ies) (?:to|on)\b'
                                r'|\bclicks? (?:the )?reply button\b', re.I)),
          ('like', re.compile(r'\blikes?\b|\bheart\b', re.I)),
          ('follow', re.compile(r'\bfollows?\b(?! back list)|\bfollow button\b', re.I)),
@@ -153,20 +157,23 @@ def submits(event):
         if not is_x(urls.get(str(step.get('tabId')))):
             continue
         summary = str(step.get('action_summary', ''))
-        if not X_CONTEXT.search(summary) or NOT_SUBMIT.match(summary.strip()):
+        if NOT_SUBMIT.match(summary.strip()):
             continue
         for kind, pattern in KINDS:
-            if pattern.search(summary):
+            if pattern.search(summary) and (kind == 'dm' or X_CONTEXT.search(summary)):
                 out.append((kind, summary, step.get('tabId')))
                 break
     return out
 
 
 def target_of(kind, summary):
-    if kind == 'follow':
-        m = re.search(r'@([A-Za-z0-9_]{1,15})', summary)
+    if kind == 'dm':
+        m = re.search(r'\bto\s+@([A-Za-z0-9_]{1,15})(?![\w.@-])', summary, re.I)
         return m[1] if m else ''
-    m = re.search(r'(?:/status/)?(\d{5,25})', summary)
+    if kind == 'follow':
+        m = re.search(r'(?<![\w.])@([A-Za-z0-9_]{1,15})(?![\w.@-])', summary)
+        return m[1] if m else ''
+    m = re.search(r'/status/(\d{5,25})\b', summary) or re.search(r'(?<![\w@])(\d{5,25})(?!\w)', summary)
     return m[1] if m else ''
 
 
@@ -189,6 +196,8 @@ def check(event, cfg):
             continue   # no Grok or API route for reposts here; the handle and device checks still apply
         allowed, reason = x_route.browser_allowed(kind, target_of(kind, summary))
         if not allowed:
+            if reason == x_engage_policy.REASONS.get(kind):
+                reason = '{}. {}'.format(reason, x_engage_policy.FIXES[kind])
             return 'browser {} refused: {}'.format(kind, reason)
     return None
 
@@ -207,4 +216,4 @@ def body(event):
 
 if __name__ == '__main__':
     sys.exit(_hookfail.run('x-submit-gate', body, x_tab_triage, timeout=8,
-                           guards='X submits (reply, post, like, follow, repost) on x.com and twitter.com tabs'))
+                           guards='X submits (reply, post, like, follow, repost, DM) on x.com and twitter.com tabs'))

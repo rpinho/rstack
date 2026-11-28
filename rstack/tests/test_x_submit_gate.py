@@ -17,9 +17,15 @@ GOOD_DEVICE, PRIVATE_DEVICE = 'device-project', 'device-private'
 @pytest.fixture
 def env(tmp_path):
     state = tmp_path / 'state'
+    engage = tmp_path / 'engage'
+    engage.mkdir()
+    (engage / 'mentions.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in (
+        {'id': '1234567', 'from': 'someone'}, {'id': '7654321', 'from': 'other'},
+    )))
     cfg = tmp_path / 'gate.json'
     cfg.write_text(json.dumps(dict(deny_devices=[PRIVATE_DEVICE], handle='example_sci')))
-    return dict(RSTACK_STATE_DIR=str(state), X_SUBMIT_GATE_CONFIG=str(cfg), PATH='/usr/bin:/bin',
+    return dict(RSTACK_STATE_DIR=str(state), X_ENGAGE_DIR=str(engage), X_HOT_STATE=str(tmp_path / 'hot'),
+                X_SUBMIT_GATE_CONFIG=str(cfg), PATH='/usr/bin:/bin',
                 X_ROUTE_CONFIG=str(tmp_path / 'route.json'))
 
 
@@ -233,6 +239,7 @@ def test_follow_looks_up_the_id_through_grok_then_follows(env, tmp_path):
                       ask='assert json.load(open(sys.argv[sys.argv.index("--schema") + 1])) == ["id", "username"]\n'
                           'print(json.dumps([{"id": "42", "username": "someone"}]))')
     assert out.returncode == 0 and rows[-1] == dict(rows[-1], kind='follow', target='someone', ok=True)
+    assert rows[-2] == dict(rows[-2], kind='identity', target='someone', user_id='42', ok=True)
     out, rows = route(env, tmp_path, 'follow', '@other', ask='print("[]")')
     assert out.returncode == 10 and 'lookup failed' in rows[-1]['detail']
 

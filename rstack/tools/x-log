@@ -12,10 +12,11 @@ which crashed every round after it. Readers expect target_url to be a string (""
                               (null -> "", anything else -> its text). Run by the review launcher
                               after each round, so a row written around the helper is fixed too.
 
-No model or network calls. Default log: $X_ENGAGE_LOG, else ~/.local/share/x-engage/log.jsonl.
+HOT reply receipts get source=x-hot-watch on append or repair.
+No model or network calls. Default log: $X_ENGAGE_LOG, else log.jsonl in $X_ENGAGE_DIR
+(default ~/.local/share/x-engage).
 """
 import argparse
-from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -23,48 +24,26 @@ import sys
 import tempfile
 
 
-def default_log():
-    return Path(os.environ.get('X_ENGAGE_LOG') or '~/.local/share/x-engage/log.jsonl').expanduser()
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'harness' if (ROOT / 'harness/x_engage_log.py').exists() else ROOT))
+from x_engage_log import append, clean_row, default_log, hot_ids, log_lock, tag_hot  # noqa: E402
 
 
-def clean_row(row):
-    """The row to append, or raise ValueError saying why it is refused."""
-    if not isinstance(row, dict):
-        raise ValueError('a log row must be a JSON object')
-    action = row.get('action')
-    if not isinstance(action, str) or not action.strip():
-        raise ValueError('a log row needs a non-empty string "action"')
-    row = dict(row)
-    url = row.get('target_url')
-    if url is None:
-        row['target_url'] = ''
-    elif not isinstance(url, str):
-        raise ValueError('target_url must be a string ("" when there is no URL), not '
-                         + type(url).__name__)
-    if not row.get('utc'):
-        row['utc'] = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-    return row
-
-
-def append(path, row):
-    row = clean_row(row)
-    line = json.dumps(row, ensure_ascii=False) + '\n'
-    with open(path, 'a') as stream:
-        stream.write(line)
-    return row
-
-
-def repaired(line):
-    """(line, changed): the same line with a non-string target_url made a string."""
+def repaired(line, ids):
+    """Return the line and whether URL normalization or HOT tagging changed it."""
     try:
         row = json.loads(line)
     except ValueError:
         return line, False
-    if not isinstance(row, dict) or 'target_url' not in row or isinstance(row['target_url'], str):
+    if not isinstance(row, dict):
         return line, False
-    url = row['target_url']
-    row['target_url'] = '' if url is None else (url if isinstance(url, str) else
-                                                 json.dumps(url) if isinstance(url, (list, dict)) else str(url))
+    changed = False
+    url = row.get('target_url')
+    if 'target_url' in row and not isinstance(url, str):
+        row['target_url'] = '' if url is None else (json.dumps(url) if isinstance(url, (list, dict)) else str(url))
+        changed = True
+    if not tag_hot(row, ids) and not changed:
+        return line, False
     end = '\n' if line.endswith('\n') else ''
     return json.dumps(row, ensure_ascii=False) + end, True
 
@@ -74,12 +53,13 @@ def repair(path, attempts=3):
     path = Path(path)
     if not path.exists():
         return 0
+    ids = hot_ids(path)
     for _ in range(attempts):
         before = path.stat()
         lines = path.read_text().splitlines(keepends=True)
         out, changed = [], 0
         for line in lines:
-            new, hit = repaired(line)
+            new, hit = repaired(line, ids)
             out.append(new)
             changed += hit
         if not changed:
@@ -106,7 +86,11 @@ def main(argv=None):
     log = args.log or default_log()
     if args.repair:
         try:
-            n = repair(log)
+            if log.exists():
+                with log_lock(log):
+                    n = repair(log)
+            else:
+                n = 0
         except OSError as exc:
             print('x-log: ' + str(exc), file=sys.stderr)
             return 1

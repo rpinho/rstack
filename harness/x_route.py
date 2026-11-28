@@ -34,10 +34,10 @@ def ledger_path():
 
 
 def target_key(kind, target):
-    """A post ID for reply/like/post, a lowercased handle for follow; '' when it cannot be read."""
+    """A post ID for reply/like/post, a lowercased handle for people; '' when it cannot be read."""
     text = str(target or '').strip()
-    if kind == 'follow':
-        m = re.fullmatch(r'(?:https?://(?:www\.)?(?:x|twitter)\.com/)?@?([A-Za-z0-9_]{1,15})/?', text)
+    if kind in ('follow', 'dm', 'identity'):
+        m = re.fullmatch(r'(?:https?://(?:www\.)?(?:x|twitter)\.com/)?@?([A-Za-z0-9_]{1,15})/?', text, re.I)
         return m[1].casefold() if m else ''
     m = re.search(r'(?:/status/)(\d{5,25})', text) or re.fullmatch(r'(\d{5,25})', text)
     return m[1] if m else ('new' if kind == 'post' and text in ('', 'post', 'new') else '')
@@ -70,7 +70,17 @@ def rows(path=None):
 
 
 def browser_allowed(kind, target, now=None, path=None):
-    """(allowed, reason). The browser is last: only with no first route, or after a logged failure."""
+    """Check engagement eligibility before deciding whether Chrome is an available route."""
+    import x_engage_policy
+    if kind in x_engage_policy.REASONS:
+        allowed, reason = x_engage_policy.admit(kind, target, now=now, route_path=path)
+        if not allowed:
+            return False, reason
+    return browser_route_allowed(kind, target, now, path)
+
+
+def browser_route_allowed(kind, target, now=None, path=None):
+    """The browser is last: only with no first route, or after a logged failure."""
     if kind not in ROUTES:
         return True, 'no grok or api route for ' + kind
     key = target_key(kind, target)

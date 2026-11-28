@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 import outreach
 import settings
+import x_engage_policy
 
 ROOT = Path(__file__).resolve().parent
 HELP = ('Run: rh outreach draft LANE --to @HANDLE --channel CHANNEL '
@@ -374,6 +375,14 @@ def wrapper(words):
     if any(s in command for s in ('/blocking', '/muting', '/lists', 'delete', '/bookmarks')) or any(w in ('block', 'mute') for w in words) or any(m.upper() == 'DELETE' for m in option(words, '-X', '--request', '--method')):
         print('xr: blocked command', file=sys.stderr)
         return 2
+    try:
+        request = x_engage_policy.ApiRequest(words)
+    except ValueError:
+        request = None  # xurl-policy handles malformed requests
+    if request and (kind := request.engagement_kind()):
+        allowed, _, words = x_engage_policy.check_api(kind, request, words)
+        if not allowed:
+            return 2
     message, row, payload, piped = None, None, None, None
     if is_tweet_post(words):
         try:

@@ -10,7 +10,7 @@
 Exit 0: done (the URL or result is printed). Exit 10: the first route failed and nothing was sent;
 "BROWSER ALLOWED: <reason>" is printed and the browser may do this one action within 15 minutes.
 Exit 11: wait (reply spacing); not a browser case. Exit 5: it may have gone out unverified; never
-retry it by any route. Exit 2: refused before any route (bad arguments, missing config).
+retry it by any route. Exit 2: refused before a send (bad arguments, missing config, ineligible target).
 
 Config ~/.config/rstack/x-route.json (or X_ROUTE_CONFIG): {"account_id": "<numeric id of the posting
 account>", "grok_host": "local" or an ssh alias for follow's user-ID lookup}. Every attempt is a line in
@@ -27,6 +27,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'harness' if (ROOT / 'harness/x_route.py').exists() else ROOT))
+import x_engage_policy  # noqa: E402
 import x_route  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -85,6 +86,9 @@ def grok(kind, args, cfg):
 
 def api(kind, target, path, body, ok_keys, cfg):
     rc, out, err = run([cfg['xr'], '-X', 'POST', path, '-d', json.dumps(body)], 60)
+    if rc in (2, 86) and x_engage_policy.REASONS[kind] in err:
+        print(err.strip(), file=sys.stderr)
+        return REFUSED  # the API boundary already wrote the engagement receipt
     try:
         data = json.loads(out).get('data') or {}
     except (ValueError, AttributeError):
@@ -134,6 +138,8 @@ def main(argv=None):
         allowed, reason = x_route.browser_allowed(args.action, args.target)
         print(('BROWSER ALLOWED: ' if allowed else 'BROWSER REFUSED: ') + reason)
         return 0 if allowed else 1
+    if args.kind in ('like', 'follow') and not x_engage_policy.admit(args.kind, args.target)[0]:
+        return REFUSED  # admit printed the reason and fix
     try:
         cfg = config()
     except (OSError, ValueError) as exc:
@@ -155,7 +161,7 @@ def main(argv=None):
     if not key:
         print('x-route: cannot read a {} target from {!r}'.format(args.kind, args.target), file=sys.stderr)
         return REFUSED
-    done, reason = x_route.browser_allowed(args.kind, args.target)
+    done, reason = x_route.browser_route_allowed(args.kind, args.target)
     if not done and reason.startswith(args.kind + ' already done'):
         print('x-route: ' + reason)
         return 0
@@ -164,6 +170,7 @@ def main(argv=None):
     ident, why = user_id(key, cfg)
     if not ident:
         return browser('follow', key, 'api', why)
+    x_route.log('identity', key, 'grok', True, user_id=ident)
     return api('follow', key, '/2/users/{}/following'.format(cfg['account_id']), {'target_user_id': ident},
                ('following', 'pending_follow'), cfg)
 

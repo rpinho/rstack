@@ -401,9 +401,27 @@ def test_browser_reply_wording(local, summary):
     assert hook_pipe(local, event('browser', summary=summary))['hookSpecificOutput']['permissionDecision'] == 'deny'
 
 
-@pytest.mark.parametrize('words', [['-X', 'POST', '/2/users/1/likes'], ['-X', 'POST', '/2/users/1/following'], ['-X', 'POST', '/2/dm_conversations/with/1/messages']])
-def test_xr_likes_follows_dms_not_in_gate(local, words):
-    assert xr_pipe(local, {}, args=words).returncode == 0
+@pytest.mark.parametrize('kind,path,body', [
+    ('like', '/2/users/1/likes', {'tweet_id': '12345'}),
+    ('follow', '/2/users/1/following', {'target_user_id': '42'}),
+    ('dm', '/2/dm_conversations/with/42/messages', {'text': 'fixture'}),
+])
+def test_xr_engagement_sends_require_local_evidence(local, monkeypatch, kind, path, body):
+    engage = local / 'engage'
+    engage.mkdir()
+    monkeypatch.setenv('X_ENGAGE_DIR', str(engage))
+    monkeypatch.setenv('X_ENGAGE_LOG', str(engage / 'log.jsonl'))
+    monkeypatch.setenv('X_HOT_STATE', str(engage / 'hot'))
+    monkeypatch.setenv('X_ROUTE_LEDGER', str(engage / 'routes.jsonl'))
+    monkeypatch.setenv('RH_X_GATE', 'warn')  # tweet reach mode cannot override an engagement hard line
+    words = ['-X', 'POST', path, '-d', json.dumps(body)]
+    assert x_gate.wrapper(words) == 2
+    assert not Path(os.environ['XURL_TEST_RECORD']).exists()
+    row, = (json.loads(line) for line in (engage / 'log.jsonl').read_text().splitlines())
+    assert row['action'] == kind + '_refused'
+    (engage / 'mentions.jsonl').write_text(json.dumps({'id': '12345', 'from': 'someone', 'author_id': '42'}) + '\n')
+    assert x_gate.wrapper(words) == 0
+    assert Path(os.environ['XURL_TEST_RECORD']).exists()
     assert logs() == []
 
 

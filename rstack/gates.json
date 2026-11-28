@@ -294,6 +294,48 @@
    "fix": "x-route with a lane that allows X (REGISTRY.json x), after the pacing window"
   },
   {
+   "gate": "x-engage.like",
+   "files": [
+    "harness/x_engage_policy.py"
+   ],
+   "class": "hard-line",
+   "kind": "tool",
+   "hard_line": "send-as-ricardo",
+   "added": "2026-11-28",
+   "why": "Discovery likes require a reply, inbound mention or answer.",
+   "sunset": false,
+   "last_changed_outcome": null,
+   "fix": "reply first or skip"
+  },
+  {
+   "gate": "x-engage.follow",
+   "files": [
+    "harness/x_engage_policy.py"
+   ],
+   "class": "hard-line",
+   "kind": "tool",
+   "hard_line": "send-as-ricardo",
+   "added": "2026-11-28",
+   "why": "Follows require prior engagement from the account.",
+   "sunset": false,
+   "last_changed_outcome": null,
+   "fix": "wait for recorded engagement from the account or skip"
+  },
+  {
+   "gate": "x-engage.dm",
+   "files": [
+    "harness/x_engage_policy.py"
+   ],
+   "class": "hard-line",
+   "kind": "tool",
+   "hard_line": "send-as-ricardo",
+   "added": "2026-11-28",
+   "why": "DMs require a public reply or mention from the recipient.",
+   "sunset": false,
+   "last_changed_outcome": null,
+   "fix": "wait for a recorded public reply or mention or skip"
+  },
+  {
    "gate": "science-publish-gate.py",
    "files": [
     "~/.claude/hooks/science-publish-gate.py"

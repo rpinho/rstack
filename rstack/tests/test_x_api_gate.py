@@ -46,6 +46,13 @@ def gate(tmp_path, monkeypatch):
     monkeypatch.setenv('XURL_POLICY_CONFIG', str(cfg))
     monkeypatch.setenv('RSTACK_STATE_DIR', str(tmp_path / 'state'))
     monkeypatch.setenv('STUB_CALLS', str(tmp_path / 'calls'))
+    engage = tmp_path / 'engage'
+    engage.mkdir()
+    (engage / 'mentions.jsonl').write_text(json.dumps({'id': '1234567', 'from': 'someone', 'author_id': '42'}) + '\n')
+    monkeypatch.setenv('X_ENGAGE_DIR', str(engage))
+    monkeypatch.setenv('X_ENGAGE_LOG', str(engage / 'log.jsonl'))
+    monkeypatch.setenv('X_HOT_STATE', str(tmp_path / 'hot'))
+    monkeypatch.setenv('X_ROUTE_LEDGER', str(tmp_path / 'state/x-route.jsonl'))
     return cfg, ledger, data
 
 
@@ -63,7 +70,7 @@ def rows(path):
     ['https://api.twitter.com/2/users/00000/bookmarks'],
     ['-X', 'POST', '/2/tweets', '-d', '{"text":"fixture"}'],
     ['--method=POST', '/2/tweets'], ['-XDELETE', '/2/tweets/00001'],
-    ['-X', 'POST', '/2/dm_conversations/00001/messages'],
+    ['-X', 'POST', '/2/dm_conversations/with/42/messages', '-d', '{"text":"fixture"}'],
     ['media', 'upload', 'fixture.png'], ['/2/usage'], ['/2/usage/tweets?days=7'],
     # 11-17: xr puts `-u ACCOUNT` first; x-post-ready's upload was refused as "expected one API endpoint".
     ['-u', 'fixture_acct', 'media', 'upload', '--category', 'tweet_image', '--media-type', 'image/png', 'fixture.png'],
@@ -275,11 +282,56 @@ def test_installed_wrapper_with_symlinked_policy_refuses_self_execution(gate):
 
 
 
-@pytest.mark.parametrize('path', ['/2/users/00009/likes', '/2/users/00009/following'])
-def test_likes_and_follows_only_as_the_configured_posting_account(gate, monkeypatch, path):
+@pytest.mark.parametrize('action,body', [('likes', {'tweet_id': '1234567'}), ('following', {'target_user_id': '42'})])
+def test_likes_and_follows_only_as_the_configured_posting_account(gate, action, body):
     cfg, ledger, data = gate
     cfg.write_text(json.dumps(dict(data, engage_id='00009')))
-    assert invoke('-u', 'fixture_acct', '-X', 'POST', path, '-d', '{"tweet_id":"1"}').returncode == 0
+    path = '/2/users/00009/' + action
+    assert invoke('-u', 'fixture_acct', '-X', 'POST', path, '-d', json.dumps(body)).returncode == 0
     other = path.replace('00009', '00000')
-    assert invoke('-u', 'fixture_acct', '-X', 'POST', other, '-d', '{"tweet_id":"1"}').returncode == 86
+    assert invoke('-u', 'fixture_acct', '-X', 'POST', other, '-d', json.dumps(body)).returncode == 86
     assert invoke('-u', 'fixture_acct', path).returncode == 86     # a read of that path stays refused
+
+
+@pytest.mark.parametrize('kind,endpoint,data,reason', [
+    ('like', 'https://api.x.com/2/users/00009/likes?fixture=1', {'tweet_id': '7654321'}, 'discovery like'),
+    ('like', '/2/users/00009/%6cikes', {'tweet_id': '7654321'}, 'discovery like'),
+    ('follow', '/2/users/00009/following', {'target_user_id': '99'}, 'follow-first follow'),
+    ('dm', '/2/dm_conversations/with/99/messages', {'text': 'fixture'}, 'cold DM'),
+    ('dm', '/2/dm_conversations/1234/messages', {'text': 'fixture'}, 'cold DM'),
+    ('dm', '/2/dm_conversations', {'text': 'fixture'}, 'cold DM'),
+])
+def test_audit_cuts_block_api_transports_even_with_scope_override(gate, monkeypatch, kind, endpoint, data, reason):
+    cfg, ledger, config = gate
+    cfg.write_text(json.dumps(dict(config, engage_id='00009')))
+    monkeypatch.setenv('XURL_ALLOW_REASON', 'fixture general scope override')
+    result = invoke('--method=POST', endpoint, '--data=' + json.dumps(data))
+    assert result.returncode == 86 and reason in result.stderr
+    assert not Path(os.environ['STUB_CALLS']).exists()
+    receipt, = rows(Path(os.environ['X_ENGAGE_LOG']))
+    assert receipt['action'] == kind + '_refused' and reason in receipt['text']
+    decision, = rows(ledger)
+    assert decision['decision'] == 'BLOCK' and reason in decision['why']
+
+
+def test_follow_admits_recent_local_id_lookup_with_inbound_evidence(gate):
+    from x_route import log
+
+    cfg, _, config = gate
+    cfg.write_text(json.dumps(dict(config, engage_id='00009')))
+    path = '/2/users/00009/following'
+    payload = cfg.parent / 'follow.json'
+    payload.write_text('{"target_user_id":"43"}')
+    log('identity', '@someone', 'grok', True, user_id='43')
+    assert invoke('-XPOST', path, '-d', '@' + str(payload)).returncode == 0
+    args, = rows(Path(os.environ['STUB_CALLS']))
+    assert args[-1] == '--data=' + payload.read_text()
+    log('identity', '@unrelated', 'grok', True, user_id='44')
+    assert invoke('-XPOST', path, '-d', '{"target_user_id":"44"}').returncode == 86
+
+
+def test_dm_can_resolve_a_one_to_one_conversation_id(gate):
+    cfg, _, config = gate
+    cfg.write_text(json.dumps(dict(config, engage_id='00009')))
+    assert invoke('-XPOST', '/2/dm_conversations/42-00009/messages', '-d', '{"text":"fixture"}').returncode == 0
+    assert invoke('-XPOST', '/2/dm_conversations/42-99/messages', '-d', '{"text":"fixture"}').returncode == 86
