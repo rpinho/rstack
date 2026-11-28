@@ -14,7 +14,8 @@ from zoneinfo import ZoneInfo
 
 ET = ZoneInfo('America/New_York')
 ACCOUNT = 'rpinho_sci'
-FIXED_HANDLES = ('GuillaumeAIinSF', '1337isnot1337', 'Rob1Ham', 'majdiflow', 'exitcode0dev')
+FIXED_HANDLES = ('GuillaumeAIinSF', '1337isnot1337', 'Rob1Ham', 'majdiflow', 'exitcode0dev',
+                 'Polymarket', 'LeftToSolve')   # 11-28 "replies first": viral AI-math threads; reply, not quote
 # 11-28 (general 1128k, Ricardo: "a fast reply to a new post is the move"): a NEW post by a priority account skips the
 # 1-per-person-per-24h cap; one reply per post still holds through the post-ID dedupe. X_HOT_PRIORITY overrides the list.
 WATCH_TOP = 30   # REPLY-EARLY handles watched (was 15)

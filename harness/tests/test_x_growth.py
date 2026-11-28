@@ -69,7 +69,7 @@ def test_originals_standing_approval_is_unchanged(state):
 
 @pytest.mark.parametrize('minutes_ago, ok', [(100, True), (80, False)])
 def test_the_original_gap_is_a_lane_setting(state, minutes_ago, ok):
-    toml(state, 'x_original_gap_minutes = 90\n')
+    toml(state, 'x_original_gap_minutes = 90\nx_originals_per_day = 0\n')
     history(state, age=minutes_ago / 60)
     ident, _ = draft(state)
     rc, out, _ = lint(state, ident)

@@ -105,10 +105,9 @@ def test_missing_media_fails(state):
     assert 'media file missing' in lint(state, ident)[1]
 
 
-def test_a_fourth_original_in_one_utc_day_passes(state, monkeypatch):
-    """11-27 Ricardo: "What daily limit? Why are we limiting ourselves? Just remove it." No daily cap, even when
-    the old RH_X_ORIGINALS_PER_DAY is still set; only the few-minute burst gap applies."""
-    monkeypatch.setenv('RH_X_ORIGINALS_PER_DAY', '1')
+def test_a_fourth_original_in_one_day_passes_when_the_cap_is_off(state, monkeypatch):
+    """RH_X_ORIGINALS_PER_DAY=0 turns the 11-28 daily cap off; then only the few-minute burst gap applies."""
+    monkeypatch.setenv('RH_X_ORIGINALS_PER_DAY', '0')
     monkeypatch.delenv('RH_X_MIN_GAP_MINUTES', raising=False)
     for n, age in enumerate((0.5, 1.0, 1.5)):
         history(state, ident='past{}'.format(n), text='Earlier result {}.'.format(n), age=age)
@@ -141,17 +140,18 @@ def test_an_old_unsent_approval_holds_no_slot(state, monkeypatch):
     assert rc == 1 and 'within 5 min of another original: b/fresh' in out and 'daily limit' not in out
 
 
-def test_default_allows_many_originals_spaced_out(state, monkeypatch):
+def test_default_is_one_original_per_et_day(state, monkeypatch):
+    """11-28 Ricardo, "replies first": 1 original per ET day again (supersedes 11-27's no cap)."""
     monkeypatch.delenv('RH_X_ORIGINALS_PER_DAY', raising=False)
     monkeypatch.delenv('RH_X_MIN_GAP_MINUTES', raising=False)
-    history(state, ident='p1', age=3)
     ident, _ = draft(state)
     assert lint(state, ident)[0] == 0
-    history(state, ident='p2', age=5)
-    history(state, ident='p3', age=7)
-    ident, _ = draft(state)
+    history(state, ident='p1', age=10 / 60)
     rc, out, _ = lint(state, ident)
-    assert rc == 0 and 'daily limit' not in out, out   # 11-27: no daily cap; a 4th original passes
+    assert rc == 1 and '1 original(s) already posted today (ET); the cap is 1 a day' in out, out
+    history(state, ident='old', age=30)   # yesterday's original does not count
+    monkeypatch.setenv('RH_X_ORIGINALS_PER_DAY', '2')
+    assert lint(state, ident)[0] == 0
 
 
 def test_originals_need_a_gap(state, monkeypatch):

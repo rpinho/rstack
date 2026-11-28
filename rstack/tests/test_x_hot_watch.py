@@ -337,3 +337,14 @@ def test_priority_account_new_post_skips_the_author_cap_but_not_the_post_dedupe(
     assert [(row['decision'], row.get('reason')) for row in watch.run_log()['decisions']][:2] == [
         ('queue', None), ('skip', 'duplicate')]
     assert '## HOT' in watch.drafts.read_text()
+
+
+def test_polymarket_and_left_to_solve_are_watched_priority_accounts(watch):
+    """11-28 (general, "replies first"): viral AI-math threads from these two get a fast reply too."""
+    watch.env.pop('X_HOT_PRIORITY')
+    write_rows(watch.engage / 'log.jsonl', dict(action='reply', utc=NOW, target_url=post(90, 'LeftToSolve')['url']))
+    watch.grok([post(1, 'LeftToSolve'), post(2, 'Polymarket', text='Will AI prove an open conjecture by 2027?')])
+    watch.run()
+    [[*_, query]] = watch.calls('grok')
+    assert '@Polymarket' in query and '@LeftToSolve' in query
+    assert [row['decision'] for row in watch.run_log()['decisions']] == ['queue', 'queue']

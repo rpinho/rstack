@@ -21,8 +21,9 @@ from test_outreach import cli
 
 @pytest.fixture(autouse=True)
 def _legacy_one_post_quota(monkeypatch):
-    """No gap in most tests (11-27: there is no daily cap any more; the burst gap is tested explicitly)."""
+    """No gap and no daily cap in most tests (both are tested explicitly; 11-28 cap is 1 a day by default)."""
     monkeypatch.setenv('RH_X_MIN_GAP_MINUTES', '0')
+    monkeypatch.setenv('RH_X_ORIGINALS_PER_DAY', '0')
 
 
 @pytest.fixture(autouse=True)
@@ -297,8 +298,8 @@ def test_replied_registry_rechecked_after_approval(local):
     assert hook_pipe(local, event('bash'))['hookSpecificOutput']['permissionDecision'] == 'deny'
 
 
-def test_no_daily_limit_at_posting_gate(local):
-    """11-27: no daily cap on originals; a 4th original today passes once it is outside the burst gap."""
+def test_no_daily_limit_at_posting_gate_when_the_cap_is_off(local):
+    """RH_X_ORIGINALS_PER_DAY=0 (this file's default) turns the 11-28 daily cap off; then a 4th original passes."""
     approve(local, channel='x_post', text='A checked certificate is ready.')
     other = local / 'lanes/other'
     other.mkdir()
@@ -637,3 +638,16 @@ def test_a_stale_bash_claim_with_no_post_in_the_xurl_ledger_is_released(local, m
     ledger.write_text(json.dumps({'utc': dt.datetime.now(dt.timezone.utc).isoformat(), 'decision': 'ALLOW',
                                   'method': 'POST', 'path': '/2/tweets'}) + '\n')
     assert hook_pipe(local, event('bash', payload(text + ' Again.', '112')))['hookSpecificOutput']['permissionDecision'] == 'deny'
+
+
+def test_second_original_in_one_et_day_is_refused_at_the_posting_gate(local, monkeypatch):
+    """11-28 Ricardo, "replies first": 1 original per ET day again, enforced where xr posts too."""
+    monkeypatch.delenv('RH_X_ORIGINALS_PER_DAY')
+    approve(local, channel='x_post', text='A checked certificate is ready.')
+    other = local / 'lanes/other'
+    other.mkdir()
+    stamp = (dt.datetime.now(outreach.UTC) - dt.timedelta(minutes=1)).isoformat()
+    rh.append(other / 'OUTREACH.jsonl', dict(id='past', lane='other', channel='x_post', text='A previous original.',
+                                             status='sent', sent={'utc': stamp}))
+    result = hook_pipe(local, event('bash', payload('A checked certificate is ready.', None)))
+    assert result['hookSpecificOutput']['permissionDecision'] == 'deny' and 'already posted today' in str(result)

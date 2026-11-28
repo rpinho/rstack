@@ -137,7 +137,9 @@ def x_defaults():
     """
     return dict(x_original_gap_minutes=int(os.environ.get('RH_X_MIN_GAP_MINUTES', '') or 5),   # 11-27: was 120
                 x_reply_gap_minutes=3,
-                x_reply_human_approval=True)
+                x_reply_human_approval=True,
+                # 11-28 Ricardo, "replies first": at most 1 original per ET day again (supersedes 11-27's no cap).
+                x_originals_per_day=int(os.environ.get('RH_X_ORIGINALS_PER_DAY', '').strip() or 1))
 
 
 def contact_key(name):
@@ -614,10 +616,21 @@ def x_checks(row, text, everyone, clock, selected=(), cfg=None, posting=False):
         failures.append('filler post (a greeting with nothing in it); post when there is something '
                         'real, or not at all')
     if original(row):
-        # 11-27 Ricardo: "What daily limit? Why are we limiting ourselves? Just remove it." No daily cap on
-        # originals. Only x_original_gap_minutes (OUTREACH.toml; default 5, or RH_X_MIN_GAP_MINUTES) between
+        # 11-27 Ricardo removed the daily cap ("What daily limit?"); 11-28 he put back 1 a day ("replies first").
+        # x_original_gap_minutes (OUTREACH.toml; default 5, or RH_X_MIN_GAP_MINUTES) between
         # originals remains, so they don't land as a burst. Link self-replies are not originals.
         gap = dt.timedelta(minutes=cfg['x_original_gap_minutes'])
+        # 11-28 (Ricardo via general, "replies first"): 1 original per ET day across every lane; 0 turns the cap off.
+        cap = cfg['x_originals_per_day']
+        if cap:
+            from zoneinfo import ZoneInfo
+            eastern = ZoneInfo('America/New_York')
+            day = clock.astimezone(eastern).date()
+            posted = [r for r in others if original(r) and sent_time(r)
+                      and sent_time(r).astimezone(eastern).date() == day]
+            if len(posted) >= cap:
+                failures.append('{} original(s) already posted today (ET); the cap is {} a day (Ricardo 11-28: replies '
+                                'first). Post it tomorrow, or reply under a fresh post instead'.format(len(posted), cap))
         if sum(original(r) for r in selected) > 1:
             failures.append('a batch holds one original; post the others at least {} min apart'.format(
                 int(gap.total_seconds() // 60)))
