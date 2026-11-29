@@ -107,8 +107,13 @@ def recent(value, hours=24):
 def rows(path):
     if not path.exists():
         return []
+    return read_rows(path.read_text(), path)
+
+
+def read_rows(text, label):
+    """Parse ledger text; `label` names the source in errors (a path, or host:path for a remote read)."""
     result = []
-    for n, line in enumerate(path.read_text().splitlines(), 1):
+    for n, line in enumerate(text.splitlines(), 1):
         if line.strip():
             try:
                 row = json.loads(line)
@@ -116,7 +121,7 @@ def rows(path):
                     raise ValueError('expected an object')
                 result.append(row)
             except (ValueError, TypeError) as e:
-                raise ValueError('{}:{}: {}'.format(path, n, e))
+                raise ValueError('{}:{}: {}'.format(label, n, e))
     return result
 
 

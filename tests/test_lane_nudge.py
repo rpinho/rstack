@@ -945,5 +945,32 @@ def test_bookmark_leads_reach_their_lane_once_and_candidates_reach_the_harness(t
     assert typed[-1][0] == '%os' and 'open-source-2026-11-28.md' in typed[-1][1] and '(2 leads' in typed[-1][1]
     assert not nudge.deliver_leads(a, 'open-source', '%os', state, now)          # once per file; the stale one never
     assert not nudge.deliver_leads(a, 'math', '%math', state, now)               # nothing for math
-    assert nudge.deliver_leads(a, 'harness', '%h', state, now) and 'new-lane candidates' in typed[-1][1]
+    assert not nudge.deliver_leads(a, 'harness', '%h', state, now)               # candidates no longer go to harness
+    assert len(typed) == 1
+    # 11-29: candidates go to claude-ideas, inline, once per file
+    monkeypatch.delenv('LANE_IDEAS_HOST', raising=False)
+    assert nudge.deliver_candidates(a, state, now)
+    assert typed[-1][0] == '=claude-ideas:' and 'a chemistry idea; suggested lane: chem' in typed[-1][1]
+    assert not nudge.deliver_candidates(a, state, now)
     assert len(typed) == 2
+
+
+def test_candidates_reach_claude_ideas_on_another_host(tmp_path, monkeypatch):
+    import types
+    leads = tmp_path / 'leads'; leads.mkdir()
+    (leads / 'new-lane-candidates-2026-11-29.md').write_text('# header\n- idea A\n- idea B\n')
+    monkeypatch.setenv('LANE_LEADS_DIR', str(leads))
+    monkeypatch.setenv('LANE_IDEAS_HOST', 'm5')
+    calls = []
+    run = lambda argv, **kw: calls.append(argv) or types.SimpleNamespace(returncode=0)
+    a = types.SimpleNamespace(tmux='tmux', log='')
+    state = tmp_path / 'state'; state.mkdir()
+    now = __import__("time").time()
+    assert nudge.deliver_candidates(a, state, now, run=run)
+    argv, = calls
+    assert argv[1:4] == ['--host', 'm5', 'claude-ideas'] and '(2 rows' in argv[4] and '- idea B' in argv[4]
+    assert not nudge.deliver_candidates(a, state, now, run=run) and len(calls) == 1
+    failing = lambda argv, **kw: types.SimpleNamespace(returncode=1)
+    (leads / 'new-lane-candidates-2026-11-30.md').write_text('- idea C\n')
+    assert not nudge.deliver_candidates(a, state, now, run=failing)          # retried next run
+    assert nudge.deliver_candidates(a, state, now, run=run) and '- idea C' in calls[-1][4]

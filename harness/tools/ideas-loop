@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Summarize bookmark ideas created in a rolling window, using their current state."""
+import argparse
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ideas_loop import created_at, merge_states
+import rh
+
+DEFAULT_ROOT = '~/.local/share/research-harness/lanes'
+
+
+def warn(message):
+    print(f'ideas-loop: {message}', file=sys.stderr)
+
+
+def local_ledgers(root):
+    for path in sorted(Path(root).expanduser().glob('*/IDEAS.jsonl')):
+        if path.parent.is_symlink() or '.' in path.parent.name:   # math.m5-mirror-1127 and the like are copies
+            continue
+        try:
+            yield path.parent.name, rh.rows(path)
+        except (OSError, ValueError) as exc:
+            warn(exc)
+
+
+def remote_ledgers(host, root):
+    if root.startswith('~/'):
+        base = '"$HOME"/' + shlex.quote(root[2:].rstrip('/'))
+    else:
+        base = shlex.quote(root if root.startswith('/') else './' + root)
+    # Keep the lane name with its bytes. The frame starts outside JSON, even if a file lacks a final LF.
+    command = (f'failed=0; for ledger in {base}/*/IDEAS.jsonl; do '
+               '[ -f "$ledger" ] || continue; dir=${ledger%/*}; [ -L "$dir" ] && continue; '
+               'case "${dir##*/}" in *.*) continue;; esac; '
+               'printf "\\n@@ %s\\n" "${dir##*/}"; cat "$ledger" || failed=1; done; exit "$failed"')
+    try:
+        proc = subprocess.run(['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--', host, command],
+                              capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired, UnicodeError) as exc:
+        warn(f'{host}:{root}: {exc}')
+        return
+    if proc.returncode:
+        warn(f'{host}:{root}: ssh or cat exited {proc.returncode}')
+    for frame in proc.stdout.split('\n@@ ')[1:]:
+        lane, _, data = frame.partition('\n')
+        try:
+            yield lane, rh.read_rows(data, f'{host}:{root}/{lane}/IDEAS.jsonl')
+        except ValueError as exc:
+            warn(exc)
+
+
+def summarize(histories, start, end):
+    counts = {'in': 0, 'tested': 0, 'closed_with_result': 0}
+    for idea in merge_states(histories):
+        if idea.get('session') != 'digest' or not start <= created_at(idea) <= end:
+            continue
+        result = idea.get('result_path')
+        closed_with_result = idea.get('status') in ('closed', 'shipped') and isinstance(result, str) and bool(result.strip())
+        counts['in'] += 1
+        counts['tested'] += idea.get('status') == 'testing' or closed_with_result
+        counts['closed_with_result'] += closed_with_result
+    return counts
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--days', type=int, default=7)
+    parser.add_argument('--root', action='append', help=f'lanes directory, locally and on each --host (default {DEFAULT_ROOT})')
+    parser.add_argument('--host', action='append', default=[], help='also read each root over SSH from this host')
+    parser.add_argument('--json', action='store_true')
+    args = parser.parse_args(argv)
+    if args.days <= 0:
+        parser.error('--days must be positive')
+
+    ledgers = defaultdict(list)
+    for root in args.root or [DEFAULT_ROOT]:
+        for lane, rows in local_ledgers(root):
+            ledgers[lane].append(rows)
+        for host in args.host:
+            for lane, rows in remote_ledgers(host, root):
+                ledgers[lane].append(rows)
+
+    now = datetime.now(timezone.utc)
+    start = now - timedelta(days=args.days)
+    lanes = []
+    for lane, histories in ledgers.items():
+        try:
+            counts = summarize(histories, start, now)
+        except (KeyError, AttributeError, TypeError, ValueError) as exc:
+            warn(f'{lane}: invalid idea event: {exc}')
+            continue
+        if counts['in']:
+            lanes.append(dict(lane=lane, **counts))
+    lanes.sort(key=lambda r: (-r['in'], r['lane']))
+    if args.json:
+        print(json.dumps(dict(days=args.days, lanes=lanes)))
+        return
+    parts = []
+    if lanes:
+        first, *rest = lanes
+        parts = [f"{first['lane']} in {first['in']} / tested {first['tested']} / closed with result {first['closed_with_result']}"]
+        parts.extend(f"{r['lane']} {r['in']}/{r['tested']}/{r['closed_with_result']}" for r in rest)
+    print(f"Ideas loop {args.days}d: " + (' · '.join(parts) or 'no digest ideas'))
+
+
+if __name__ == '__main__':
+    main()

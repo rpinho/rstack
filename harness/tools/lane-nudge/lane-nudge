@@ -714,16 +714,16 @@ def takeover(a, session, lane, lane_dir, pane, state, run=subprocess.run, sleep=
 LEADS_MSG = ("Harness (lane-nudge): new bookmark leads for {lane} are in {path} ({n} leads, from Ricardo's bookmarks "
              "via the nightly digest). Read them, take the ones that fit this lane's ask, and log what you picked up "
              "or why not.")
-CANDIDATES_MSG = ("Harness (lane-nudge): new-lane candidates from Ricardo's bookmarks are in {path} ({n} rows): ideas no "
-                  "active lane owns. Route each to the closest lane, propose a new lane to general, or drop it with a "
-                  "reason.")
+CANDIDATES_MSG = ("Harness (lane-nudge): new-lane candidates from Ricardo's bookmarks ({n} rows, {name}): ideas no "
+                  "active lane owns. Test the ones you can, route each other one to the closest lane, or drop it "
+                  "with a reason.\n{rows}")
 
 
 def deliver_leads(a, lane, pane, state, now, days=2):
     """11-27 (Ricardo: "the bookmark ingest and the morning digest should all be contributing to those lanes
     automatically"): the nightly writes <lane>-<YYYY-MM-DD>.md into LANE_LEADS_DIR (one file per lane per day,
-    new-lane-candidates-<day>.md for ideas no lane owns, which go to the harness lane). Each file is typed to the
-    lane's driver once, the first quiet tick after it appears. Returns True when it sent one."""
+    new-lane-candidates-<day>.md for ideas no lane owns, which deliver_candidates sends to claude-ideas). Each file
+    is typed to the lane's driver once, the first quiet tick after it appears. Returns True when it sent one."""
     leads = Path(os.path.expanduser(os.environ.get('LANE_LEADS_DIR', '~/.local/share/lane-briefs/leads')))
     if not leads.is_dir():
         return False
@@ -732,8 +732,7 @@ def deliver_leads(a, lane, pane, state, now, days=2):
         done = set(json.loads(mark.read_text()).get('delivered', []))
     except (OSError, ValueError):
         done = set()
-    prefixes = [(f'{lane}-', LEADS_MSG)] + ([('new-lane-candidates-', CANDIDATES_MSG)] if lane == 'harness' else [])
-    for prefix, msg in prefixes:
+    for prefix, msg in [(f'{lane}-', LEADS_MSG)]:
         for f in sorted(leads.glob(prefix + '*.md')):
             day = f.name[len(prefix):-3]
             if f.name in done or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day) or now - f.stat().st_mtime > days * 86400:
@@ -746,6 +745,48 @@ def deliver_leads(a, lane, pane, state, now, days=2):
             mark.write_text(json.dumps({'delivered': sorted(done)[-60:]}))
             say(a.log, f'{lane}: handed {f.name} ({n} leads)')
             return True
+    return False
+
+
+def deliver_candidates(a, state, now, days=2, run=None):
+    """11-29 (general, for Ricardo: "a session that does the work, not more process"): new-lane candidates go to
+    the claude-ideas session, which tests digest ideas across lanes. Before, they went to the harness lane, which
+    the M4 skips, so nobody read them. The session can be on another Mac (LANE_IDEAS_HOST, host env file), so the
+    rows go inline rather than as a path. One file per tick, each once. Returns True when it sent one."""
+    leads = Path(os.path.expanduser(os.environ.get('LANE_LEADS_DIR', '~/.local/share/lane-briefs/leads')))
+    session = os.environ.get('LANE_IDEAS_SESSION', 'claude-ideas')
+    host = os.environ.get('LANE_IDEAS_HOST', '')
+    if not leads.is_dir() or not session:
+        return False
+    mark = state / 'ideas.candidates.json'
+    try:
+        done = set(json.loads(mark.read_text()).get('delivered', []))
+    except (OSError, ValueError):
+        done = set()
+    prefix = 'new-lane-candidates-'
+    for f in sorted(leads.glob(prefix + '*.md')):
+        day = f.name[len(prefix):-3]
+        if f.name in done or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day) or now - f.stat().st_mtime > days * 86400:
+            continue
+        rows = [line.strip() for line in f.read_text(errors='replace').splitlines()
+                if line.lstrip().startswith(('- ', '* '))]
+        if not rows:
+            done.add(f.name)
+            continue
+        text = CANDIDATES_MSG.format(n=len(rows), name=f.name, rows='\n'.join(rows))
+        if host:
+            ts = shutil.which('tell-session') or 'tell-session'
+            r = (run or subprocess.run)([ts, '--host', host, session, text], capture_output=True, text=True)
+            ok = r.returncode == 0
+        else:
+            ok = type_into(a.tmux, f'={session}:', text)
+        if not ok:
+            say(a.log, f'ideas: candidates {f.name} not confirmed in {host + ":" if host else ""}{session}; retried next run')
+            return False
+        done.add(f.name)
+        mark.write_text(json.dumps({'delivered': sorted(done)[-60:]}))
+        say(a.log, f'ideas: handed {f.name} ({len(rows)} candidates) to {host + ":" if host else ""}{session}')
+        return True
     return False
 
 
@@ -932,6 +973,11 @@ def main():
             liveness(a, registry, root, state, time.time(), listed)
     except Exception as exc:                        # RULE #1: the alarm never stops the idle nudges
         say(a.log, f'lane-liveness failed: {exc!r}', a.dry)
+    if not a.dry:
+        try:
+            deliver_candidates(a, state, time.time())
+        except Exception as exc:                    # RULE #1: candidate delivery never stops the idle nudges
+            say(a.log, f'ideas: candidate delivery failed: {exc!r}')
     cad, error = cadence(a.rh)
     failed = report_failure(error, state, a.alert, a.dry)
     if failed:
