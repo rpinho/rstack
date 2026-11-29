@@ -114,6 +114,7 @@ def main(argv=None):
     if result_gates is not None and link_dir.is_dir():
         found = result_gates.claim_fields(link_dir)
         novelty, paper_date = novelty or found[0], paper_date or found[1]
+    statement_scope = None
     if a.new == 'yes':
         errors = new_errors(a.kind, a.link)
         # 11-28: Lean proves what was written, not what was asked. A math lane's result needs the verbatim
@@ -124,6 +125,7 @@ def main(argv=None):
             where = a.statement_dir or (a.link if link_dir.is_dir() else '')
             if where:
                 errors += statement_fidelity.refusals(where, lane_dir.name)
+                statement_scope = statement_fidelity.scope(where)
             else:
                 errors.append('statement-fidelity: a math lane result needs its SOURCE.md and EQUIVALENCE.json PASS; '
                               'pass --statement-dir DIR (the link is not a directory). ' + statement_fidelity.FIX)
@@ -166,6 +168,10 @@ def main(argv=None):
         row['novelty'] = novelty
     if paper_date:
         row['paper_date'] = paper_date
+    if statement_scope and statement_scope != 'equivalent':
+        # 11-29: a PASS at instance / range / bound scope counts, and the row says it is that part of the source
+        # statement, so nobody reads "PR(C4,K9)=26" as the whole conjecture.
+        row['statement_scope'] = statement_scope
     path = Path(a.ledger).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, 'a') as f:

@@ -162,3 +162,32 @@ def test_referee_answer_parsing():
     assert eq.judge('PASS\nsame statement') == ('PASS', ['same statement'])
     assert eq.judge('FAIL\n- n range narrower\n- extra hypothesis') == ('FAIL', ['n range narrower', 'extra hypothesis'])
     assert eq.judge('I think it is fine')[0] == 'FAIL'
+
+
+def test_an_instance_scope_asks_the_scoped_question_and_labels_the_logged_row(tmp_path, monkeypatch):
+    """11-29 (math, PR(C4,K9)=26): one case of a stated conjecture always FAILed "same as A or stronger". A scoped run
+    asks whether B is exactly that instance of A, records the scope, and log-result labels the row with it."""
+    import auto_grade
+    import worker_models
+    asked = {}
+    monkeypatch.setattr(worker_models, 'select', lambda *a, **k: {'model': 'claude-opus-5', 'executor': 'claude'})
+    def ask(pick, prompt, workdir, job):
+        asked['prompt'] = prompt
+        return 'PASS\nB is A at t=9', 0
+    monkeypatch.setattr(auto_grade, 'ask', ask)
+    d = tmp_path / 'res'
+    d.mkdir()
+    (d / 'SOURCE.md').write_text(SOURCE)
+    (d / 'STATEMENT.md').write_text(STATEMENT)
+    row = eq.run(d, d / 'STATEMENT.md', 'gpt-6.2-astra', scope='instance')
+    assert row['scope'] == 'instance' and row['verdict'] == 'PASS'
+    assert 'ONE INSTANCE of A' in asked['prompt'] and 'at least as strong' not in asked['prompt']
+    rc, rows = log(lane(tmp_path), d)
+    assert rc == 0 and json.loads(rows[-1])['statement_scope'] == 'instance'
+    with pytest.raises(ValueError):
+        eq.run(d, d / 'STATEMENT.md', 'gpt-6.2-astra', scope='vibes')
+
+
+def test_an_equivalent_pass_logs_no_scope_label(tmp_path):
+    rc, rows = log(lane(tmp_path), result(tmp_path))
+    assert rc == 0 and 'statement_scope' not in json.loads(rows[-1])

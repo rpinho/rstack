@@ -106,6 +106,15 @@ def check(result_dir):
     return errors, []
 
 
+def scope(result_dir):
+    """What the referee PASS covers: 'equivalent' (B is A or stronger), or 'instance' / 'range' / 'bound' of A."""
+    try:
+        row = json.loads((Path(result_dir).expanduser() / EQUIVALENCE).read_text())
+        return str(row.get('scope') or 'equivalent') if isinstance(row, dict) else 'equivalent'
+    except (OSError, ValueError):
+        return 'equivalent'
+
+
 def refusals(result_dir, lane=''):
     """The reasons to refuse (registered gate: a hard line, so [] only when the work may go on). Never raises."""
     try:
