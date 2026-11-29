@@ -5,13 +5,36 @@
   "start_at": "23:00",
   "ends": null,
   "agents": [
-    {"name": "a1", "executor": "codex", "model": "gpt-6.2-astra"},
-    {"name": "a2", "executor": "codex", "model": "gpt-6.2-astra"},
-    {"name": "s1", "executor": "codex", "model": "gpt-6.2-sol"},
-    {"name": "s2", "executor": "codex", "model": "gpt-6.2-sol"}
+    {
+      "name": "a1",
+      "executor": "codex",
+      "model": "gpt-6.2-astra"
+    },
+    {
+      "name": "a2",
+      "executor": "codex",
+      "model": "gpt-6.2-astra"
+    },
+    {
+      "name": "s1",
+      "executor": "codex",
+      "model": "gpt-6.2-sol"
+    },
+    {
+      "name": "s2",
+      "executor": "codex",
+      "model": "gpt-6.2-sol"
+    }
   ],
-  "env": {"OMA_AGENT": "{executor}", "OMA_MODEL": "{model}"},
+  "env": {
+    "OMA_AGENT": "{executor}",
+    "OMA_MODEL": "{model}"
+  },
   "prompt_prefix": "Prefix every tools/oma.sh call with OMA_AGENT={executor} OMA_MODEL={model}. ",
-  "git_identity": {"name": "Ricardo Pinho", "email": "rpinho@users.noreply.github.com"},
-  "status_cmd": "compete-status-lts rpinho"
+  "git_identity": {
+    "name": "Ricardo Pinho",
+    "email": "rpinho@users.noreply.github.com"
+  },
+  "status_cmd": "compete-status-lts rpinho",
+  "work_regex": "OMA_MODEL=\\S+ tools/oma\\.sh (beat|submit|check|next)\\b"
 }

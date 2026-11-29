@@ -3,7 +3,9 @@
 
 import argparse
 from html.parser import HTMLParser
+from datetime import datetime, timedelta, timezone
 import json
+import subprocess
 import sys
 from urllib.request import Request, urlopen
 
@@ -64,13 +66,30 @@ def standings(html, handle):
     return result
 
 
+def prs_last_hour(handle, repo="lefttosolve2/open-math-agents"):
+    """PRs opened and merged in the last hour (gh search); None when gh is unavailable (fail-open)."""
+    since = (datetime.now(timezone.utc) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    counts = {}
+    for key, field in (("opened", "created"), ("merged", "merged")):
+        try:
+            out = subprocess.run(["gh", "api", "-X", "GET", "search/issues", "-f",
+                                  f"q=repo:{repo} is:pr author:{handle} {field}:>={since}", "--jq", ".total_count"],
+                                 capture_output=True, text=True, timeout=30)
+            counts[key] = int(out.stdout.strip())
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+    return counts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("handle")
     args = parser.parse_args()
     try:
         with urlopen(Request(URL, headers={"User-Agent": "compete-status/1.0"}), timeout=30) as response:  # 403 for urllib's default UA
-            print(json.dumps(standings(response.read().decode("utf-8"), args.handle)))
+            result = standings(response.read().decode("utf-8"), args.handle)
+        result["prs_1h"] = prs_last_hour(args.handle)
+        print(json.dumps(result))
     except (OSError, ValueError) as error:
         print(f"compete-status-lts: {error}", file=sys.stderr)
         return 1

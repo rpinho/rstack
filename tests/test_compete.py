@@ -82,7 +82,7 @@ def venue(tmp_path, monkeypatch):
     script = fake_bin / "fake"
     script.write_text(FAKE_TOOL)
     script.chmod(0o755)
-    for name in ("tmux", "cp", "clean-room", "codex", "claude", "tell-general", "compete-status-lts"):
+    for name in ("tmux", "cp", "clean-room", "codex", "claude", "tell-general", "compete-status-lts", "gh"):
         (fake_bin / name).symlink_to(script)
     monkeypatch.setenv("PATH", f"{fake_bin}:{os.environ['PATH']}")
     monkeypatch.setenv("HOME", str(home))
@@ -200,6 +200,7 @@ def test_fallback_switches_on_fresh_fast_rate_limit_only(venue, monkeypatch):
     assert [run[0] for run in runs] == ["codex", "claude", "claude", "codex", "codex"]
     assert runs[1][1:4] == [str(Path.home() / "dev/lts-agents/a1"), "claude", "opus"]
     assert runs[1][-1] == ["-p", "--model", "opus", "--dangerously-skip-permissions",
+                           "--output-format", "stream-json", "--verbose",
                            "Prefix every tools/oma.sh call with OMA_AGENT=claude OMA_MODEL=opus. Follow the venue loop."]
     assert not (directory / "room-a1/home/.ssh").is_symlink()
 
@@ -216,13 +217,40 @@ def test_status_from_saved_contributor_table(venue, monkeypatch, capsys):
                               "solved": 1848, "tool": "claude-code · claude-opus-5-5"}
     monkeypatch.setitem(runner, "utc_now", lambda: datetime(2026, 11, 29, tzinfo=timezone.utc))
     (directory / "sessions").write_text("lts-a1\nlts-s1\nlts-status")
+    (directory / "a1.log").write_text("exec\n/bin/zsh -lc 'OMA_AGENT=codex OMA_MODEL=gpt-6.2-astra tools/oma.sh beat x'\n"
+                                      "OMA_MODEL=gpt-6.2-astra tools/oma.sh submit x\n")
+    (directory / "s1.log").write_text("ERROR: You've hit your usage limit.\n" * 3)
     assert cli("status", "lts") == 0
     line = capsys.readouterr().out
     assert line == (directory / "STATUS").read_text()
     assert len(line.splitlines()) == 1
     assert line.startswith("lts 2026-11-29T00:00:00Z: #137, 735 pts, 22 solved, last seen 18 h ago"
                            " | #1 marcusbuffett 81,057 (claude-code · claude-opus-5-5)")
-    assert line.endswith(" | agents up 2/4\n")
+    assert line.endswith(" | agents working 1/4 (a1 2 actions; a2 no session; s1 DOWN: usage limit; s2 no session)\n")
+    (directory / "s1.log").write_text("ERROR: You've hit your usage limit.\n" * 4)   # new output only
+    assert cli("status", "lts") == 0
+    assert "a1 no actions; a2 no session; s1 DOWN: usage limit" in capsys.readouterr().out
+
+
+def test_watch_starts_agents_when_their_start_at_comes(venue, monkeypatch):
+    """11-29 (ideas): Codex agents killed by hand with a later start_at, and a Claude one after the reset."""
+    directory, config, runner, cli, calls = venue
+    clock = datetime(2026, 11, 30, 3, 58, tzinfo=timezone.utc)
+    config["start_at"] = "2026-11-29T04:00:00Z"
+    for agent in config["agents"]:
+        agent["start_at"] = "2026-12-02T01:10:00Z"
+    config["agents"].append({"name": "c1", "executor": "claude", "model": "claude-opus-5-5",
+                             "start_at": "2026-11-30T04:00:00Z"})
+    config["ends"] = "2026-11-30T04:05:00Z"
+    monkeypatch.setitem(runner, "utc_now", lambda: clock)
+
+    def sleep(seconds):
+        nonlocal clock
+        clock += timedelta(seconds=seconds)
+    monkeypatch.setitem(runner, "sleep", sleep)
+    assert cli("watch", "lts") == 0
+    started = [args[3] for args in calls("tmux") if args[0] == "new-session"]
+    assert started == ["lts-c1"]
 
 
 def test_watch_updates_hourly_and_sends_utc_daily_and_final_status(venue, monkeypatch):

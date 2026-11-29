@@ -58,18 +58,68 @@ def start(venue, directory, config, now):
         delay = (start_time(config["start_at"]) - utc_now()).total_seconds()
         if delay > 0:
             sleep(delay)
-    prefix = config["tmux_prefix"]
-    jobs = [(agent["name"], ["agent", venue, agent["name"]]) for agent in config["agents"]]
+    # agents with a later start_at of their own are started by watch when it comes (ensure)
+    jobs = [(agent["name"], ["agent", venue, agent["name"]]) for agent in config["agents"]
+            if due(config, agent, utc_now(), venue_start=not now)]   # --now overrides only the venue start_at
     jobs.append(("status", ["watch", venue]))
-    command = ["env", f"COMPETE_ROOT={directory.parent}", sys.executable, str(Path(__file__).resolve())]
     for name, args in jobs:
         check_stop(directory)
-        session = f"{prefix}-{name}"
-        if not alive(session):
-            subprocess.run(["tmux", "new-session", "-d", "-s", session, shlex.join(command + args)],
-                           check=True)
+        launch(venue, directory, config, name, args)
     with (directory / "run.log").open("a", encoding="utf-8") as log:
         print(f"started {datetime.now().astimezone().isoformat(timespec='seconds')}", file=log)
+
+
+def launch(venue, directory, config, name, args):
+    """Start tmux session <prefix>-<name> running `compete ARGS` unless it exists. True when it started one."""
+    session = f"{config['tmux_prefix']}-{name}"
+    if alive(session):
+        return False
+    command = ["env", f"COMPETE_ROOT={directory.parent}", sys.executable, str(Path(__file__).resolve())]
+    subprocess.run(["tmux", "new-session", "-d", "-s", session, shlex.join(command + args)], check=True)
+    return True
+
+
+def due(config, agent, now, venue_start=True):
+    """An ISO start_at gates an agent for good; an HH:MM one ("23:00") only delays the first `start`, since read
+    later it would mean today's 23:00 again."""
+    when = agent.get("start_at") or (config.get("start_at") if venue_start else None)
+    return not when or bool(re.fullmatch(r"\d{2}:\d{2}", when)) or start_time(when) <= now
+
+
+def ensure(venue, directory, config):
+    """11-29 (ideas): agents stopped by hand with a later start_at must come back at it without anyone running
+    `compete start`. watch calls this every minute: every agent that is due and has no session gets one."""
+    if (directory / "STOP").exists():
+        return []
+    now, started = utc_now(), []
+    for agent in config["agents"]:
+        if due(config, agent, now) and launch(venue, directory, config, agent["name"], ["agent", venue, agent["name"]]):
+            started.append(agent["name"])
+    return started
+
+
+def activity(directory, config, agent):
+    """New log output since the last status: (work markers seen, usage limit seen). 11-29: 'agents up 5/5' while
+    all four Codex agents looped on a usage-limit error for an hour; a process is not work."""
+    log = directory / f"{agent['name']}.log"
+    marks = directory / ".activity.json"
+    try:
+        seen = json.loads(marks.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        seen = {}
+    try:
+        size = log.stat().st_size
+        start = seen.get(agent["name"], 0)
+        start = start if start <= size else 0
+        with log.open("rb") as handle:
+            handle.seek(start)
+            new = handle.read()
+    except OSError:
+        return 0, False
+    seen[agent["name"]] = size
+    marks.write_text(json.dumps(seen), encoding="utf-8")
+    work = re.compile(config.get("work_regex", r"\S").encode())
+    return len(work.findall(new)), bool(RATE_LIMIT.search(new))
 
 
 def link(target, path):
@@ -131,7 +181,9 @@ def run_agent(directory, config, name):
                 args = ["exec", "--dangerously-bypass-approvals-and-sandbox", "-m", model,
                         "-C", str(clone), "--skip-git-repo-check"]
             elif executor == "claude":
-                args = ["-p", "--model", model, "--dangerously-skip-permissions"]
+                # stream-json writes each tool call to the log as it happens, so status can count work
+                args = ["-p", "--model", model, "--dangerously-skip-permissions",
+                        "--output-format", "stream-json", "--verbose"]
             else:
                 raise ValueError(f"unknown executor {executor!r}")
             log.seek(0, os.SEEK_END)
@@ -172,12 +224,28 @@ def status(venue, directory, config):
     board = json.loads(result.stdout)
     prefix = config["tmux_prefix"]
     agents = config["agents"]
-    up = sum(alive(f"{prefix}-{agent['name']}") for agent in agents)
+    now, states, working = utc_now(), [], 0
+    for agent in agents:
+        name = agent["name"]
+        if not due(config, agent, now):
+            states.append(f"{name} waits until {agent.get('start_at') or config.get('start_at')}")
+            continue
+        if not alive(f"{prefix}-{name}"):
+            states.append(f"{name} no session")
+            continue
+        n, limited = activity(directory, config, agent)
+        if n:
+            working += 1
+            states.append(f"{name} {n} actions")
+        else:
+            states.append(f"{name} " + ("DOWN: usage limit" if limited else "no actions"))
+    prs = board.get("prs_1h")
+    prs_text = f" | PRs last hour: {prs['opened']} opened, {prs['merged']} merged" if prs else ""
     leaders = " ".join(f"#{entry['rank']} {entry['owner']} {entry['points']:,} ({entry['tool']})"
                        for entry in board["top"][:10])
     line = (f"{venue} {utc_stamp()}: #{board['rank']}, {board['points']:,} pts, "
             f"{board['solved']:,} solved, last seen {board['last_seen']} | {leaders} | "
-            f"agents up {up}/{len(agents)}")
+            f"agents working {working}/{len(agents)} ({'; '.join(states)}){prs_text}")
     line = " ".join(line.splitlines())
     with NamedTemporaryFile(mode="w", dir=directory, prefix=".STATUS-",
                             encoding="utf-8", delete=False) as pending:
@@ -206,6 +274,13 @@ def watch(venue, directory, config):
         finished = stop_file.exists() or (deadline is not None and now >= deadline)
         if finished:
             stop_file.touch()
+        if not finished:
+            try:
+                started = ensure(venue, directory, config)
+                if started:
+                    print(f"compete watch: started {', '.join(started)}", flush=True)
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                print(f"compete watch: {error}", file=sys.stderr)
         if finished or now >= next_status:
             try:
                 line = status(venue, directory, config)
