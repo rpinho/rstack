@@ -155,6 +155,10 @@ def decide(args, cfg, config_error):
             why = 'expected one API endpoint'
         elif method == 'GET' and p == '/2/users/{}/bookmarks'.format(cfg['owner_id']):
             allow, why = True, 'bookmark pull'
+        elif method == 'GET' and str(cfg.get('engage_id') or '').isdigit() and p == '/2/users/{}/bookmarks'.format(
+                cfg['engage_id']):
+            # 11-29 (Ricardo, via general): the digest pulls bookmarks from both X accounts.
+            allow, why = True, 'bookmark pull (second account)'
         elif method == 'GET' and (p == '/2/usage' or p.startswith('/2/usage/')):
             allow, why = True, 'usage (free)'
         elif (method == 'POST' and str(cfg.get('engage_id') or '').isdigit() and

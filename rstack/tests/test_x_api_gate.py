@@ -335,3 +335,13 @@ def test_dm_can_resolve_a_one_to_one_conversation_id(gate):
     cfg.write_text(json.dumps(dict(config, engage_id='00009')))
     assert invoke('-XPOST', '/2/dm_conversations/42-00009/messages', '-d', '{"text":"fixture"}').returncode == 0
     assert invoke('-XPOST', '/2/dm_conversations/42-99/messages', '-d', '{"text":"fixture"}').returncode == 86
+
+
+def test_bookmark_pull_admits_the_second_account_only(gate):
+    cfg, ledger, config = gate
+    cfg.write_text(json.dumps(dict(config, engage_id='00009')))
+    assert invoke('/2/users/00009/bookmarks?max_results=100').returncode == 0
+    assert invoke('/2/users/00000/bookmarks').returncode == 0
+    assert invoke('/2/users/00001/bookmarks').returncode == 86
+    assert invoke('-X', 'POST', '/2/users/00009/bookmarks').returncode == 86
+    assert 'bookmark pull (second account)' in rows(ledger)[0]['why']
