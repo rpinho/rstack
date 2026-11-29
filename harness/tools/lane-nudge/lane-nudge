@@ -98,8 +98,11 @@ def driver_effort(model, effort):
     return model, (effort if EFFORTS.index(effort) <= EFFORTS.index(cap) else cap)
 
 
-def agy_drivers(tmux, run=subprocess.run):
+def agy_drivers(tmux, run=None):
     """Sessions on this host whose pane is an agy driving Gemini (agy-<lane>)."""
+    # 11-29: looked up at call time. A default of subprocess.run bound the real one at import, so tests' fake tmux was
+    # bypassed and the Mac's live agy panes (6 on the m5) filled the driver cap: three tests failed on a busy host only.
+    run = run or subprocess.run
     out = run([tmux, 'list-panes', '-a', '-F', '#{session_name}\t#{pane_current_command}\t#{pane_start_command}'],
               capture_output=True, text=True).stdout
     return {row.split('\t')[0] for row in out.splitlines() if row.startswith('agy-') and '\tagy' in row

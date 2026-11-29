@@ -290,6 +290,38 @@ def test_egress_gate_pre_push(tmp_path):
     assert r.returncode == 0, r.stdout
 
 
+def test_egress_pre_push_new_branch_skips_third_party_upstream_commits(tmp_path):
+    """11-29 (math): a new branch on a fork scanned every upstream commit. Commits on a third-party upstream remote are
+    not ours and are skipped; the same commits on a remote of the push target's own account are still scanned."""
+    conf = tmp_path / 'egress'
+    conf.mkdir()
+    (conf / 'patterns.txt').write_text('# none of mine\n')
+    (conf / 'terms.txt').write_text(TERM + '\n')
+    (conf / 'agent-files.gitignore').write_text('HANDOFF*.md\n')
+    env = {'RSTACK_EGRESS_DIR': str(conf)}
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    git('init', '-q', '-b', 'main', cwd=repo)
+    (repo / 'up.txt').write_text('upstream mentions ' + TERM + '\n')
+    git('add', '.', cwd=repo)
+    git('commit', '-qm', 'upstream work', cwd=repo)
+    upstream = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=str(repo), capture_output=True, text=True).stdout.strip()
+    (repo / 'mine.txt').write_text('my clean fix\n')
+    git('add', '.', cwd=repo)
+    git('commit', '-qm', 'my fix', cwd=repo)
+    head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=str(repo), capture_output=True, text=True).stdout.strip()
+    git('remote', 'add', 'origin', 'https://github.com/someone-else/proj.git', cwd=repo)
+    git('remote', 'add', 'fork', 'git@github.com:me/proj.git', cwd=repo)
+    git('update-ref', 'refs/remotes/origin/main', upstream, cwd=repo)
+    refs = 'refs/heads/fix {} refs/heads/fix {}\n'.format(head, '0' * 40)
+    r = egress('pre-push', 'fork', 'git@github.com:me/proj.git', env=env, input=refs, cwd=repo)
+    assert r.returncode == 0 and '1 new commit(s) scanned' in (r.stdout + r.stderr), r.stdout + r.stderr
+    # The same commit on a remote of my own account (possibly private) is still scanned.
+    git('remote', 'set-url', 'origin', 'https://github.com/me/private-proj.git', cwd=repo)
+    r = egress('pre-push', 'fork', 'git@github.com:me/proj.git', env=env, input=refs, cwd=repo)
+    assert r.returncode == 2 and '[term]' in r.stdout, r.stdout + r.stderr
+
+
 # -------------------------------------------------------------------------------- clean-room
 
 def fake_agent(tmp_path, name):

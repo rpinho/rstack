@@ -350,6 +350,30 @@ def repo_id(url):
     return '{}/{}'.format(m.group(1), m.group(2)) if m and not os.path.exists(url) else os.path.realpath(url)
 
 
+def owner(url):
+    """The account that owns a host/owner/repo remote, else None (local paths have no owner)."""
+    parts = repo_id(url).split('/') if url else []
+    return parts[1] if len(parts) >= 3 and not os.path.isabs(repo_id(url)) else None
+
+
+def upstream_remotes(url):
+    """Remotes owned by someone other than the push target's owner: a fork's third-party upstream.
+
+    11-29 (math): a new branch pushed to a fork whose main was far behind upstream scanned every upstream commit since,
+    lazily fetching all blobs in a sparse clone until the hook was killed. Commits that are on a third-party upstream were
+    public before we had them, so they are not scanned. Remotes owned by the push target's account (Ricardo's own, which
+    can be private) are never excluded this way: a commit only on a private remote of his is still scanned."""
+    mine = owner(url)
+    if not mine:
+        return []
+    out = []
+    for name in git('remote').split():
+        other = owner(git('remote', 'get-url', name).strip())
+        if other and other != mine:
+            out.append(name)
+    return out
+
+
 def pre_push(remote, url):
     cfg = Config()
     cfg.say_notes(sys.stderr)
@@ -374,7 +398,8 @@ def pre_push(remote, url):
         _lref, lsha, _rref, rsha = parts
         if lsha == zero:
             continue  # branch deletion
-        rng = ['{}..{}'.format(rsha, lsha)] if rsha != zero else [lsha, '--not', '--remotes={}'.format(remote)]
+        rng = (['{}..{}'.format(rsha, lsha)] if rsha != zero else
+               [lsha, '--not', '--remotes={}'.format(remote)] + ['--remotes={}'.format(r) for r in upstream_remotes(url)])
         commits = git('rev-list', *rng).split()
         ncommits += len(commits)
         for c in commits:

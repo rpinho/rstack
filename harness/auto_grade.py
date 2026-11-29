@@ -213,7 +213,10 @@ def ask(pick, prompt, workdir, job):
         out = Path(box) / 'grade.out'
         try:
             done = subprocess.run([sys.executable, str(HERE / 'agent_executor.py'), '--backend', backend,
-                                   '--executable', executable, '--directory', str(workdir), '--model', model,
+                                   '--executable', executable,
+                                   # 11-29 (math): codex exits 1 at once on a relative --directory ("No such file or
+                                   # directory"); claude tolerated it. Always pass an absolute path.
+                                   '--directory', str(Path(workdir).expanduser().resolve()), '--model', model,
                                    '--effort', 'low', '--output', str(out), '--timeout-seconds', '900'],
                                   env={**{k: v for k, v in os.environ.items() if not k.startswith('RH_LAUNCH_')},
                                        'RH_JOB': job, 'RSTACK_CALL_ROLE': 'review'},

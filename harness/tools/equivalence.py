@@ -62,7 +62,8 @@ def write(result_dir, statement, producer_model, referee_model, verdict, reasons
 def run(result_dir, statement, producer_model, lane='', roles_file=None):
     import auto_grade
     import worker_models as wm
-    d = Path(result_dir).expanduser()
+    d = Path(result_dir).expanduser().resolve()   # 11-29 (math): a relative result_dir failed the codex referee
+    statement = Path(statement).expanduser().resolve()
     bad = sf.source_errors((d / sf.SOURCE).read_text()) if (d / sf.SOURCE).is_file() else ['no ' + sf.SOURCE]
     if bad:
         raise ValueError('; '.join(bad))

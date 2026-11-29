@@ -287,3 +287,17 @@ def test_grade_persists_executor_cost_and_fails_open(tmp_path, monkeypatch):
     row = auto_grade.grade(receipt, log, work, spec)
     assert row['grade'] == 'pass' and row['cost_usd']['api'] == 'unknown'
     assert row['cost_usd']['tokens']['reason'] == 'grade cost failed (OSError)'
+
+
+def test_ask_passes_an_absolute_directory_to_the_executor(tmp_path, monkeypatch):
+    """11-29 (math): from a relative result_dir the codex referee exited 1 at once ("No such file or directory")."""
+    import subprocess as sp
+    seen = {}
+    def fake(cmd, **kw):
+        seen['dir'] = cmd[cmd.index('--directory') + 1]
+        return sp.CompletedProcess(cmd, 0, 'VERDICT: PASS', '')
+    (tmp_path / 'pairs2/a1').mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(auto_grade.subprocess, 'run', fake)
+    text, rc = auto_grade.ask({'model': 'gpt-6.2-astra', 'executor': 'codex'}, 'prompt', 'pairs2/a1', 'job')
+    assert rc == 0 and seen['dir'] == str((tmp_path / 'pairs2/a1').resolve())

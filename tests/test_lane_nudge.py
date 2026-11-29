@@ -652,6 +652,9 @@ def _agy_env(tmp_path, monkeypatch, screen, model='gemini-4-neon', respawn_ok=Tr
     os.utime(lanes / 'math/DRIVER_STATUS.md', (NOW - 600, NOW - 600))
     monkeypatch.delenv('RH_LANE_REGISTRY', raising=False)
     monkeypatch.setenv('RH_MODEL_RUNS_LOG', str(tmp_path / 'model-runs.jsonl'))
+    # 11-29: the agy quota ledger (agy_quota.state_file) is per host; without this the tests read the Mac's real one, and
+    # a real Gemini block (any model in the pool blocks Neon since 5bc3e74) kept the pane on Claude.
+    monkeypatch.setenv('RSTACK_STATE_DIR', str(state))
     monkeypatch.setattr(nudge.sys, 'argv', ['lane-nudge', '--lanes', str(lanes), '--skip', '', '--state', str(state),
                                            '--log', str(tmp_path / 'log'), '--agy', '/bin/agy'])
     monkeypatch.setattr(nudge, 'cadence', lambda _: ({'math': {'status': 'OK'}}, None))
