@@ -497,6 +497,13 @@ marks the rh row sent; absent (exit 0) logs `absent_confirmed` and the browser m
 15 minutes, once; unreadable, too early or ambiguous (exit 5) leaves the lock. Then drop the rh row
 (`rh outreach drop LANE ID --reason absent-confirmed`) and draft it again, because the old row's
 `gate_attempt` would refuse a second send.
+One daily write budget (11-29): X hit @rpinho_sci twice on 11-29 after 38 and 34 sent writes in 24 h, so
+`harness/x_budget.py` allows `RH_X_DAILY_WRITES` (default 27) posts plus replies per rolling 24 h, shared by every path.
+It counts the account's own timeline (cached 10 min) plus the x-route.jsonl sends since, falls back to the ledger when the
+read fails, and warns and goes on when both fail. At the budget `x-route reply|post` and `xr` print `WAIT until <utc>`
+and exit 11 before grok-post or the API runs: no `gate_attempt`, the approval stays usable, a `route=budget` row is
+logged and does not open the browser. Leave the item ready and try after that time. `grok-post` exits 11 too when
+Grok states the limit before it presses send; after the press it stays 5. `x-route status` prints the count read-only.
 `xr` tries `grok-post` first for a text-only approved post or reply when `RH_X_GROK_POST`
 names it, and falls back to the API only when grok-post sent nothing.
 

@@ -106,6 +106,8 @@ def browser_route_allowed(kind, target, now=None, path=None):
             return False, '{} already done through {} at {}'.format(kind, row.get('route'), row['utc'])
         if row.get('uncertain'):
             return False, '{} through {} may have gone out unverified; never retry it'.format(kind, row.get('route'))
+        if row.get('wait'):
+            return False, '{} is waiting ({}); the browser does not get around a wait'.format(kind, row.get('route'))
         return True, '{} failed at {}: {}'.format(row.get('route'), row['utc'], row.get('detail', ''))
     return False, ('{} has a {} route and no failed attempt for {} in the last {} min; run x-route {} first'
                    .format(kind, ' then '.join(ROUTES[kind]), key, BROWSER_WINDOW, kind))

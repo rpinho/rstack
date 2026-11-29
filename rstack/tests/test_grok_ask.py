@@ -57,6 +57,7 @@ class FakeCDP:
         self.permission_first = False
         self.permission_after_press = False
         self.after_text = 'Posted: https://x.com/fixture_account/status/9001'
+        self.after_before_press = ''
         self.pressed = []
 
     def __enter__(self):
@@ -158,7 +159,7 @@ class FakeCDP:
                                 fake.events.append('allow')
                                 value = 'allowed: Allow'
                             if action == 'card_after':
-                                value = fake.after_text if 'send' in fake.pressed else ''
+                                value = fake.after_text if 'send' in fake.pressed else fake.after_before_press
                             if action in ('read', 'post_read'):
                                 if fake.dom_error:
                                     reply['result'] = dict(exceptionDetails=dict(text='fixture DOM failure'))
@@ -994,6 +995,19 @@ def test_card_path_x_posting_limit_stops_at_once_and_stays_uncertain(posting):
     assert result.returncode == 5 and fake.events == ['draft', 'press-send']
     last = posting.records()[-1]
     assert last['x_limit'] is True and 'daily posting limit' in last['error'] and 'link_asked' not in last
+
+
+def test_card_path_x_limit_before_the_press_is_a_wait_not_uncertain(posting):
+    """11-29: a limit message before any draft was pressed means nothing was sent: exit 11, no gate_attempt."""
+    posting.options.update(draft_card=True)
+    with FakeCDP() as fake:
+        posting.setup(fake)
+        fake.after_before_press = "X's daily posting limit is in effect; it resets 8:26 AM ET."
+        result = posting.run('--post')
+    assert result.returncode == 11 and 'press-send' not in fake.events and 'send' not in fake.pressed
+    last = posting.records()[-1]
+    assert last['x_limit'] is True and last['reset'] == '8:26 AM ET' and 'gate_attempt' not in last
+    assert 'gate_attempt' not in json.loads(posting.ledger_path.read_text().splitlines()[-1])
 
 
 def link_ask(posting, fake, link):

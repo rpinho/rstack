@@ -359,6 +359,12 @@ def grok_first(payload):
         # Same shape as the API's answer, so callers that parse data.id keep working.
         print(json.dumps({'data': {'id': found.group(1), 'text': payload.get('text')}, 'via': 'grok'}))
         return 0
+    if rc == 11:   # X's posting limit, seen before the press: nothing sent, and the API would hit the same limit
+        import x_budget
+        route_log(payload, 'grok', False, 'grok-post exit 11: {}'.format(said[-300:]), wait=True)
+        print('WAIT until {}: X\'s daily posting limit is in effect; nothing was sent'.format(
+            x_budget.reset_text(said) or 'Grok\'s stated reset'), file=sys.stderr)
+        return 11
     if rc in (2, 3, 4):
         route_log(payload, 'grok', False, 'grok-post exit {}: {}'.format(rc, said[-300:]))
         print('xr: grok-post sent nothing (exit {}); posting through the API'.format(rc), file=sys.stderr)
@@ -390,6 +396,11 @@ def wrapper(words):
             if any(v in ('-', '@-') for v in values):
                 piped = sys.stdin.read()
             payload = payload_of(words, Path.cwd(), stdin=piped)
+            target = (payload.get('reply') or {}).get('in_reply_to_tweet_id')
+            import x_budget   # 11-29: one daily write budget, before grok-post or the API; claims nothing
+            done = x_budget.gate('reply' if target else 'post', target or 'post', sys.stderr)
+            if done is not None:
+                return done
             done = grok_first(payload)
             if done is not None:
                 return done

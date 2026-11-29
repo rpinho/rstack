@@ -1550,6 +1550,21 @@
    "old": "direct then tmux only; no harness-blocks warning row on auth failure",
    "change": "direct -> tmux -> Aqua gui LaunchAgent fallback; writes a fail-open warn row and fails with the clear sign-in message when no route authenticates",
    "fix": "run `agy` with no arguments in a GUI Terminal to sign in"
+  },
+  {
+   "gate": "x-daily-budget",
+   "files": [
+    "harness/x_budget.py"
+   ],
+   "class": "fail-open",
+   "kind": "tool",
+   "added": "2026-11-29",
+   "why": "X's own daily posting limit hit @rpinho_sci twice on 11-29 after 38 and 34 sent writes in 24 h; one budget (RH_X_DAILY_WRITES, default 27 per rolling 24 h) is counted from the account's own timeline and stops a post or reply with WAIT (exit 11) before grok-post or the API, leaving the approval unused.",
+   "sunset": true,
+   "last_changed_outcome": null,
+   "old": "no shared daily write budget; the limit was found by hitting it",
+   "change": "WAIT until <utc>, exit 11, route=budget row; the timeline read, then the ledger count; warns and posts when both fail",
+   "fix": "wait until the time printed, then run the same command again"
   }
  ],
  "exempt": {

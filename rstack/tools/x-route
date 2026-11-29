@@ -7,10 +7,14 @@
   x-route follow @HANDLE                                        the browser (11-27; API with X_ROUTE_API_ENGAGE=1)
   x-route browser-ok KIND TARGET                                may the browser do it now?
   x-route verify-absent KIND TARGET [--rh L/ID] [--text-file F] the way out of exit 5, once nothing was sent
+  x-route status                                                read-only: writes in the last 24 h, the budget, WAIT time
 
 Exit 0: done (the URL or result is printed). Exit 10: the first route failed and nothing was sent;
 "BROWSER ALLOWED: <reason>" is printed and the browser may do this one action within 15 minutes.
-Exit 11: wait (reply spacing); not a browser case. Exit 5: it may have gone out unverified; never
+Exit 11: wait; not a browser case, nothing sent, the rh approval is unused and the same row posts later. Reply
+spacing, the daily write budget (11-29: RH_X_DAILY_WRITES, default 27 posts plus replies per rolling 24 h, counted from the
+account's own timeline via xr, cached 10 min, plus x-route.jsonl sends since; ledger count if the read fails; warns and goes on
+if both fail; "WAIT until <utc>"), and X's own posting limit seen by grok-post before it pressed send (grok-post exit 11). Exit 5: it may have gone out unverified; never
 retry it by any route, except after verify-absent (11-29): it needs the attempt to be at least 10 min old, reads the
 account's last 100 posts from the X API (twice if the first read fails), and matches a reply by the post it answers.
 Absent: exit 0, logs absent_confirmed, and the browser may do that one action for 15 min (once). Found: exit 4, the
@@ -35,6 +39,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'harness' if (ROOT / 'harness/x_route.py').exists() else ROOT))
+import x_budget  # noqa: E402
 import x_engage_policy  # noqa: E402
 import x_route  # noqa: E402
 
@@ -71,6 +76,8 @@ def run(argv, timeout):
 
 def grok(kind, args, cfg):
     target = args.reply_to or 'post'
+    if x_budget.gate(kind, target) is not None:   # 11-29: before grok-post; no approval is used
+        return WAIT
     argv = [cfg['grok_post'], '--rh', args.rh, '--text-file', str(args.text_file)]
     argv += ['--reply-to', args.reply_to] if args.reply_to else ['--post']
     rc, out, err = run(argv, 420)
@@ -80,6 +87,11 @@ def grok(kind, args, cfg):
         x_route.log(kind, target, 'grok', True, m[1], rh=args.rh)
         print(m[1])
         return 0
+    if rc == WAIT:   # 11-29: grok-post saw X's posting limit before it pressed send
+        until = x_budget.reset_text(said) or "Grok's stated reset"
+        x_route.log(kind, target, 'grok', False, said, rh=args.rh, wait=True, x_limit=True)
+        print('WAIT until {}: X\'s daily posting limit is in effect; nothing was sent. {}'.format(until, said.strip()[-200:]))
+        return WAIT
     if rc in (2, 3, 4, 127):
         if re.search(r'within \d+ min of another reply', said):
             x_route.log(kind, target, 'grok', False, said, rh=args.rh, wait=True)
@@ -214,12 +226,18 @@ def main(argv=None):
     ok = sub.add_parser('browser-ok')
     ok.add_argument('action')
     ok.add_argument('target')
+    sub.add_parser('status')
     va = sub.add_parser('verify-absent')
     va.add_argument('action', choices=('reply', 'post'))
     va.add_argument('target')
     va.add_argument('--rh')
     va.add_argument('--text-file', type=Path)
-    args = parser.parse_args(argv)
+    args = parser.parse_args(['status' if a == '--status' else a for a in (sys.argv[1:] if argv is None else argv)])
+    if args.kind == 'status':
+        info = x_budget.count(fresh=True)
+        print(json.dumps(dict(count=info['count'], budget=info['budget'], source=info['source'],
+                              wait_until=info['wait_until'], over=info['over'])))
+        return 0
     if args.kind == 'verify-absent':
         try:
             return verify_absent(args, config())

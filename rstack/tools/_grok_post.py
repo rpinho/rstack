@@ -25,6 +25,7 @@ import _grok_ask as ask
 _ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_ROOT / 'harness' if (_ROOT / 'harness/outreach.py').exists() else _ROOT))
 import outreach
+import x_budget
 import rh
 
 
@@ -221,6 +222,7 @@ def card_check(card, text, account, target):
 
 
 LIMIT = re.compile(r"(?:daily|posting|rate)[ -]limit|didn.t go out|did not go out|nothing was (?:published|posted|sent)", re.I)
+PRE_LIMIT = re.compile(r"(?:daily|posting|rate)[ -]limit", re.I)
 LINK_ASK = 'Do not post, reply, or change anything. Reply with only the link to the post you just published.'
 
 
@@ -243,6 +245,10 @@ def card_flow(cdp, config, args, text, target, deadline, record, send_gate):
             card = cdp.evaluate(card_js('read', mine)) or {}
             if card.get('card') or card.get('permission'):
                 break
+            said = cdp.evaluate(card_js('after', mine)) or ''
+            if PRE_LIMIT.search(said):   # 11-29: X's limit, stated before any press: nothing sent, so WAIT (exit 11)
+                record.update(x_limit=True, reset=x_budget.reset_text(said), code=11)
+                raise Refused('X posting limit before any draft was pressed, nothing sent: ' + said[-160:].replace('\n', ' '))
             ask.pause(deadline, config['poll_seconds'])
     except ask.AskError:
         # A card that shows up late must not sit there for someone to press: discard it if it is there.
@@ -285,7 +291,7 @@ def card_flow(cdp, config, args, text, target, deadline, record, send_gate):
         # not proof), and `x-route verify-absent` is the way out.
         hit = LIMIT.search(said) if not found else None
         if hit:
-            record['x_limit'] = True
+            record.update(x_limit=True, reset=x_budget.reset_text(said))
             raise ValueError('X did not take the post, per Grok: ' + said[max(0, hit.start() - 60):hit.end() + 80]
                              .replace('\n', ' ').strip())
         # 11-26 live: Grok often posts without printing the link. Ask once, in the same chat; the answer

@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import outreach
 import rh
 import x_gate
+import x_route
 from test_outreach import cli
 
 @pytest.fixture(autouse=True)
@@ -651,3 +652,20 @@ def test_second_original_in_one_et_day_is_refused_at_the_posting_gate(local, mon
                                              status='sent', sent={'utc': stamp}))
     result = hook_pipe(local, event('bash', payload('A checked certificate is ready.', None)))
     assert result['hookSpecificOutput']['permissionDecision'] == 'deny' and 'already posted today' in str(result)
+
+
+def test_the_daily_budget_waits_before_xurl_and_leaves_the_approval_unused(local, monkeypatch):
+    """11-29: at the budget xr prints WAIT and exits 11 before grok-post or the API; no gate_attempt, the same
+    approved row posts once the window has room."""
+    monkeypatch.setenv('RH_X_DAILY_WRITES', '2')
+    for target in ('1', '2'):
+        x_route.log('reply', target, 'grok', True, 'done')
+    row = approve(local)
+    run = xr_pipe(local, payload())
+    assert run.returncode == 11 and 'WAIT until' in run.stderr and '2/2' in run.stderr
+    assert not Path(os.environ['XURL_TEST_RECORD']).exists()
+    assert 'gate_attempt' not in outreach.current(local / 'lanes/test', rh)[row['id']]
+    monkeypatch.setenv('RH_X_DAILY_WRITES', '3')
+    run = xr_pipe(local, payload())
+    assert run.returncode == 0, run.stderr
+    assert outreach.current(local / 'lanes/test', rh)[row['id']]['status'] == 'sent'

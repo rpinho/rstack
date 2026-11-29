@@ -359,3 +359,50 @@ def test_a_post_is_matched_by_its_approved_text(env, tmp_path):
     mine = dict(id='888', text='hello world', created_at='2099-01-01T00:00:00.000Z')
     out, _ = route(env, tmp_path, 'verify-absent', 'post', 'post', '--text-file', str(draft), xr=timeline(mine))
     assert out.returncode == 4
+
+
+# The daily write budget (11-29): x-route stops before grok-post, exit 11, and leaves the approval alone.
+
+def budget_env(env, n):
+    return dict(env, RH_X_DAILY_WRITES=str(n))
+
+
+def marked_grok(tmp_path):
+    return 'open({!r}, "a").write("called")\nprint("Verified: https://x.com/example_sci/status/99")'.format(
+        str(tmp_path / 'grok-called'))
+
+
+def test_the_budget_stops_a_reply_before_grok_and_the_same_row_posts_later(env, tmp_path):
+    draft = tmp_path / 'd.txt'
+    draft.write_text('x')
+    args = ('reply', '--rh', 'l/1', '--reply-to', 'https://x.com/a/status/1234567', '--text-file', str(draft))
+    recent = [dict(id=str(i), text='t', created_at='2099-01-01T00:00:00.000Z') for i in range(2)]
+    out, rows = route(budget_env(env, 2), tmp_path, *args, grok=marked_grok(tmp_path), xr=timeline(*recent))
+    assert out.returncode == 11 and 'WAIT until' in out.stdout and '2/2' in out.stdout, out.stdout + out.stderr
+    assert not (tmp_path / 'grok-called').exists()
+    assert rows[-1] == dict(rows[-1], route='budget', ok=False, kind='reply') and rows[-1]['wait_until']
+    probe(env)
+    assert gate(env, REPLY)                                      # the wait does not open the browser
+    # the window has room later (nothing counted); the same arguments post, nothing else was needed
+    (Path(env['RSTACK_STATE_DIR']) / 'x-budget-cache.json').unlink()
+    out, rows = route(budget_env(env, 2), tmp_path, *args, grok=marked_grok(tmp_path), xr=timeline(OLD))
+    assert out.returncode == 0 and (tmp_path / 'grok-called').exists() and rows[-1]['route'] == 'grok'
+
+
+def test_grok_post_exit_11_is_a_wait_with_groks_reset_time(env, tmp_path):
+    draft = tmp_path / 'd.txt'
+    draft.write_text('x')
+    out, rows = route(env, tmp_path, 'reply', '--rh', 'l/1', '--reply-to', 'https://x.com/a/status/1234567',
+                      '--text-file', str(draft), grok='print("X posting limit before any draft was pressed, nothing '
+                      'sent: daily posting limit, resets 8:26 AM ET"); sys.exit(11)', xr=timeline(OLD))
+    assert out.returncode == 11 and 'WAIT until 8:26 AM ET' in out.stdout
+    assert rows[-1]['wait'] is True and rows[-1].get('uncertain') is None
+    probe(env)
+    assert gate(env, REPLY)
+
+
+def test_status_reads_without_posting(env, tmp_path):
+    out, rows = route(budget_env(env, 5), tmp_path, '--status', xr=timeline(OLD, RECENT))
+    body = json.loads(out.stdout)
+    assert out.returncode == 0 and body['count'] == 1 and body['budget'] == 5 and body['over'] is False
+    assert rows == []
