@@ -223,6 +223,25 @@ def card_check(card, text, account, target):
 
 LIMIT = re.compile(r"(?:daily|posting|rate)[ -]limit|didn.t go out|did not go out|nothing was (?:published|posted|sent)", re.I)
 PRE_LIMIT = re.compile(r"(?:daily|posting|rate)[ -]limit", re.I)
+# 11-29 live: "X's posting limit has reset, so Reply should work now" matched both patterns. One live reply (@amihai)
+# was logged uncertain and one approved reply got a WAIT for a limit that had already lifted.
+LIFTED = re.compile(r"\b(?:has|have|had|is|was)\s+(?:now\s+|already\s+)?(?:reset|lifted|over|cleared|passed|expired)\b"
+                    r"|\bno longer\b|should (?:work|go through)", re.I)
+# 11-29 live: Grok would not make a second card with the same text: "That exact draft is still waiting from earlier,
+# so X didn't create a new card. Press Reply on the earlier card." Grok Bot has no new chat per bot (11-15), so the
+# old card cannot be left behind by starting over; grok-post says it is abandoned and asks once more.
+STALE = re.compile(r"still waiting from earlier|(?:earlier|existing|previous) (?:draft|card)|"
+                   r"didn.t create a new card|did not create a new card", re.I)
+ABANDON = ('Any earlier draft card in this chat is abandoned: do not press, reuse or point me to it. '
+           'Call create_posts again now so that a new card appears below this message. ')
+
+
+def limit_claim(said, pattern):
+    """The sentence in which Grok says X's limit is in effect, or None; a sentence saying it lifted does not count."""
+    for sentence in re.split(r'(?<=[.!?;])\s+|\n+', said or ''):
+        if pattern.search(sentence) and not LIFTED.search(sentence):
+            return sentence.strip()
+    return None
 LINK_ASK = 'Do not post, reply, or change anything. Reply with only the link to the post you just published.'
 
 
@@ -246,9 +265,19 @@ def card_flow(cdp, config, args, text, target, deadline, record, send_gate):
             if card.get('card') or card.get('permission'):
                 break
             said = cdp.evaluate(card_js('after', mine)) or ''
-            if PRE_LIMIT.search(said):   # 11-29: X's limit, stated before any press: nothing sent, so WAIT (exit 11)
+            if STALE.search(said):
+                if record.get('stale_reask'):
+                    record['code'] = 2
+                    raise Refused('Grok kept pointing at an earlier draft card and made no new one; nothing pressed, '
+                                  'nothing sent: ' + said[-160:].replace('\n', ' '))
+                record['stale_reask'] = said[-200:]
+                insert(cdp, config, ABANDON + prompt)   # same marker: cards are now read after this message
+                ask.pause(deadline, config['poll_seconds'])
+                continue
+            claim = limit_claim(said, PRE_LIMIT)
+            if claim:   # 11-29: X's limit, stated before any press: nothing sent, so WAIT (exit 11)
                 record.update(x_limit=True, reset=x_budget.reset_text(said), code=11)
-                raise Refused('X posting limit before any draft was pressed, nothing sent: ' + said[-160:].replace('\n', ' '))
+                raise Refused('X posting limit before any draft was pressed, nothing sent: ' + claim[-160:])
             ask.pause(deadline, config['poll_seconds'])
     except ask.AskError:
         # A card that shows up late must not sit there for someone to press: discard it if it is there.
@@ -289,11 +318,10 @@ def card_flow(cdp, config, args, text, target, deadline, record, send_gate):
         # 11-29 live: X's daily posting limit. Grok said "That reply didn't go out because X's daily posting limit is
         # still in effect" and the loop then waited out the whole timeout. Stop at once; still exit 5 (Grok's word is
         # not proof), and `x-route verify-absent` is the way out.
-        hit = LIMIT.search(said) if not found else None
+        hit = limit_claim(said, LIMIT) if not found else None
         if hit:
             record.update(x_limit=True, reset=x_budget.reset_text(said))
-            raise ValueError('X did not take the post, per Grok: ' + said[max(0, hit.start() - 60):hit.end() + 80]
-                             .replace('\n', ' ').strip())
+            raise ValueError('X did not take the post, per Grok: ' + hit[:240])
         # 11-26 live: Grok often posts without printing the link. Ask once, in the same chat; the answer
         # lands after the card, so the same read catches it. Never press or post again.
         if not found and 'link_asked' not in record and time.monotonic() - pressed_at >= config['link_ask_seconds']:

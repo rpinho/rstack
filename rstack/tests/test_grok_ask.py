@@ -1010,6 +1010,59 @@ def test_card_path_x_limit_before_the_press_is_a_wait_not_uncertain(posting):
     assert 'gate_attempt' not in json.loads(posting.ledger_path.read_text().splitlines()[-1])
 
 
+def test_card_path_limit_has_reset_narration_is_not_a_limit(posting):
+    """11-29 live (@amihai): "X's posting limit has reset, so Reply should work now" was read as the limit; the
+    reply went live but was logged uncertain. A sentence saying the limit lifted is narration; the link still counts."""
+    posting.options.update(draft_card=True, link_ask_seconds=60)
+    with FakeCDP() as fake:
+        posting.setup(fake)
+        fake.card = card(posting)
+        fake.after_text = ("The reply's ready. X's posting limit has reset, so Reply should work now.\n"
+                           'Posted: https://x.com/fixture_account/status/9001')
+        result = posting.run('--post')
+    assert result.returncode == 0, result.stderr
+    assert 'x_limit' not in posting.records()[-1]
+
+
+def test_card_path_reset_narration_before_the_press_is_not_a_wait(posting):
+    """11-29 live (Guillaume): "The posting limit has reset, so it should go through now" before any card gave WAIT."""
+    posting.options.update(draft_card=True)
+    with FakeCDP() as fake:
+        posting.setup(fake)
+        fake.after_before_press = 'Drafting that reply now. The posting limit has reset, so it should go through now.'
+        fake.on_send = lambda prompt: setattr(fake, 'card', card(posting))
+        result = posting.run('--post')
+    assert result.returncode == 0, result.stderr
+    assert fake.events[-2:] == ['press-send', 'syndication'] and 'x_limit' not in posting.records()[-1]
+
+
+def test_card_path_stale_earlier_card_is_abandoned_and_asked_once_more(posting):
+    """11-29 live: Grok made no new card ("That exact draft is still waiting from earlier, so X didn't create a new
+    card. Press Reply on the earlier card"). grok-post never presses an earlier card; it re-asks once, same marker."""
+    posting.options.update(draft_card=True)
+    stale = "That exact draft is still waiting from earlier, so X didn't create a new card. Press Reply on the earlier card."
+    with FakeCDP() as fake:
+        posting.setup(fake)
+        fake.after_before_press = stale
+        fake.on_send = lambda prompt: setattr(fake, 'card', card(posting)) if 'abandoned' in prompt else None
+        result = posting.run('--post')
+    assert result.returncode == 0, result.stderr
+    first, second = fake.sent_prompts[:2]
+    marker = re.search(r'EXACT_[0-9a-f]{32}', first)[0]
+    assert marker in second and second.startswith('Any earlier draft card') and len(fake.sent_prompts) == 2
+    assert posting.records()[-1]['stale_reask'].endswith('earlier card.')
+
+
+def test_card_path_stale_twice_refuses_with_nothing_sent(posting):
+    posting.options.update(draft_card=True)
+    with FakeCDP() as fake:
+        posting.setup(fake)
+        fake.after_before_press = "That exact draft is still waiting from earlier, so X didn't create a new card."
+        result = posting.run('--post')
+    assert result.returncode == 2 and 'send' not in fake.pressed and len(fake.sent_prompts) == 2
+    assert 'gate_attempt' not in json.loads(posting.ledger_path.read_text().splitlines()[-1])
+
+
 def link_ask(posting, fake, link):
     """11-26 live: Grok posts but prints no link; the follow-up ask may or may not get one."""
     posting.options.update(draft_card=True, link_ask_seconds=0.3)
