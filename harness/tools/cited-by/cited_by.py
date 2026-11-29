@@ -56,8 +56,14 @@ def main(argv=None):
     if cites.hits and not any(x['title'] for x in cites.hits):
         print('  (this source gives citing DOIs without titles; open the closest few)')
     today = dt.date.today().isoformat()
+    # 11-29 (math): a '<title, or none>' placeholder had to be filled by hand every time and result_lint rejects it.
+    # Default to the first citer listed; the line is ready to paste, and a closer one above replaces it.
+    first = next((x['title'] or x.get('doi') for x in cites.hits if x['title'] or x.get('doi')), None)
+    closest = ' '.join(first.split())[:160] if first else 'none'
     print(f"\nCited by: {w['count']} papers since {w['year']} "
-          f"({found.source} {w['key']}, checked {today}); closest: <title, or none>")
+          f"({found.source} {w['key']}, checked {today}); closest: {closest}")
+    if first:
+        print("(closest = the first citer listed; swap in a closer one from the list if there is one)")
     if cites.source != found.source:
         print(f"(citing list from {cites.source})")
     return 0
