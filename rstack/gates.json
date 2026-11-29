@@ -1388,6 +1388,22 @@
    "fix": "attach the refereed result the message names, or log the row as --new no"
   },
   {
+   "gate": "statement-fidelity",
+   "files": [
+    "harness/statement_fidelity.py"
+   ],
+   "class": "hard-line",
+   "kind": "tool",
+   "hard_line": "send-as-ricardo",
+   "added": "2026-11-28",
+   "why": "Lean Golf and Solved One published statements that were not the source's (weaker hypothesis, changed quantifier, narrower range, special case); log-result and the science-publish gate now refuse a math result without a verbatim SOURCE.md and a current cross-family EQUIVALENCE.json PASS. A checker cannot check fidelity, so the fast lane does not skip it. An unreadable file fails open with a warning.",
+   "sunset": false,
+   "last_changed_outcome": null,
+   "old": "a math result could be logged and published with no check that its statement was the source's",
+   "change": "refuse a math lane's --new yes row and a math publication without SOURCE.md and a cross-family equivalence PASS",
+   "fix": "write SOURCE.md (verbatim statement, Source URL, Version with retrieval date, Locator), then run equivalence.py run RESULT_DIR --statement FILE --producer-model MODEL"
+  },
+  {
    "gate": "bughunt.coverage",
    "files": [
     "harness/bug_coverage.py"

@@ -32,6 +32,10 @@ try:
     import result_gates
 except ImportError:
     result_gates = None
+try:
+    import statement_fidelity
+except ImportError:
+    statement_fidelity = None
 URL = re.compile(r'(?:https?://|doi:|10\.\d{4,9}/)', re.I)
 
 
@@ -96,6 +100,8 @@ def main(argv=None):
     p.add_argument('--paper-date', help='YYYY-MM-DD of the source paper (read from CLAIM.md "Paper date:" when omitted)')
     p.add_argument('--verdict', help='the referee verdict text, or a file holding it; a passing '
                                      'verdict on a new result must answer the three rubric questions')
+    p.add_argument('--statement-dir', help='math lanes: the dir holding SOURCE.md and EQUIVALENCE.json '
+                                           '(default: --link when it is a directory)')
     p.add_argument('--new-ledger', action='store_true', help='allow --ledger to name a ledger that does not exist yet')
     a = p.parse_args(argv)
     ledger, err = resolve_ledger(a.ledger, a.new_ledger)
@@ -110,6 +116,17 @@ def main(argv=None):
         novelty, paper_date = novelty or found[0], paper_date or found[1]
     if a.new == 'yes':
         errors = new_errors(a.kind, a.link)
+        # 11-28: Lean proves what was written, not what was asked. A math lane's result needs the verbatim
+        # SOURCE.md and a cross-family EQUIVALENCE.json PASS, whatever checker the venue has (a checker
+        # cannot check fidelity). Registered in rstack/gates.json as `statement-fidelity`.
+        lane_dir = Path(a.ledger).expanduser().parent
+        if statement_fidelity is not None and statement_fidelity.required(lane_dir):
+            where = a.statement_dir or (a.link if link_dir.is_dir() else '')
+            if where:
+                errors += statement_fidelity.refusals(where, lane_dir.name)
+            else:
+                errors.append('statement-fidelity: a math lane result needs its SOURCE.md and EQUIVALENCE.json PASS; '
+                              'pass --statement-dir DIR (the link is not a directory). ' + statement_fidelity.FIX)
         # 11-11, friends: a lane with RESULT_GATES.json counts only the novelty and paper window it names.
         if result_gates is not None:
             try:

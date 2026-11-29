@@ -356,6 +356,14 @@ def publication_errors(file):
     components. Conservative by design; quote discussions in separate documents.
     """
     path = Path(file)
+    try:                               # 11-28: a math result's verbatim source and cross-family equivalence PASS
+        import statement_fidelity
+        fidelity = statement_fidelity.publication_errors(path)
+    except ImportError as exc:         # a broken install fails open, loudly; the L-level check below still runs
+        print('[statement-fidelity] WARNING (fail-open): not importable: {}'.format(exc), file=sys.stderr)
+        fidelity = []
+    if fidelity:
+        return fidelity
     body = path.read_text()
     tokens = list(re.finditer(r'\b(?:L0|L1(?!-(?:same-agent|independence-unestablished|partial)\b)|L2|L3)\b', body, re.I))
     if not any(m.group().upper() != 'L0' for m in tokens):

@@ -203,11 +203,37 @@ def run_checks(spec_text, workdir, host=''):
     return results
 
 
+def ask(pick, prompt, workdir, job):
+    """(text, exit code) from the reviewing model PICK answering PROMPT once, at low effort; (None, why) if it did not
+    run. The one place a referee-role call is made: review() and tools/equivalence.py both go through it."""
+    model, backend = pick.get('route_model') or pick['model'], pick['executor']
+    executable = {'codex': os.environ.get('LAUNCH_CODEX', 'codex'), 'claude': os.environ.get('LAUNCH_CLAUDE', 'claude'),
+                  'agy': os.environ.get('LAUNCH_AGY', 'agy')}[backend]
+    with tempfile.TemporaryDirectory(prefix='rh-grade-') as box:
+        out = Path(box) / 'grade.out'
+        try:
+            done = subprocess.run([sys.executable, str(HERE / 'agent_executor.py'), '--backend', backend,
+                                   '--executable', executable, '--directory', str(workdir), '--model', model,
+                                   '--effort', 'low', '--output', str(out), '--timeout-seconds', '900'],
+                                  env={**{k: v for k, v in os.environ.items() if not k.startswith('RH_LAUNCH_')},
+                                       'RH_JOB': job, 'RSTACK_CALL_ROLE': 'review'},
+                                  input=prompt, capture_output=True, text=True, timeout=1000)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return None, str(exc)
+        text = out.read_text(errors='replace') if out.exists() else done.stdout
+    try:
+        data = json.loads(text)
+        text = str(data.get('result') or data.get('response') or text) if isinstance(data, dict) else text
+    except ValueError:
+        pass
+    return text, done.returncode
+
+
 def review(receipt, spec_text, workdir, roles_file=None):
     """(verdict, grader model, reason) from the lane's reviewing model, or (None, model, why)."""
     pick = wm.select('review', 'codex', path=roles_file, made_by=receipt.get('route_model') or receipt['model'],
                      job=receipt.get('job', '') + '-grade', lane=receipt.get('lane', ''), pin='auto-grade at return')
-    model, backend = pick.get('route_model') or pick['model'], pick['executor']
+    model = pick.get('route_model') or pick['model']
     report = ''
     try:
         report = (Path(workdir) / 'REPORT.md').read_text(errors='replace')[:12000]
@@ -218,28 +244,12 @@ def review(receipt, spec_text, workdir, roles_file=None):
               'PARTIAL (some of it) or FAIL (not usable), then explain why. Include CONTROLS, CONTRADICTING, '
               'and LABELS with the file, command, count or line you checked for each.\n\n--- SPEC ---\n{}\n\n'
               '--- REPORT.md ---\n{}\n').format(workdir, (spec_text or '')[:12000], report)
-    executable = {'codex': os.environ.get('LAUNCH_CODEX', 'codex'), 'claude': os.environ.get('LAUNCH_CLAUDE', 'claude'),
-                  'agy': os.environ.get('LAUNCH_AGY', 'agy')}[backend]
-    with tempfile.TemporaryDirectory(prefix='rh-grade-') as box:
-        out = Path(box) / 'grade.out'
-        try:
-            done = subprocess.run([sys.executable, str(HERE / 'agent_executor.py'), '--backend', backend,
-                                   '--executable', executable, '--directory', str(workdir), '--model', model,
-                                   '--effort', 'low', '--output', str(out), '--timeout-seconds', '900'],
-                                  env={**{k: v for k, v in os.environ.items() if not k.startswith('RH_LAUNCH_')},
-                                       'RH_JOB': receipt.get('job', '') + '-grade', 'RSTACK_CALL_ROLE': 'review'},
-                                  input=prompt, capture_output=True, text=True, timeout=1000)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            return None, model, 'grader did not run: {}'.format(exc)
-        text = out.read_text(errors='replace') if out.exists() else done.stdout
-    try:
-        data = json.loads(text)
-        text = str(data.get('result') or data.get('response') or text) if isinstance(data, dict) else text
-    except ValueError:
-        pass
+    text, rc = ask(pick, prompt, workdir, receipt.get('job', '') + '-grade')
+    if text is None:
+        return None, model, 'grader did not run: {}'.format(rc)
     found = VERDICT.search(text.strip().splitlines()[0] if text.strip() else '')
-    if done.returncode or not found:
-        return None, model, 'grader gave no verdict (exit {})'.format(done.returncode)
+    if rc or not found:
+        return None, model, 'grader gave no verdict (exit {})'.format(rc)
     return found.group(1).lower(), model, ' '.join(text.split())[:300]
 
 
