@@ -1050,6 +1050,7 @@ def test_card_path_stale_earlier_card_is_abandoned_and_asked_once_more(posting):
     first, second = fake.sent_prompts[:2]
     marker = re.search(r'EXACT_[0-9a-f]{32}', first)[0]
     assert marker in second and second.startswith('Any earlier draft card') and len(fake.sent_prompts) == 2
+    assert 'discarding sends nothing and is allowed' in second
     assert posting.records()[-1]['stale_reask'].endswith('earlier card.')
 
 

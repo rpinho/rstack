@@ -232,8 +232,11 @@ LIFTED = re.compile(r"\b(?:has|have|had|is|was)\s+(?:now\s+|already\s+)?(?:reset
 # old card cannot be left behind by starting over; grok-post says it is abandoned and asks once more.
 STALE = re.compile(r"still waiting from earlier|(?:earlier|existing|previous) (?:draft|card)|"
                    r"didn.t create a new card|did not create a new card", re.I)
-ABANDON = ('Any earlier draft card in this chat is abandoned: do not press, reuse or point me to it. '
-           'Call create_posts again now so that a new card appears below this message. ')
+# 11-29 live, on the re-ask: "Clearing that held draft would be one extra X action, so I won't do it unless you say
+# so." Discarding a draft sends nothing, so the re-ask says so and allows exactly that.
+ABANDON = ('Any earlier draft card in this chat is abandoned: do not press, reuse or point me to it. You may discard '
+           'or clear that held draft now; discarding sends nothing and is allowed. Do not post, reply or take any other '
+           'X action. Then call create_posts again now so that a new card appears below this message. ')
 
 
 def limit_claim(said, pattern):
