@@ -490,6 +490,13 @@ is last. `x-route reply|post|like|follow` tries the first route, writes every at
 `$RSTACK_STATE_DIR/x-route.jsonl` (`harness/x_route.py`), and exits 10 with
 `BROWSER ALLOWED: <reason>` only when nothing was sent. Exit 5 means it may have gone out
 unverified and must not be retried by any route; exit 11 means wait (reply spacing).
+The one way out of exit 5 is `x-route verify-absent reply|post TARGET [--rh LANE/ID] [--text-file F]`
+(11-29): at least 10 minutes after the attempt it reads the account's last 100 posts from the X API
+(twice if the first read fails) and matches a reply by the post it answers, never by text. Found (exit 4)
+marks the rh row sent; absent (exit 0) logs `absent_confirmed` and the browser may do that one action for
+15 minutes, once; unreadable, too early or ambiguous (exit 5) leaves the lock. Then drop the rh row
+(`rh outreach drop LANE ID --reason absent-confirmed`) and draft it again, because the old row's
+`gate_attempt` would refuse a second send.
 `xr` tries `grok-post` first for a text-only approved post or reply when `RH_X_GROK_POST`
 names it, and falls back to the API only when grok-post sent nothing.
 

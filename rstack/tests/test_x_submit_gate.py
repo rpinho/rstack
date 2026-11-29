@@ -288,3 +288,74 @@ def test_unreadable_call_on_an_x_tab_is_refused(env):
     out = subprocess.run([sys.executable, str(GATE)], input=json.dumps(event), capture_output=True, text=True,
                          env=env, timeout=10)
     assert not out.stdout.strip()
+
+
+# verify-absent (11-29): the way out of exit 5, once a read of our own timeline shows nothing went out.
+
+def timeline(*tweets, more=False):
+    body = dict(data=list(tweets), meta=dict(result_count=len(tweets), **({'next_token': 'n'} if more else {})))
+    return 'print({!r})'.format(json.dumps(body))
+
+
+OLD = dict(id='555', text='unrelated', created_at='2020-01-01T00:00:00.000Z', referenced_tweets=[])
+RECENT = dict(id='556', text='x', created_at='2099-01-01T00:00:00.000Z', referenced_tweets=[])
+OURS = dict(id='777', text='@a thanks https://t.co/x', created_at='2099-01-01T00:00:00.000Z',
+            referenced_tweets=[dict(type='replied_to', id='1234567')])
+
+
+def stuck(env, minutes):
+    ledger(env, dict(utc=ago(minutes), kind='reply', target='1234567', route='grok', ok=False, uncertain=True,
+                     detail='grok-post exit 5: timeout', rh='l/1'))
+
+
+def verify(env, tmp_path, xr):
+    return route(env, tmp_path, 'verify-absent', 'reply', 'https://x.com/a/status/1234567', xr=xr)
+
+
+def test_absent_confirmed_unlocks_one_browser_retry(env, tmp_path):
+    stuck(env, 20)
+    probe(env)
+    assert gate(env, REPLY)                             # locked: the old attempt is uncertain
+    out, rows = verify(env, tmp_path, timeline(OLD))
+    assert out.returncode == 0 and 'ABSENT CONFIRMED' in out.stdout, out.stdout + out.stderr
+    assert rows[-1] == dict(rows[-1], ok=False, absent_confirmed=True, covers=rows[0]['utc'])
+    assert gate(env, REPLY) is None
+    ledger(env, dict(utc=ago(0), kind='reply', target='1234567', route='browser', ok=True, detail='sent'))
+    assert 'already used' in gate(env, REPLY)          # the retry is spent
+    again, _ = verify(env, tmp_path, timeline(OLD))
+    assert again.returncode == 2                       # and the attempt is resolved: nothing left to confirm
+
+
+def test_a_found_reply_keeps_the_lock_and_is_not_retried(env, tmp_path):
+    stuck(env, 20)
+    out, rows = verify(env, tmp_path, timeline(OURS, OLD))
+    assert out.returncode == 4 and 'FOUND' in out.stdout and 'status/777' in out.stdout
+    assert rows[-1] == dict(rows[-1], ok=True, found_id='777')
+    probe(env)
+    assert 'already done' in gate(env, REPLY)
+
+
+def test_a_check_under_ten_minutes_refuses(env, tmp_path):
+    stuck(env, 3)
+    out, rows = verify(env, tmp_path, timeline(OLD))
+    assert out.returncode == 5 and 'NOT CONFIRMED' in out.stdout and len(rows) == 1
+    probe(env)
+    assert gate(env, REPLY)
+
+
+@pytest.mark.parametrize('xr', ['sys.exit(1)', 'print("not json")', timeline(RECENT, more=True)])
+def test_an_unreadable_or_ambiguous_read_keeps_the_lock(env, tmp_path, xr):
+    stuck(env, 20)
+    out, rows = verify(env, tmp_path, xr)
+    assert out.returncode == 5 and 'NOT CONFIRMED' in out.stdout and len(rows) == 1
+    probe(env)
+    assert gate(env, REPLY)
+
+
+def test_a_post_is_matched_by_its_approved_text(env, tmp_path):
+    ledger(env, dict(utc=ago(20), kind='post', target='new', route='grok', ok=False, uncertain=True, detail='t'))
+    draft = tmp_path / 'p.txt'
+    draft.write_text('hello world\n')
+    mine = dict(id='888', text='hello world', created_at='2099-01-01T00:00:00.000Z')
+    out, _ = route(env, tmp_path, 'verify-absent', 'post', 'post', '--text-file', str(draft), xr=timeline(mine))
+    assert out.returncode == 4

@@ -25,6 +25,7 @@ ROUTES = {'reply': ('grok',), 'post': ('grok', 'api')}
 if os.environ.get('X_ROUTE_API_ENGAGE') == '1':
     ROUTES.update(like=('api',), follow=('api',))
 BROWSER_WINDOW = 15
+ABSENT_AFTER = 10   # minutes an uncertain attempt must age before verify-absent may read
 
 
 def ledger_path():
@@ -87,9 +88,14 @@ def browser_route_allowed(kind, target, now=None, path=None):
     if not key:
         return False, 'name the target (post URL or ID, or @handle) so the route ledger can be checked'
     now = now or dt.datetime.now(dt.timezone.utc)
+    browser_after = False
     for row in reversed(rows(path)):
+        if row.get('kind') == kind and row.get('target') == key and row.get('route') == 'browser':
+            browser_after = True
         if row.get('kind') != kind or row.get('target') != key or row.get('route') == 'browser':
             continue
+        if row.get('absent_confirmed') and browser_after:
+            return False, 'the one browser retry after absent-confirmed ({}) was already used'.format(row['utc'])
         try:
             stamp = dt.datetime.fromisoformat(str(row['utc']).replace('Z', '+00:00'))
         except (KeyError, ValueError):
@@ -103,3 +109,32 @@ def browser_route_allowed(kind, target, now=None, path=None):
         return True, '{} failed at {}: {}'.format(row.get('route'), row['utc'], row.get('detail', ''))
     return False, ('{} has a {} route and no failed attempt for {} in the last {} min; run x-route {} first'
                    .format(kind, ' then '.join(ROUTES[kind]), key, BROWSER_WINDOW, kind))
+
+
+def open_attempt(kind, key, path=None):
+    """The newest uncertain row for this target that nothing later resolved (ok, or absent-confirmed), else None."""
+    for row in reversed(rows(path)):
+        if row.get('kind') != kind or row.get('target') != key or row.get('route') == 'browser':
+            continue
+        if row.get('uncertain'):
+            return row
+        if row.get('ok') or row.get('absent_confirmed'):
+            return None
+    return None
+
+
+def absence(kind, key, tweets, complete, text=None):
+    """(verdict, detail, post_id) from the account's own recent posts. verdict is 'found', 'absent' or 'unknown'.
+
+    A reply is matched by the post it answers (in_reply_to, never by text: Grok's replies carry t.co links), a
+    post by its exact approved text. 'absent' needs the read to reach back past the attempt (`complete`)."""
+    for tweet in tweets:
+        replied = [r.get('id') for r in tweet.get('referenced_tweets') or [] if r.get('type') == 'replied_to']
+        if kind == 'reply' and key in replied:
+            return 'found', 'our reply {} to {} exists'.format(tweet.get('id'), key), str(tweet.get('id'))
+        if kind == 'post' and not replied and text is not None and \
+                tweet.get('text', '').replace('\r\n', '\n').strip() == text.replace('\r\n', '\n').strip():
+            return 'found', 'our post {} has the approved text'.format(tweet.get('id')), str(tweet.get('id'))
+    if not complete:
+        return 'unknown', 'the read did not reach back past the attempt', None
+    return 'absent', 'none of our {} recent posts is a {} for {}'.format(len(tweets), kind, key), None

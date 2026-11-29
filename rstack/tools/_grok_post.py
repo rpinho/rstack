@@ -220,6 +220,7 @@ def card_check(card, text, account, target):
     return problems
 
 
+LIMIT = re.compile(r"(?:daily|posting|rate)[ -]limit|didn.t go out|did not go out|nothing was (?:published|posted|sent)", re.I)
 LINK_ASK = 'Do not post, reply, or change anything. Reply with only the link to the post you just published.'
 
 
@@ -279,6 +280,14 @@ def card_flow(cdp, config, args, text, target, deadline, record, send_gate):
         if len(ids) > 1:
             raise ValueError('Grok reported more than one posted ID')
         found = ids.pop() if ids else None
+        # 11-29 live: X's daily posting limit. Grok said "That reply didn't go out because X's daily posting limit is
+        # still in effect" and the loop then waited out the whole timeout. Stop at once; still exit 5 (Grok's word is
+        # not proof), and `x-route verify-absent` is the way out.
+        hit = LIMIT.search(said) if not found else None
+        if hit:
+            record['x_limit'] = True
+            raise ValueError('X did not take the post, per Grok: ' + said[max(0, hit.start() - 60):hit.end() + 80]
+                             .replace('\n', ' ').strip())
         # 11-26 live: Grok often posts without printing the link. Ask once, in the same chat; the answer
         # lands after the card, so the same read catches it. Never press or post again.
         if not found and 'link_asked' not in record and time.monotonic() - pressed_at >= config['link_ask_seconds']:

@@ -982,6 +982,20 @@ def test_card_path_no_posted_url_is_uncertain_and_pages(posting):
     assert json.loads(posting.ledger_path.read_text().splitlines()[-1])['gate_attempt']['path'] == 'grok-post'
 
 
+def test_card_path_x_posting_limit_stops_at_once_and_stays_uncertain(posting):
+    """11-29 live: Grok said the reply "didn't go out because X's daily posting limit is still in effect"; grok-post
+    waited out its whole timeout. It now stops at once, still exit 5 (Grok's word is not proof) and never retries."""
+    posting.options.update(draft_card=True, link_ask_seconds=60)
+    with FakeCDP() as fake:
+        posting.setup(fake)
+        fake.card = card(posting)
+        fake.after_text = "That reply didn\u2019t go out because X's daily posting limit is still in effect."
+        result = posting.run('--post')
+    assert result.returncode == 5 and fake.events == ['draft', 'press-send']
+    last = posting.records()[-1]
+    assert last['x_limit'] is True and 'daily posting limit' in last['error'] and 'link_asked' not in last
+
+
 def link_ask(posting, fake, link):
     """11-26 live: Grok posts but prints no link; the follow-up ask may or may not get one."""
     posting.options.update(draft_card=True, link_ask_seconds=0.3)

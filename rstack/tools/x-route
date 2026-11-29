@@ -6,17 +6,25 @@
   x-route like   URL_OR_ID                                      the browser (11-27; API with X_ROUTE_API_ENGAGE=1)
   x-route follow @HANDLE                                        the browser (11-27; API with X_ROUTE_API_ENGAGE=1)
   x-route browser-ok KIND TARGET                                may the browser do it now?
+  x-route verify-absent KIND TARGET [--rh L/ID] [--text-file F] the way out of exit 5, once nothing was sent
 
 Exit 0: done (the URL or result is printed). Exit 10: the first route failed and nothing was sent;
 "BROWSER ALLOWED: <reason>" is printed and the browser may do this one action within 15 minutes.
 Exit 11: wait (reply spacing); not a browser case. Exit 5: it may have gone out unverified; never
-retry it by any route. Exit 2: refused before a send (bad arguments, missing config, ineligible target).
+retry it by any route, except after verify-absent (11-29): it needs the attempt to be at least 10 min old, reads the
+account's last 100 posts from the X API (twice if the first read fails), and matches a reply by the post it answers.
+Absent: exit 0, logs absent_confirmed, and the browser may do that one action for 15 min (once). Found: exit 4, the
+row is marked sent. Unreadable, too early or ambiguous: exit 5, the lock stands. After an absent-confirmed, drop the
+rh row (`rh outreach drop LANE ID --reason absent-confirmed`) and draft it again: the old row's gate_attempt would
+otherwise refuse the send. Exit 2: refused before a send (bad arguments, missing config, ineligible target).
 
 Config ~/.config/rstack/x-route.json (or X_ROUTE_CONFIG): {"account_id": "<numeric id of the posting
 account>", "grok_host": "local" or an ssh alias for follow's user-ID lookup}. Every attempt is a line in
 $RSTACK_STATE_DIR/x-route.jsonl (harness/x_route.py), which x-submit-gate reads.
 """
 import argparse
+import datetime as dt
+import html
 import json
 import os
 from pathlib import Path
@@ -119,6 +127,79 @@ def user_id(handle, cfg):
     return (ids.pop(), '') if len(ids) == 1 else (None, 'grok-ask lookup failed: {} {}'.format(rc, (err or out)[-200:]))
 
 
+def own_posts(cfg):
+    """The posting account's last 100 posts from the X API (xurl-policy allows this one read), or None."""
+    path = ('/2/users/{}/tweets?max_results=100&tweet.fields=created_at,referenced_tweets,text,note_tweet,entities'
+            .format(cfg['account_id']))
+    for _ in range(2):
+        rc, out, _err = run([cfg['xr'], path], 60)
+        try:
+            body = json.loads(out)
+            tweets = body['data'] if 'data' in body else []
+            if rc == 0 and isinstance(tweets, list) and (tweets or body.get('meta', {}).get('result_count') == 0):
+                for t in tweets:
+                    shown = html.unescape((t.get('note_tweet') or {}).get('text') or t.get('text') or '')
+                    for e in sorted((t.get('entities') or {}).get('urls') or [], key=lambda e: -len(e.get('url', ''))):
+                        if e.get('url') and e.get('expanded_url'):
+                            shown = shown.replace(e['url'], e['expanded_url'])
+                    t['text'] = shown
+                return tweets, bool(body.get('meta', {}).get('next_token'))
+        except (ValueError, TypeError, AttributeError, KeyError):
+            pass
+    return None
+
+
+def verify_absent(args, cfg):
+    key = x_route.target_key(args.action, args.target)
+    text = args.text_file.read_text() if args.text_file else None
+    if not key or (args.action == 'post' and text is None) or not cfg['account_id'].isdigit():
+        print('x-route: verify-absent needs a post URL or ID (a reply) or --text-file (a post), and account_id',
+              file=sys.stderr)
+        return REFUSED
+    attempt = x_route.open_attempt(args.action, key)
+    if not attempt:
+        print('x-route: no unresolved uncertain {} attempt for {} in the route ledger (already resolved, or never '
+              'uncertain)'.format(args.action, key), file=sys.stderr)
+        return REFUSED
+    at = dt.datetime.fromisoformat(attempt['utc'].replace('Z', '+00:00'))
+    age = dt.datetime.now(dt.timezone.utc) - at
+    if age < dt.timedelta(minutes=x_route.ABSENT_AFTER):
+        print('NOT CONFIRMED: the attempt is {:.0f} min old; wait until {} min so a slow post has landed. Exit 5 '
+              'stands.'.format(age.total_seconds() / 60, x_route.ABSENT_AFTER))
+        return UNCERTAIN
+    read = own_posts(cfg)
+    if not read:
+        print('NOT CONFIRMED: the X API timeline read failed twice. Exit 5 stands.')
+        return UNCERTAIN
+    tweets, more = read
+    stamps = [t['created_at'] for t in tweets if t.get('created_at')]
+    # the attempt row is logged when grok-post returns, up to its 420 s limit after the press
+    reach = (at - dt.timedelta(minutes=8)).isoformat().replace('+00:00', 'Z')
+    complete = not more or (bool(stamps) and min(stamps) < reach)
+    verdict, detail, found = x_route.absence(args.action, key, tweets, complete, text)
+    rh = attempt.get('rh') or args.rh
+    if verdict == 'found':
+        x_route.log(args.action, args.target, 'grok', True, 'verify-absent: ' + detail, rh=rh, found_id=found)
+        marked = ''
+        if rh and '/' in rh:
+            lane, ident = rh.split('/', 1)
+            root = os.path.expanduser(cfg.get('rh_root') or '~/.local/share/research-harness')
+            done = run([*cfg.get('rh_command', ['rh']), '--root', root, 'outreach', 'sent', lane, ident,
+                        '--message-id', found, '--via', 'grok'], 30)
+            marked = ' rh row marked sent.' if done[0] == 0 else ' rh outreach sent failed: ' + done[2][-200:]
+        print('FOUND: {}. https://x.com/i/status/{}.{} Do not retry.'.format(detail, found, marked))
+        return 4
+    if verdict == 'unknown':
+        print('NOT CONFIRMED: {}. Exit 5 stands.'.format(detail))
+        return UNCERTAIN
+    x_route.log(args.action, args.target, 'grok', False, 'verify-absent: ' + detail, rh=rh,
+                absent_confirmed=True, covers=attempt['utc'])
+    print('ABSENT CONFIRMED: {}. The browser may do this one action within {} min (x-route browser-ok {} {}). Drop '
+          'the rh row with reason absent-confirmed and draft it again first.'
+          .format(detail, x_route.BROWSER_WINDOW, args.action, key))
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='kind', required=True)
@@ -133,7 +214,18 @@ def main(argv=None):
     ok = sub.add_parser('browser-ok')
     ok.add_argument('action')
     ok.add_argument('target')
+    va = sub.add_parser('verify-absent')
+    va.add_argument('action', choices=('reply', 'post'))
+    va.add_argument('target')
+    va.add_argument('--rh')
+    va.add_argument('--text-file', type=Path)
     args = parser.parse_args(argv)
+    if args.kind == 'verify-absent':
+        try:
+            return verify_absent(args, config())
+        except (OSError, ValueError) as exc:
+            print('x-route: ' + str(exc), file=sys.stderr)
+            return REFUSED
     if args.kind == 'browser-ok':
         allowed, reason = x_route.browser_allowed(args.action, args.target)
         print(('BROWSER ALLOWED: ' if allowed else 'BROWSER REFUSED: ') + reason)
