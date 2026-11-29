@@ -208,6 +208,28 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(len(self.history()), 3)
         self.assertEqual(self.cli('ideas', 'depth', 'test')[1].strip(), '0')
 
+    def test_digest_idea_records_its_report_without_promote_or_prior_art(self):
+        """11-29 (general): a bookmark idea goes from new to a result and a close with the worker REPORT."""
+        self.healthy()
+        idea = self.add(session='digest', source_type='internal')
+        report = self.root / 'REPORT.md'
+        report.write_text('Shipped: tried it, 3 chars shorter')
+        with patch.dict('os.environ', {'RH_DECIDED_BY': 'gpt-6.2-sol'}):
+            code, out, err = self.cli('ideas', 'result', 'test', idea, '--result-path', str(report))
+            self.assertEqual(code, 0, err)
+            self.assertEqual(rh.latest(self.history())[idea]['status'], 'testing')
+            code, out, err = self.cli('ideas', 'close', 'test', idea, '--result-path', str(report))
+            self.assertEqual(code, 0, err)
+        row = rh.latest(self.history())[idea]
+        self.assertEqual((row['status'], row['result_path']), ('closed', str(report.resolve())))
+        code, out = self.run_lint()
+        self.assertNotIn(idea, out)
+        other = self.add(session='digest', source_type='internal')
+        code, _, err = self.cli('ideas', 'close', 'test', other, '--result-path', str(report))
+        self.assertEqual(code, 0, err)                                 # straight from new to closed
+        plain = self.add()
+        self.assertEqual(self.cli('ideas', 'result', 'test', plain, '--result-path', str(report))[0], 2)
+
     def test_close_accepts_reason(self):
         idea = self.add()
         self.assertEqual(self.cli('ideas', 'close', 'test', idea, '--closed-reason', 'ruled out by organiser', '--no-test-reason', 'organiser exclusion')[0], 0)

@@ -387,6 +387,8 @@ def audit(history, lane, minimum=2, selection_config=None):
                     return
         (errors if new else warnings).append(label + message)
     for key, group in groups.items():
+        if any(r.get('digest_result') for r in group):
+            continue    # 11-29: a bookmark idea's REPORT is its record (rh.py `result`); no freeze or receipts
         prior_freeze = None; result_bar = None; results = {}; attempts = []
         previous = None
         for row in group:

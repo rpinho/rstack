@@ -641,7 +641,8 @@ def lint_result(lane, report=None):
             if n > 0 and re.search(pattern, text, re.I):
                 errors.add('report-stop-pattern', 'report {} matches stop-pattern {!r} while depth={}'.format(report, pattern, n))
     for i, row in enumerate(history, 1):
-        if row.get('status') == 'testing' or row.get('event') == 'promote' or row.get('status') == 'shipped':
+        if (row.get('status') == 'testing' or row.get('event') == 'promote' or row.get('status') == 'shipped') \
+                and not row.get('digest_result'):
             error = promotion_error(row)
             if error:
                 errors.add('idea-promotion-or-taste', 'IDEAS.jsonl row {} id={}: {}'.format(i, row.get('id'), error))
@@ -649,7 +650,7 @@ def lint_result(lane, report=None):
                 and not (row.get('prior_art') and Path(row['prior_art']).is_file()):
             errors.add('prior-art', 'IDEAS.jsonl row {} id={}: promoted without a prior-art file'.format(i, row.get('id')))
         if row.get('event') in ('promote', 'close') and row.get('revised', '') >= TASTE_RULE_FROM \
-                and not (row.get('event') == 'close' and row.get('mechanical')):
+                and not (row.get('event') == 'close' and (row.get('mechanical') or row.get('digest_result'))):
             error = taste_error(row.get('decided_by', ''))
             if error:
                 errors.add('idea-promotion-or-taste', 'IDEAS.jsonl row {} id={}: {}'.format(i, row.get('id'), error))
@@ -1057,6 +1058,14 @@ def main(argv=None):
                               'route', 'data_tags', 'review_url', 'independent_check', 'proposed_by') if k in row}
                     row = new_idea(row['source_type'], row.get('source_url', ''), row['claim'],
                                    session='reopen', reopens=args.id, **fields)
+                elif args.action == 'result' and row.get('session') == 'digest' and row['status'] in ('new', 'testing'):
+                    # 11-29 (general, rule #0): a bookmark idea's source is the bookmark itself (raw/bookmarks), so a
+                    # tested one records the worker's REPORT directly: no promote, prior-art receipt or X capture.
+                    result = args.result_path.expanduser().resolve()
+                    if not result.is_file() or not result.read_text().strip():
+                        raise ValueError('result requires a nonempty existing result file')
+                    row.update(status='testing', result_path=str(result), result_sha256=idea_policy.file_hash(result)[1],
+                               digest_result=True, testing_started=row.get('testing_started') or now())
                 elif args.action == 'result':
                     result = args.result_path.expanduser().resolve()
                     if row['status'] != 'testing' or not result.is_file() or not result.read_text().strip():
@@ -1120,14 +1129,17 @@ def main(argv=None):
                     if not result and not args.closed_reason.strip() and not ((idea_policy.enabled(lane) or row.get('policy_version') == 2) and args.no_test_reason.strip()):
                         raise ValueError('close requires existing result_path or non-empty closed_reason')
                     who = decider(args.decided_by)
-                    if args.mechanical:
-                        if not result:
+                    digest_close = row.get('session') == 'digest' and (bool(result) or row.get('digest_result'))
+                    if digest_close:
+                        row['digest_result'] = True       # see `result` above: the REPORT is the record
+                    if args.mechanical or digest_close:
+                        if not result and not digest_close:
                             raise ValueError('--mechanical close needs --result-path showing the bar failed')
                     else:
                         error = taste_error(who)
                         if error:
                             raise ValueError(error)
-                    if idea_policy.enabled(lane) or row.get('policy_version') == 2:
+                    if (idea_policy.enabled(lane) or row.get('policy_version') == 2) and not digest_close:
                         if result:
                             if row.get('result_path') != str(result) or not row.get('attempt_records'):
                                 if row['status'] != 'testing':
