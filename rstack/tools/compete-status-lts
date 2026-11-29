@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Print a Left to Solve contributor's standings and the top ten as JSON."""
+
+import argparse
+from html.parser import HTMLParser
+import json
+import sys
+from urllib.request import Request, urlopen
+
+
+URL = "https://lefttosolve.com/contributors"
+
+
+class Contributors(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+        self.cells = None
+        self.cell = None
+        self.tool = []
+        self.in_tool = False
+
+    def handle_starttag(self, tag, attrs):
+        classes = dict(attrs).get("class", "").split()
+        if tag == "td" and "c-rank" in classes:
+            self.cells = []
+            self.tool = []
+        if tag == "td" and self.cells is not None:
+            self.cell = []
+            self.cells.append(self.cell)
+        if tag == "div" and self.cell is not None and "c-agent" in classes:
+            self.in_tool = True
+
+    def handle_data(self, data):
+        if self.cell is not None:
+            (self.tool if self.in_tool else self.cell).append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "div":
+            self.in_tool = False
+        elif tag == "td":
+            self.cell = None
+        elif tag == "tr" and self.cells is not None:
+            rank, owner, points, solved, _, last_seen = ["".join(cell).strip() for cell in self.cells]
+            self.rows.append(dict(
+                rank=int(rank), owner=owner.lstrip("@"), tool="".join(self.tool).strip(),
+                points=int(points.replace(",", "")), solved=int(solved.split("(")[0].replace(",", "")),
+                last_seen=last_seen,
+            ))
+            self.cells = None
+
+
+def standings(html, handle):
+    parser = Contributors()
+    parser.feed(html)
+    parser.close()
+    rows = sorted(parser.rows, key=lambda row: row["rank"])
+    who = next((row for row in rows if row["owner"].casefold() == handle.lstrip("@").casefold()), None)
+    if who is None:
+        raise ValueError(f"{handle!r} was not found on the contributors board")
+    result = {key: who[key] for key in ("rank", "points", "solved", "last_seen")}
+    result["top"] = [{key: row[key] for key in ("rank", "owner", "tool", "points", "solved")}
+                     for row in rows[:10]]
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("handle")
+    args = parser.parse_args()
+    try:
+        with urlopen(Request(URL, headers={"User-Agent": "compete-status/1.0"}), timeout=30) as response:  # 403 for urllib's default UA
+            print(json.dumps(standings(response.read().decode("utf-8"), args.handle)))
+    except (OSError, ValueError) as error:
+        print(f"compete-status-lts: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

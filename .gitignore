@@ -19,6 +19,7 @@ __pycache__/
 !leaderboard/prices.json
 !leaderboard/plans.json
 !rstack/example/jobs/*.json
+!examples/compete/lts/venue.json
 !rstack/tests/fixtures/x-api/usage.json
 *.jsonl
 !rstack/example/*.jsonl

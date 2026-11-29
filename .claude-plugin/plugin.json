@@ -7,5 +7,5 @@
   "repository": "https://github.com/rpinho/rstack",
   "license": "MIT",
   "keywords": ["agents", "research", "hooks", "guards", "orchestration", "voice"],
-  "skills": ["./.claude/skills/onboard", "./.claude/skills/orchestrator", "./.claude/skills/voice"]
+  "skills": ["./.claude/skills/onboard", "./.claude/skills/orchestrator", "./.claude/skills/voice", "./.claude/skills/compete"]
 }

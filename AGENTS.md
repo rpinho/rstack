@@ -52,6 +52,7 @@ The installed copy comes only from committed repo code; never edit it in place. 
 | “Install”, “set this up” | Read and use `install-harness`; run its script, report tests and toy preview. |
 | “Use this for my problem”, “new competition” | Read and use `new-lane`; create frozen v2 declarations with `rh lane new`, then lint. |
 | “Sweep”, “dry run” | Read and use `run-sweep`; preview and show the plan; execute only when requested. |
+| “Compete”, “competitor mode” | Read and use [compete](.claude/skills/compete/SKILL.md) for public venues with their own agent loop and checker. |
 | “Check overfitting”, “audit selection” | Read and use `check-overfitting`; report all ten declared/undeclared practices with limits. |
 | “Send/contact someone” | Use `rh outreach --help`; draft, lint, obtain recorded approval, then send through the gate. |
 | “Clean up” | Move artifacts to Trash; keep frozen evidence and ledgers. |

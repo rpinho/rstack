@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Run the venue's agent loop in tmux."""
+
+import argparse
+from datetime import datetime, time as local_time, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+from tempfile import NamedTemporaryFile
+from time import monotonic, sleep
+
+
+RATE_LIMIT = re.compile(rb"usage limit|rate limit|quota|429", re.I)
+HOME_LINKS = (".ssh", ".elan", ".config/gh")
+ROOM_SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin"
+
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+
+def utc_stamp():
+    return utc_now().strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def utc_time(value):
+    if value.endswith("Z"):
+        value = value[:-1] + "+00:00"
+    return datetime.fromisoformat(value).astimezone(timezone.utc)
+
+
+def start_time(value):
+    if re.fullmatch(r"\d{2}:\d{2}", value):
+        today = datetime.now().date()
+        return datetime.combine(today, local_time.fromisoformat(value)).astimezone(timezone.utc)
+    return utc_time(value)
+
+
+def alive(session):
+    return subprocess.run(["tmux", "has-session", "-t", f"={session}"],
+                          capture_output=True).returncode == 0
+
+
+def check_stop(directory):
+    stop_file = directory / "STOP"
+    if stop_file.exists():
+        raise ValueError(f"{stop_file} exists. Remove it to start.")
+
+
+def start(venue, directory, config, now):
+    check_stop(directory)
+    (directory / "PROMPT.md").read_text(encoding="utf-8")
+    if not now:
+        delay = (start_time(config["start_at"]) - utc_now()).total_seconds()
+        if delay > 0:
+            sleep(delay)
+    prefix = config["tmux_prefix"]
+    jobs = [(agent["name"], ["agent", venue, agent["name"]]) for agent in config["agents"]]
+    jobs.append(("status", ["watch", venue]))
+    command = ["env", f"COMPETE_ROOT={directory.parent}", sys.executable, str(Path(__file__).resolve())]
+    for name, args in jobs:
+        check_stop(directory)
+        session = f"{prefix}-{name}"
+        if not alive(session):
+            subprocess.run(["tmux", "new-session", "-d", "-s", session, shlex.join(command + args)],
+                           check=True)
+    with (directory / "run.log").open("a", encoding="utf-8") as log:
+        print(f"started {datetime.now().astimezone().isoformat(timespec='seconds')}", file=log)
+
+
+def link(target, path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        if path.readlink() != target:
+            subprocess.run(["ln", "-sfn", str(target), str(path)], check=True)
+    else:
+        path.symlink_to(target)
+
+
+def setup_room(directory, config, name):
+    room = directory / f"room-{name}"
+    home = Path.home()
+    room_home = room / "home"
+    (room_home / ".config").mkdir(parents=True, exist_ok=True)
+    for entry in config.get("links", HOME_LINKS):
+        link(home / entry, room_home / entry)
+    link(directory / "STOP", room_home / f".{config['tmux_prefix']}-stop")
+    identity = config["git_identity"]
+    (room_home / ".gitconfig").write_text(
+        f"[user]\n\tname = {identity['name']}\n\temail = {identity['email']}\n"
+        f"[core]\n\thooksPath = {home / '.config/git/hooks'}\n", encoding="utf-8")
+    return room
+
+
+def run_agent(directory, config, name):
+    primary = next((agent for agent in config["agents"] if agent["name"] == name), None)
+    if primary is None:
+        raise ValueError(f"unknown agent {name!r}")
+    clone = Path(config["clones"]).expanduser().resolve() / name
+    if not clone.is_dir():
+        clone.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["cp", "-cR", str(Path(config["repo"]).expanduser()), str(clone)], check=True)
+    room = setup_room(directory, config, name)
+    if primary.get("start_at"):
+        # 11-29: an agent can start later than the rest, e.g. Claude agents after the 23:00 ET Claude reset.
+        delay = (start_time(primary["start_at"]) - utc_now()).total_seconds()
+        while delay > 0 and not (directory / "STOP").exists():
+            sleep(min(60, delay))
+            delay = (start_time(primary["start_at"]) - utc_now()).total_seconds()
+    home = Path.home()
+    path_prefix = f"{home / '.elan/bin'}:{home / 'dev/.bin'}"
+    route = primary
+    stop_file = directory / "STOP"
+    with (directory / f"{name}.log").open("a+b") as log:
+        while not stop_file.exists():
+            executor, model = route["executor"], route["model"]
+            fields = {"executor": executor, "model": model}
+            exports = {key: value.format(**fields) for key, value in config.get("env", {}).items()}
+            assignments = [f"{key}={shlex.quote(value)}" for key, value in exports.items()]
+            assignments.append(f"PATH={shlex.quote(path_prefix)}:$PATH")
+            for rc in (".zshenv", ".bashrc", ".profile"):
+                (room / "home" / rc).write_text("export " + " ".join(assignments) + "\n", encoding="utf-8")
+            env = os.environ | exports | {"CLEAN_ROOM_PATH": f"{path_prefix}:{ROOM_SYSTEM_PATH}"}
+            prefix = config.get("prompt_prefix", "").format(**fields)
+            prompt = prefix + (directory / "PROMPT.md").read_text(encoding="utf-8").rstrip("\n")
+            if executor == "codex":
+                args = ["exec", "--dangerously-bypass-approvals-and-sandbox", "-m", model,
+                        "-C", str(clone), "--skip-git-repo-check"]
+            elif executor == "claude":
+                args = ["-p", "--model", model, "--dangerously-skip-permissions"]
+            else:
+                raise ValueError(f"unknown executor {executor!r}")
+            log.seek(0, os.SEEK_END)
+            log.write(f"== start {utc_stamp()} {model}\n".encode())
+            log.flush()
+            offset = log.tell()
+            began = monotonic()
+            try:
+                code = subprocess.run(["clean-room", "--root", str(room), "--", executor, *args, prompt],
+                                      cwd=clone if executor == "claude" else None, env=env,
+                                      stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT).returncode
+            except OSError as error:
+                log.write(f"{error}\n".encode())
+                code = 127
+            elapsed = monotonic() - began
+            end = log.seek(0, os.SEEK_END)
+            log.seek(max(offset, end - 4096))
+            tail = log.read()
+            log.write(f"== exit {code} {utc_stamp()}\n".encode())
+            log.flush()
+            if "fallback" in primary and elapsed < 180 and RATE_LIMIT.search(tail):
+                route = primary["fallback"] if route is primary else primary
+            sleep(60)
+
+
+def kill_sessions(config):
+    prefix = config["tmux_prefix"] + "-"
+    sessions = subprocess.run(["tmux", "list-sessions", "-F", "#{session_name}"],
+                              capture_output=True, text=True).stdout.splitlines()
+    for session in sessions:
+        if session.startswith(prefix):
+            subprocess.run(["tmux", "kill-session", "-t", f"={session}"], capture_output=True)
+
+
+def status(venue, directory, config):
+    result = subprocess.run(config["status_cmd"], shell=True, cwd=directory, text=True,
+                            stdout=subprocess.PIPE, timeout=30, check=True)
+    board = json.loads(result.stdout)
+    prefix = config["tmux_prefix"]
+    agents = config["agents"]
+    up = sum(alive(f"{prefix}-{agent['name']}") for agent in agents)
+    leaders = " ".join(f"#{entry['rank']} {entry['owner']} {entry['points']:,} ({entry['tool']})"
+                       for entry in board["top"][:10])
+    line = (f"{venue} {utc_stamp()}: #{board['rank']}, {board['points']:,} pts, "
+            f"{board['solved']:,} solved, last seen {board['last_seen']} | {leaders} | "
+            f"agents up {up}/{len(agents)}")
+    line = " ".join(line.splitlines())
+    with NamedTemporaryFile(mode="w", dir=directory, prefix=".STATUS-",
+                            encoding="utf-8", delete=False) as pending:
+        pending.write(line + "\n")
+    Path(pending.name).replace(directory / "STATUS")
+    print(line, flush=True)
+    return line
+
+
+def tell_general(line):
+    script = Path.home() / ".claude/skills/orchestrator/scripts/tell-general"
+    try:
+        subprocess.run([str(script) if script.exists() else "tell-general", "fyi", line],
+                       timeout=30, check=True)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"compete watch: {error}", file=sys.stderr)
+
+
+def watch(venue, directory, config):
+    stop_file = directory / "STOP"
+    deadline = utc_time(config["ends"]) if config.get("ends") else None
+    next_status = utc_now()
+    sent_day = None
+    while True:
+        now = utc_now()
+        finished = stop_file.exists() or (deadline is not None and now >= deadline)
+        if finished:
+            stop_file.touch()
+        if finished or now >= next_status:
+            try:
+                line = status(venue, directory, config)
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                print(f"compete watch: {error}", file=sys.stderr)
+                line = ""
+                if finished:
+                    saved = directory / "STATUS"
+                    line = (saved.read_text(encoding="utf-8").strip() if saved.exists()
+                            else f"{venue} {utc_stamp()}: status unavailable")
+            day = utc_now().date()
+            if line and (finished or day != sent_day):
+                tell_general(line)
+                sent_day = day
+            if finished:
+                return
+            next_status = now + timedelta(hours=1)
+        wake = min(next_status, deadline) if deadline else next_status
+        delay = (wake - utc_now()).total_seconds()
+        if delay > 0:
+            sleep(min(60, delay))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for command in ("start", "agent", "stop", "status", "watch"):
+        sub = commands.add_parser(command)
+        sub.add_argument("venue")
+        if command in ("start", "stop"):
+            sub.add_argument("--now", action="store_true")
+        if command == "agent":
+            sub.add_argument("name")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.venue):
+        parser.error("venue must use letters, digits, dashes or underscores")
+    root = Path(os.environ.get("COMPETE_ROOT", "~/.local/state")).expanduser().resolve()
+    directory = root / f"{args.venue}-compete"
+    try:
+        if args.command == "start":
+            check_stop(directory)
+        if args.command == "stop":
+            (directory / "STOP").touch()
+            if not args.now:
+                return 0
+        config = json.loads((directory / "venue.json").read_text(encoding="utf-8"))
+        if args.command == "start":
+            start(args.venue, directory, config, args.now)
+        elif args.command == "agent":
+            run_agent(directory, config, args.name)
+        elif args.command == "stop":
+            kill_sessions(config)
+        elif args.command == "status":
+            status(args.venue, directory, config)
+        else:
+            watch(args.venue, directory, config)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        print(f"compete {args.command}: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
