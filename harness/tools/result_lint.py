@@ -13,7 +13,7 @@ A claim directory holds CLAIM.md (or RESULT.md). The lint enforces three rules (
    metric says nothing about another. A row may give `noise`, the run-to-run spread of the method at a fixed
    step on that split; a gap over the simple baseline no larger than it is printed as noise (a note, not a FAIL).
    A row may name its `harness` (benchmark); a row where the method does not beat simple is printed (a note).
-4. Scooped and scale. A `yes` needs a `Cited by:` line from the forward-citation check (tools/cited-by): the
+4. Scooped and scale. A `yes` needs a `Cited by:` line from the forward-citation check (~/.local/share/research-harness/tools/cited-by/cited_by.py, harness/tools/cited-by in the repo): the
    citing-paper count, the paper's year and the closest citing paper or `none`. Old, well-cited papers are where
    someone else got there first. And a `Kind:` line from a fixed scale, so nobody has to guess how big it is:
    rerun (better settings or restarts of the paper's own method), value (a printed number improved or proved
@@ -77,7 +77,7 @@ def lint(d, new_only=False):
         cited, kind = field(text, 'Cited by'), field(text, 'Kind')
         if not cited or not CITED.search(cited) or '<title' in cited:
             errs.append('NEW: yes needs "Cited by: N papers since YEAR (source, date); closest: <title or none>" '
-                        'from tools/cited-by/cited_by.py')
+                        'from ~/.local/share/research-harness/tools/cited-by/cited_by.py')
         if not kind or kind.split()[0].lower().strip('.,;:') not in KINDS:
             errs.append(f'NEW: yes needs "Kind:" one of {", ".join(KINDS)}')
     if new is False and new_only:

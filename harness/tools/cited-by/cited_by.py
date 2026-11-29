@@ -18,7 +18,8 @@ Read the closest titles yourself; the count alone proves nothing. Exit 0 found, 
 import argparse, datetime as dt, os, sys
 from pathlib import Path
 
-HARNESS = Path(os.environ.get('RH_HARNESS', str(Path(__file__).resolve().parents[2] / 'harness')))
+# harness/tools/cited-by/ in the repo and <install root>/tools/cited-by/ installed: parents[2] holds paper_search.py
+HARNESS = Path(os.environ.get('RH_HARNESS', str(Path(__file__).resolve().parents[2])))
 sys.path.insert(0, str(HARNESS))
 import paper_search
 
