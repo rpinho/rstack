@@ -809,7 +809,7 @@ def owner_ranks(data, previous):
     # page (11-28: the final-8 ranks would otherwise have been overwritten by the 11-27 page on every render).
     text = Path(previous).read_text() if previous and Path(previous).is_file() else ''
     dated = re.search(r"Ricardo's own rank \((\d{4}-\d{2}-\d{2})\)", text)
-    if not dated or dated.group(1) < OWNER_RANK_DATE:
+    if dated and dated.group(1) < OWNER_RANK_DATE:   # an undated page (hand-made, tests) still carries its ranks
         text = ''
     if text:
         for line in text.splitlines():

@@ -31,7 +31,8 @@ def write_run(path, ident, hours, model='gemini-4-neon-high', **extra):
 
 
 def test_old_run_without_grade_fails_the_canary(logs, capsys):
-    old = write_run(logs, 'old', 3)
+    # A finished run (closed_at): since 578e66e an open run is owed a grade only after 24 h.
+    old = write_run(logs, 'old', 3, closed_at=(dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2.5)).isoformat())
     write_run(logs, 'recent', .1)
     row = run_records.grade_fields('recent', 'recent', old['model'], 'batch', 'pass', 'checked')
     run_records.append(run_records.grades_path(), row)
