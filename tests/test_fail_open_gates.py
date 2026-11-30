@@ -432,6 +432,28 @@ def test_a_codex_quota_failure_reruns_the_job_on_claude(tmp_path):
     assert receipt['codex_refused'] == 'quota or rate limit'
 
 
+def test_the_codex_quota_mark_routes_to_agy_before_claude(monkeypatch, tmp_path):
+    """11-30 (Ricardo via general: most work on Gemini, not Claude): with the standing Codex quota mark, a Codex pick
+    goes to agy first, then Claude; before, the mark dropped Codex and the pick landed on Claude."""
+    import worker_models as wm
+    monkeypatch.setenv('RSTACK_STATE_DIR', str(tmp_path))
+    monkeypatch.delenv('RH_CODEX_CLOSED', raising=False)
+    monkeypatch.setenv('RH_CODEX_QUOTA', str(tmp_path / 'q.json'))
+    (tmp_path / 'q.json').write_text('{"until": "2099-12-01T20:05:00+00:00"}')
+    monkeypatch.setenv('RH_HEADROOM_ROUTING', '0')
+    monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'codex,claude,agy')
+    roles = tmp_path / 'roles.json'
+    roles.write_text(json.dumps(CODEX_CLAUDE_ROLES))
+    receipt = wm.select('batch', 'codex', '', '', roles, job='fixture', lane='lane-a')
+    assert (receipt['executor'], receipt['model']) == ('agy', 'gemini-4-hydrogen-high')
+    assert receipt['codex_refused'].startswith('Codex quota mark until 2099-12-01')
+    no_gemini = json.loads(json.dumps(CODEX_CLAUDE_ROLES))
+    del no_gemini['routes']['gemini-4-hydrogen-high']
+    roles.write_text(json.dumps(no_gemini))
+    receipt = wm.select('batch', 'codex', '', '', roles, job='fixture', lane='lane-a')
+    assert (receipt['executor'], receipt['model']) == ('claude', 'fixture-claude')
+
+
 def test_a_selector_with_codex_closed_gives_the_gemini_pick_before_claude(monkeypatch, tmp_path):
     import worker_models as wm
     monkeypatch.setenv('RSTACK_STATE_DIR', str(tmp_path))

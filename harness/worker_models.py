@@ -691,6 +691,11 @@ def select(role, executor, model='', override='', path=None, made_by='', job='',
     # set. A Codex pick goes to agy's Gemini for the role, else to Claude's default. A pick held to Codex (a pin, an
     # explicit model) is refused, and launch.sh reroutes it to the leaderboard pick.
     codex_closed = os.environ.get('RH_CODEX_CLOSED', '').strip()
+    # 11-30 (Ricardo via general: "most work on Gemini, not Claude"): the standing Codex quota mark takes the same order,
+    # Codex, then agy, then Claude. Before, the mark only dropped Codex from the runnable set and the pick landed on Claude.
+    until = codex_quota.closed()
+    if not codex_closed and until:
+        codex_closed = 'Codex quota mark until {:%Y-%m-%d %H:%MZ}'.format(until)
     if codex_closed and (data['routes'].get(chosen) or {}).get('cli') == 'codex':
         held, fam = bool(explore or model or pin), (families if judging else frozenset())
         moved = None if held else gemini_pick(role, data, excluded, fam, runnable(requested, follows_route), lane=lane)
