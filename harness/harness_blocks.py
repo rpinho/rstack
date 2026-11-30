@@ -67,10 +67,10 @@ LEDGER = 'harness-blocks.jsonl'
 # bughunt.coverage, lane-yield.hold, launch.host-memguard, sweep.host-headroom and upstream.live-claim to
 # fail-open, so they left this set with the registry.
 FALLBACK_REFUSING = frozenset((
-    'bug-claims-check', 'claude-pace-gate.limit',
-    'conductor-inbox-gate.py', 'contact-gate', 'egress-gate', 'email-voice-gate.py', 'friend-reply-gate.py',
-    'general-inbox-gate.py', 'general-relay-check.py', 'guard-main-tree.py', 'lan-proxy.allowlist',
-    'lane-no-questions.py', 'launch.host-peak-cap',
+    'bug-claims-check',
+    'contact-gate', 'egress-gate', 'email-voice-gate.py', 'friend-reply-gate.py',
+    'guard-main-tree.py', 'lan-proxy.allowlist',
+    'launch.host-peak-cap',
     'launch.lane-hold', 'launch.lane-status', 'mem-guard', 'no-laptop-shell.py', 'osascript-shim',
     'outreach.send', 'pod-create-gate.py', 'pod-deadline-gate.py', 'protected-paths', 'purchase-approval-gate.py',
     'read-the-thread-first.py', 'result-gates', 'rounds.wrong-target', 'science-publish-gate.py',

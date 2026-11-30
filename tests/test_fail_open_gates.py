@@ -670,16 +670,6 @@ def test_an_explore_outside_the_pool_runs_the_explored_model(tmp_path):
     assert [r['outcome'] for r in ledger(tmp_path / 'state') if r['gate'] == 'selector.explore-pool'] == ['warn']
 
 
-def test_gate_pipe_guard_warns_in_the_ledger(tmp_path):
-    env = dict(os.environ, RSTACK_STATE_DIR=str(tmp_path), HOME=str(tmp_path), RSTACK_UNATTENDED='1')
-    for name in ('gate-pipe-guard.py',):
-        probe = GATES[name]['probe']
-        done = run_hook(probe['hook'], json.dumps(probe['event']), env)
-        assert done.returncode == 0 and 'fail-open' in done.stdout, (name, done.stdout, done.stderr)
-    warned = {r['gate'] for r in ledger(tmp_path) if r['outcome'] == 'warn'}
-    assert {'gate-pipe-guard.py'} <= warned
-
-
 def test_a_manual_override_or_a_retraction_alone_is_a_harness_bug(tmp_path, monkeypatch):
     # 11-22 (general): today's agy job (no ledger row: died, graded FAIL, relaunched with --model-override) and
     # the retracted grade were invisible, so the report said 0 harness bugs.

@@ -126,28 +126,6 @@ def test_pod_create_gate_refuses_when_its_implementation_is_gone(tmp_path):
 
 # ----------------------------------------------------------------------- conductor-inbox-gate
 
-def test_conductor_inbox_gate(tmp_path):
-    h = HOOKS / 'conductor-inbox-gate.py'
-    inbox = tmp_path / 'inbox'
-    inbox.mkdir()
-    (inbox / 'conductor.addr').write_text('uds:/tmp/cc-sock-123')
-    env = {'CONDUCTOR_INBOX_DIR': str(inbox), 'CONDUCTOR_NAME': 'conductor'}
-
-    def send(to):
-        return {'tool_name': 'SendMessage', 'tool_input': {'to': to, 'message': 'hi'}}
-
-    blocked(h, send('conductor'), env=env)
-    blocked(h, send('conductor [conductor session]'), env=env)
-    blocked(h, send('uds:/tmp/cc-sock-123'), env=env)
-    allowed(h, send('worker-a'), env=env)
-    allowed(h, send('uds:/tmp/cc-sock-1234'), env=env)       # a different socket
-    allowed(h, bash('relay fyi "done"'), env=env)
-    blocked(h, '{"tool_name":"SendMessage","tool_input":{"to":"conductor"', env=env)   # truncated
-    blocked(h, {'tool_name': 'SendMessage', 'tool_input': 'conductor'}, env=env)
-    loud(h, 'not json', env=env)
-    blocked(h, send('lead'), env=dict(env, CONDUCTOR_NAME='lead'))
-
-
 # ---------------------------------------------------------------------- read-the-thread-first
 
 def click(summary, action='left_click', sid='t1'):
@@ -200,16 +178,6 @@ def test_settings_example_names_only_hooks_that_exist():
 
 
 # ------------------------------------------------------------------- adopted from the laptop, 11-11
-
-def test_lane_no_questions(tmp_path):
-    h = HOOKS / 'lane-no-questions.py'
-    ask = lambda cwd: {'tool_name': 'AskUserQuestion', 'tool_input': {}, 'cwd': cwd}
-    e = {'CONDUCTOR_CWD_SUFFIX': '/src/conductor', 'TMUX': ''}
-    blocked(h, ask('/home/u/src/lane-a'), env=e)
-    allowed(h, ask('/home/u/src/conductor'), env=e)
-    allowed(h, bash('ls'), env=e)
-    blocked(h, 'not json AskUserQuestion', env=e)
-
 
 def test_unattended_turns_ask_into_deny(tmp_path):
     h = asker(tmp_path)
@@ -277,12 +245,3 @@ def test_allow_and_deny_are_untouched_and_not_ledgered(tmp_path):
     assert not (state / 'hook-asks.jsonl').exists()
 
 
-def test_gate_pipe_guard(env):
-    h = HOOKS / 'gate-pipe-guard.py'
-    blocked(h, bash('python3 -m pytest -q | tail -3'), env=env)
-    blocked(h, bash('npm run lint 2>&1 | grep error'), env=env)
-    allowed(h, bash('set -o pipefail; python3 -m pytest -q | tail -3'), env=env)
-    allowed(h, bash('python3 -m pytest -q'), env=env)
-    allowed(h, bash('git log --oneline | head -5'), env=env)
-    loud(h, '[1]', env=env)                                   # broken, and nothing gate-like is piped
-    blocked(h, 'not json: pytest | tail', env=env)            # broken, and it looks like the real thing

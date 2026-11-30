@@ -89,27 +89,6 @@ def test_checkout_form_action_requires_the_latest_approval_even_if_older_one_mat
     assert decision['permissionDecision'] == 'deny' and "Ricardo's approval" in decision['permissionDecisionReason']
 
 
-@pytest.mark.parametrize(('message', 'warns'), [
-    ('We never applied for the handle.', True),
-    ('The application was not found in Gmail or the KB index.', False),
-    ('We never applied based on what I found in Gmail and the KB index.', False),
-    ('I can send you the application draft tomorrow.', False),
-])
-def test_absence_claims_warn_only_when_uncited(local_env, message, warns):
-    event = {'hook_event_name': 'Stop', 'last_assistant_message': message}
-    result = hook('absence-claim-check.py', event, local_env)
-    if warns:
-        assert 'searched' in result['systemMessage'] and 'not found in' in result['systemMessage']
-        assert 'decision' not in result
-    else:
-        assert result == {}
-
-
-def test_absence_claim_check_leaves_unattended_sessions_alone(local_env):
-    event = {'hook_event_name': 'Stop', 'last_assistant_message': 'We never applied.'}
-    assert hook('absence-claim-check.py', event, dict(local_env, RSTACK_UNATTENDED='1')) == {}
-
-
 def test_wispr_rejects_options_before_queuing_any_word(tmp_path, local_env):
     state = tmp_path / '.local/state/wispr'
     state.mkdir(parents=True)

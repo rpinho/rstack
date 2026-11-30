@@ -11,10 +11,8 @@ asks are noise.
 **Enforced on the laptop** by a check on outgoing asks: its ask-format check refuses any ask line
 that names that subsystem.
 
-**Not enforced in rstack yet.** The nearest mechanism is
-[lane-no-questions](../hooks/lane-no-questions.py), which denies question cards to every session
-but the conductor, so lanes decide or route to the conductor instead of waiting on the owner. It
-does not yet know which subsystems are meant to be autonomous. The candidate is a list of them in
+**Not enforced in rstack yet.** There is no mechanism (the
+lane-no-questions hook was deleted 11-30). It does not know which subsystems are meant to be autonomous. The candidate is a list of them in
 the asks check, refusing any owner-bound ask that names one unless it says every automatic source
 is empty.
 

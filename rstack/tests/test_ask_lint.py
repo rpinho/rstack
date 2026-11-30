@@ -140,26 +140,3 @@ def test_cli_stdin_flag_and_exit_code():
     for tag in ('password', '2fa', 'oauth', 'sso'):
         assert run('--his-only', tag, 'enter the 2FA code').returncode == 0
     assert run('--his-only', 'auth', 'click the magic link to log in').returncode == 2
-
-
-CONDUCTOR = {'CONDUCTOR_CWD_SUFFIX': '/src/conductor', 'TMUX': ''}
-
-
-def question_event(text, **question):
-    return dict(tool_name='AskUserQuestion', cwd='/home/u/src/conductor',
-                tool_input=dict(questions=[dict(question=text, **question)]))
-
-
-def test_the_question_hook_no_longer_lints_the_conductors_asks():
-    # 11-22 (general): it refused cards that were Ricardo's by rule. ask_lint still serves notify-ricardo and review-add.
-    allowed(HOOKS / 'lane-no-questions.py', question_event('upload the PDF'), env=CONDUCTOR)
-    allowed(HOOKS / 'lane-no-questions.py', question_event('Open the first GitHub issue in your name?'), env=CONDUCTOR)
-
-
-def test_tagged_lane_question_still_obeys_conductor_rule():
-    event = question_event('enter the 2FA code [his-only: password]')
-    event['cwd'] = '/src/lane'
-    result = blocked(HOOKS / 'lane-no-questions.py', event, env=CONDUCTOR)
-    assert 'only the conductor' in result['stdout']
-
-
