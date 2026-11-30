@@ -40,7 +40,9 @@ RECEIPT = '.harness-sync.json'
 RSTACK_TOOLS = ('codex', 'allowance', 'job-health', 'claude-usage', 'launch-guard', 'x-reply-review', '_lan.py', 'lan-proxy', 'lan-proxy-pf-refresh', 'ask_lint.py', 'resets-check',
                 'grok-post', '_grok_post.py', '_grok_ask.py', 'grok-ask.json.example', 'grok-post.json.example',
                 'x-handle-guard', 'grok-ask', 'x-route', 'x-submit-gate', 'xurl', 'xurl-policy', 'x-log', 'net-deletion', 'canary', 'canary.json.example', 'tell-session', 'x-campaign-canary', 'x-hot-watch',
-                'compete', 'compete-status-lts')
+                'compete', 'compete-status-lts',
+                # 11-30: ~/.local/bin/egress-gate was a hand copy from 11-25, so no egress fix after it ever ran
+                'egress-gate')
 # The job launcher, installed at <root>/launcher/ so the lanes run committed launcher code (11-20: their
 # per-host _codex/launch.sh is now a thin exec into it). It finds the harness as the root it sits in.
 LAUNCHER = {'tools/launch.sh': 'launcher/launch.sh', 'tools/RULES.md': 'launcher/RULES.md',
