@@ -10,6 +10,11 @@ measures itself by how much it ran has already lost the ask.
 the gate. Referee after merge. Target: first submission within 2 h of picking the problem. Declare it once
 as `checker = "..."` in SWEEP.toml. A leaderboard's final pick still never goes by the visible board.
 
+**Subscriptions first (Ricardo, 11-30: "let's prefer lanes that only spend my subscriptions and nothing else").**
+By default, pick work that runs on the Claude, Codex and Gemini subscriptions on the M4/M5. RunPod, paid APIs
+and other metered spend are the exception: use them only when a result justifies it, and say which result in
+the `I will:` line. A run already paid for still goes ahead. This is a preference, not a gate.
+
 **Restate the ask.** The first line of each round, job or campaign note is
 `You asked: <the ask, in the spec's or Ricardo's words>. I will: <what this run does differently from the last one>.`
 A run whose difference from the previous one cannot be named is a repeat and must not start.

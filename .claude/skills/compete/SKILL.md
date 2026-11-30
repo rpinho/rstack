@@ -14,6 +14,9 @@ description: Run a public competition or leaderboard with its own agent instruct
    [Left to Solve example](../../../examples/compete/lts/venue.json).
    Put Codex first and use a fallback if the run has an authorized second
    provider. Set the start and end for the authorized run.
+   Run the agents and the venue's compute on the M4/M5 subscriptions by default
+   (Ricardo, 11-30). RunPod or a paid API is the exception: the prompt names
+   the result that justifies it.
 3. Tell the agent to follow the venue's loop exactly, publish only through
    its submit tool and stop when `~/.<tmux_prefix>-stop` appears. Keep venue
    prompts in the venue directory.
