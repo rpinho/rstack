@@ -304,6 +304,12 @@ def test_a_project_work_dir_lane_gets_its_ledgers_on_the_host(cfg, tmp_path, mon
     assert sweep.host_sync_lane(lane, ['IDEAS.jsonl', 'SEEN_IDEAS.txt'], 'm5') is True
     assert (host_root / str(lane).lstrip('/') / 'IDEAS.jsonl').read_text() == '{"id": "I-1"}\n'
     assert (host_root / str(lane).lstrip('/') / 'SEEN_IDEAS.txt').exists()
+    # 11-29: a host that already has the ledger owns it; the controller's copy never replaces it
+    hosted = host_root / str(lane).lstrip('/') / 'IDEAS.jsonl'
+    hosted.write_text('{"id": "I-1"}\n{"id": "I-1", "status": "closed"}\n')
+    (lane / 'IDEAS.jsonl').write_text('{"id": "I-1"}\n{"id": "I-2"}\n')
+    assert sweep.host_sync_lane(lane, ['IDEAS.jsonl', 'SEEN_IDEAS.txt'], 'm5') is True
+    assert hosted.read_text() == '{"id": "I-1"}\n{"id": "I-1", "status": "closed"}\n'
 
 
 def test_run_worker_refuses_when_the_ledgers_do_not_arrive(cfg, tmp_path, monkeypatch):

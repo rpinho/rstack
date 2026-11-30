@@ -1044,9 +1044,10 @@ def lane_reads_outside(lane, cwd):
 
 
 def host_sync_lane(lane, names, host):
-    """Copy those lane files to the same path on the host, one way. The controller's copy stays the
-    authority (the sweep appends to IDEAS.jsonl here), so the host gets a read copy and never sends one
-    back. True when it worked."""
+    """Copy those lane files to the same path on the host, one way, and only where the host has none.
+    11-29: the M4's math sweep (host m5) rsynced its IDEAS.jsonl over the M5's live one, whose lane had moved
+    there on 11-27, and the M5's own events were lost. A host that already has a lane file owns it; the read
+    copy only fills gaps (--ignore-existing). True when it worked."""
     lane = str(Path(lane))
     argv = ssh_argv()
     try:
@@ -1054,7 +1055,7 @@ def host_sync_lane(lane, names, host):
                               text=True, timeout=60)
         if made.returncode != 0:
             return False
-        out = subprocess.run(['rsync', '-a', '--timeout=120', '-e', os.environ.get('LAUNCH_SSH', 'ssh')]
+        out = subprocess.run(['rsync', '-a', '--ignore-existing', '--timeout=120', '-e', os.environ.get('LAUNCH_SSH', 'ssh')]
                              + [str(Path(lane) / n) for n in names] + [host + ':' + lane + '/'],
                              capture_output=True, text=True, timeout=600)
     except (OSError, subprocess.SubprocessError):
