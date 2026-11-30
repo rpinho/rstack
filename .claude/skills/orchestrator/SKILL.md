@@ -22,8 +22,8 @@ description: Run one long session that talks to the owner and delegates bounded 
 - Use an independent referee for science claims, with final selection targets outside the
   producer's reach. Follow the [science job rules](../../../tools/RULES.md).
 - The [launcher](../../../tools/launch.sh) limits the job, and records the first lines of
-  `STATUS.md` and `REPORT.md`. Its [spec word counter](../../../harness/tools/spec_words.py)
-  applies to the job-specific text. Check the unattended-routing override's actual expiry
+  `STATUS.md` and `REPORT.md`.
+  Check the unattended-routing override's actual expiry
   before a batch. Respect permission denials and safety stops when routing work.
 
 ## Wait on completion events

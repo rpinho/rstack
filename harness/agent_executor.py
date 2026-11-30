@@ -676,40 +676,11 @@ def relay_errors(proc, tail):
 
 
 def run_codex(cmd, args, env, errors):
-    # Existing callers leave Codex's clock alone. An effort-floor job shares one wall budget
-    # across calls, including the first call when it uses all of that budget itself.
-    if not env.get('RH_EFFORT_FLOOR_JOB') or args.timeout_seconds <= 0:
-        with subprocess.Popen(cmd, cwd=args.directory, env=env, stderr=subprocess.PIPE) as proc:
-            relay = relay_errors(proc, errors)
-            rc = proc.wait()
-            relay.join(timeout=1)
-            return rc
-    def stopped(signum, _frame):
-        # 11-23 (math_leanshadow_1123): a job exited 143 and nothing recorded which process got the signal.
-        # This line says it was the executor, not Codex, and when, so the sender can be matched in the logs.
-        print('agent_executor: received {} at {} (pid {}, parent {}); stopping Codex'.format(
-            signal.Signals(signum).name, time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
-            os.getpid(), os.getppid()), file=sys.stderr, flush=True)
-        raise SystemExit(128 + signum)
-
-    stop_signals = (signal.SIGTERM, signal.SIGHUP)
-    handlers = {sig: signal.signal(sig, stopped) for sig in stop_signals}
-    try:
-        with subprocess.Popen(cmd, cwd=args.directory, env=env, start_new_session=True,
-                              stderr=subprocess.PIPE) as proc:
-            relay = relay_errors(proc, errors)
-            try:
-                return proc.wait(timeout=args.timeout_seconds)
-            except subprocess.TimeoutExpired:
-                print('wall-clock cap of {:g}s reached; stopped'.format(args.timeout_seconds), file=sys.stderr)
-                return 124
-            finally:
-                if proc.poll() is None:
-                    _kill_tree(proc)
-                relay.join(timeout=1)
-    finally:
-        for sig, handler in handlers.items():
-            signal.signal(sig, handler)
+    with subprocess.Popen(cmd, cwd=args.directory, env=env, stderr=subprocess.PIPE) as proc:
+        relay = relay_errors(proc, errors)
+        rc = proc.wait()
+        relay.join(timeout=1)
+        return rc
 
 
 def main(argv=None):

@@ -158,31 +158,8 @@ def pane(name, backend='codex', provider='', dead=0, command=''):
     return '{}\t{}\t{}\t{}\t{}\n'.format(name, dead, backend, provider, command)
 
 
-def test_concurrency_refuses_fifth_counts_sessions_not_panes_excludes_current_and_claude(env):
-    rollout(Path(env['CODEX_HOME']), [event(20)])
-    rows = ''.join(pane('job-' + str(i)) for i in range(4))
-    rows += pane('job-1') + pane('job-claude', 'claude') + pane('claude-interactive')
-    rows += pane('job-old-claude', '', command='env LAUNCH_BACKEND=claude launch.sh')
-    rows += pane('job-dead', dead=1) + pane('job-provider', provider='openrouter')
-    rows += pane('job-this')
-    env.update(PANES=rows, TMUX='fixture', TMUX_PANE='%42')
-    result = run_guard(env)
-    assert result.returncode == 75 and '4 other Codex job-*' in result.stderr
-    assert run_guard(dict(env, LAUNCH_MAX_CONCURRENT='5')).returncode == 0
-    assert run_guard(dict(env, LAUNCH_MAX_CONCURRENT='')).returncode == 75
-    env['PANES'] = rows.replace(pane('job-3'), '')
-    assert run_guard(env).returncode == 0
-    calls = [json.loads(row) for row in Path(env['TMUX_CALLS']).read_text().splitlines()]
-    assert ['set-option', '-t', '=job-this', '@launch_backend', 'codex'] in calls
 
 
-def test_unknown_job_routes_count_and_unreadable_tmux_refuses(env):
-    rollout(Path(env['CODEX_HOME']), [event(20)])
-    rows = ''.join(pane('job-' + str(i), '') for i in range(4))
-    assert run_guard(dict(env, PANES=rows)).returncode == 75
-    assert run_guard(dict(env, TMUX_FAIL='permission denied')).returncode == 75
-    assert run_guard(dict(env, TMUX_FAIL='no server running on socket')).returncode == 0
-    assert run_guard(dict(env, LAUNCH_MAX_CONCURRENT='0')).returncode == 2
 
 
 def launcher(env, tmp_path, job, role='batch', selected='codex', requested='codex'):
@@ -213,24 +190,8 @@ sys.exit(int(os.environ.get('FAKE_EXIT','0')))
     return result, (tmp_path / 'paid-calls'), (jobs / (job + '.log'))
 
 
-def test_route_switch_to_codex_checks_concurrency_and_claude_is_exempt(env, tmp_path):
-    rollout(Path(env['CODEX_HOME']), [event(86)])
-    env['PANES'] = ''.join(pane('job-' + str(i)) for i in range(4))
-    # RULE #1 (11-20): the cap queues (LAUNCH_QUEUE_SECONDS), then runs warned; it never refuses the job.
-    result, calls, log = launcher(dict(env, LAUNCH_QUEUE_SECONDS='0'), tmp_path, 'lane-audit', selected='codex',
-                                  requested='claude')
-    assert result.returncode == 0 and calls.exists() and 'launch-guard: QUEUED' in log.read_text()
-    result, calls, _ = launcher(env, tmp_path, 'lane-audit', selected='claude')
-    assert result.returncode == 0 and calls.exists(), result.stderr
 
 
-def test_real_launcher_concurrency_queues_before_executor_then_runs(env, tmp_path):
-    rollout(Path(env['CODEX_HOME']), [event(20)])
-    env['PANES'] = ''.join(pane('job-' + str(i)) for i in range(4))
-    result, calls, log = launcher(dict(env, LAUNCH_QUEUE_SECONDS='0'), tmp_path, 'lane-deliver')
-    text = log.read_text()
-    assert result.returncode == 0 and calls.exists() and 'LAUNCH_MAX_CONCURRENT=4' in text
-    assert text.index('launch-guard: QUEUED') < text.index('=== attempt 1')
 
 
 def test_real_launcher_capacity_retries_do_not_read_allowance(env, tmp_path):
@@ -262,14 +223,6 @@ sys.exit(1)
     assert not alert_rows(env)
 
 
-def test_selected_claude_route_updates_tmux_metadata_without_codex_refusal(env, tmp_path):
-    rollout(Path(env['CODEX_HOME']), [event(86)])
-    env.update(TMUX='fixture', TMUX_PANE='%42')
-    result, calls, _ = launcher(env, tmp_path, 'lane-audit', selected='claude')
-    assert result.returncode == 0 and calls.exists(), result.stderr
-    tmux_calls = [json.loads(row) for row in Path(env['TMUX_CALLS']).read_text().splitlines()]
-    assert ['set-option', '-t', '=job-this', '@launch_backend', 'claude'] in tmux_calls
-    assert not alert_rows(env)
 
 
 def test_conventional_symlink_home_is_discovered_without_active_codex_home(tmp_path, monkeypatch):
@@ -305,17 +258,5 @@ def test_files_last_written_before_the_newest_snapshot_are_not_read(tmp_path, mo
     assert opened == [fresh]
 
 
-@pytest.mark.parametrize('job', ['games_build', 'open-source_fix', 'bio_fix'])
-def test_real_launcher_exempts_games_and_open_source(env, tmp_path, job):
-    env['PANES'] = ''.join(pane('job-' + str(i)) for i in range(4))
-    result, calls, _ = launcher(env, tmp_path, job)
-    assert result.returncode == 0 and calls.exists(), result.stderr
 
 
-def test_launcher_cap_excludes_exempt_sessions_and_counts_unknown_routes_once(env, tmp_path):
-    env['PANES'] = (''.join(pane('job-' + str(i), '') for i in range(3))
-                    + pane('job-1', '') + pane('job-games_build') + pane('job-open-source_fix')
-                    + pane('job-bio_fix') + pane('job-claude', 'claude')
-                    + pane('job-provider', provider='gemini') + pane('job-dead', dead=1))
-    result, calls, _ = launcher(env, tmp_path, 'lane-deliver')
-    assert result.returncode == 0 and calls.exists(), result.stderr

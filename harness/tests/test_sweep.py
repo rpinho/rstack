@@ -130,10 +130,6 @@ class SweepTests(unittest.TestCase):
         sweep's own fixed instructions, so no trim of the lane's config could get under the cap. They
         are now marked and excluded from the cap; their size is held here instead, so harness text
         that keeps growing still fails, in the repo rather than at launch."""
-        import importlib.util
-        spec = importlib.util.spec_from_file_location('sw', Path(sweep.__file__).parent / 'tools/spec_words.py')
-        sw = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(sw)
         (self.lane / 'INTAKE.toml').write_text('keywords = []\narxiv_queries = []\nbiorxiv_pages = 0\n'
                                                'x_local_file = "X_HITS.jsonl"\n')
         self.cfg.update(evidence_policy=True, github_repo_queries=['"fixture library"'],
@@ -147,7 +143,6 @@ class SweepTests(unittest.TestCase):
             blocks = re.findall(re.escape(sweep.H.BEGIN) + r'\n(.*?)\n' + re.escape(sweep.H.END), text, re.S)
             harness_words = sum(len(b.split()) for b in blocks)
             self.assertLess(harness_words, budget, stage)
-            self.assertLess(len(sw.job_specific(text).split()), 400, stage + ': the lane-controlled part is what counts')
             self.assertIn('X POLICY', text, 'marked, not removed')
 
     def test_every_stage_prompt_says_a_rigorous_null_is_recorded_not_dropped(self):

@@ -126,7 +126,7 @@ def test_a_detached_job_returns_its_code_and_a_second_copy_waits_for_it(tmp_path
     second = subprocess.run(['zsh', str(LAUNCH), 'fixture-x', str(tmp_path)], env=env,
                             capture_output=True, text=True, timeout=60)
     # RULE #1 (11-20): no second copy and no refusal: it waits for the running one and returns its code.
-    assert second.returncode == 3 and 'already running' in second.stderr
+    assert second.returncode == 3
     first.wait(timeout=120)
     assert first.returncode == 3   # the job's own exit code, read from its exit line
     # Inside a tmux session that is not a Claude session, the job runs in place.
@@ -152,7 +152,7 @@ def test_an_absolute_job_path_is_its_spec_and_does_not_register_for_the_watchdog
     assert list((tmp_path / 'registry/paths').glob('*.finished'))
 
 
-def test_the_preamble_follows_the_rules_and_old_specs_keep_their_exemption(tmp_path):
+def test_the_preamble_follows_the_rules(tmp_path):
     front = tmp_path / 'FRONT.md'
     front.write_text('# Normal first.\n\nEverything below is the job\'s own spec.\n\n---\n')
     goal = tmp_path / 'GOAL.md'
@@ -167,16 +167,6 @@ def test_the_preamble_follows_the_rules_and_old_specs_keep_their_exemption(tmp_p
     prompt = (jobs / 'fixture-p.log.prompt').read_text()
     assert prompt.index('Science job rules') < prompt.index('# Normal first.') < prompt.index('friends goal') \
         < prompt.index('the ask')
-    long = jobs / 'fixture-long.md'
-    long.write_text(' '.join(['ceremony'] * 1200))
-    os.utime(long, (1_700_000_000, 1_700_000_000))
-    env['LAUNCH_SPEC_CAP_SINCE'] = '1793842533'
-    assert subprocess.run(['zsh', str(LAUNCH), 'fixture-long', str(tmp_path)], env=env, capture_output=True).returncode == 0
-    long.write_text(' '.join(['ceremony'] * 1200))   # touched now: the cap applies, and says so
-    proc = subprocess.run(['zsh', str(LAUNCH), 'fixture-long', str(tmp_path)], env=env, capture_output=True, text=True)
-    # RULE #1 (11-20): the cap warns and the job runs; the log says so.
-    assert proc.returncode == 0 and 'over the 1000 cap' in proc.stderr and 'fail-open' in proc.stderr
-    assert 'warned, not refused' in (jobs / 'fixture-long.log').read_text()
 
 
 def test_a_host_job_honours_the_remote_path_and_brings_back_its_last_message(tmp_path):

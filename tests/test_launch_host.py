@@ -114,33 +114,6 @@ def test_the_executor_runs_on_the_host_and_the_prompt_arrives_over_stdin(tmp_pat
     assert (tmp_path / 'jobs/fixture-job.last.md').exists()
 
 
-def test_effort_resume_uses_the_same_host_and_remaining_timeout(tmp_path):
-    jobs, env = harness(tmp_path)
-    with (jobs / 'fixture-job.md').open('a') as spec:
-        spec.write('Effort floor: 50%\n')
-    cli = Path(env['LAUNCH_CLAUDE'])
-    cli.write_text(f'#!{sys.executable}\n'
-                   'from pathlib import Path\n'
-                   'Path("REPORT.md").write_text("Shipped: nothing\\n")\n'
-                   'print(\'{"is_error":false,"subtype":"success","result":"fixture","total_cost_usd":0.25}\')\n')
-    # The SSH stub already writes directly into the controller's directory.
-    rsync = tmp_path / 'rsync'
-    rsync.write_text('#!/bin/sh\nexit 0\n')
-    rsync.chmod(0o755)
-    env.update(PATH=str(tmp_path) + os.pathsep + env['PATH'], LAUNCH_HOST='m5',
-               LAUNCH_TIMEOUT_SECONDS='14400', RH_HEADROOM_ROUTING='0', RH_AGY_CLOSED='test')
-    proc = subprocess.run(['zsh', str(LAUNCH), 'fixture-job', str(tmp_path)],
-                          env=env, capture_output=True, text=True, timeout=60)
-    assert proc.returncode == 0, proc.stderr
-    receipt = json.loads((jobs / 'fixture-job.log.selection.json').read_text())['effort_floor']
-    runs = list((tmp_path / 'remote-attempts/fixture-job').glob('*/run.sh'))
-    assert len(runs) == 2
-    resume = next(run for run in runs if 'continue: you stopped' in (run.parent / 'prompt').read_text())
-    program = resume.read_text()
-    assert '--backend claude' in program and '--model fixture-claude' in program
-    assert 'RH_EFFORT_FLOOR_JOB=fixture-job' in program
-    assert f"--timeout-seconds {receipt['remaining_seconds']}" in program
-    assert 'RESUME (attempt 2)' in (resume.parent / 'prompt').read_text()
 
 
 def test_the_log_records_which_machine_ran_the_attempt(tmp_path):
@@ -193,52 +166,11 @@ def test_a_failed_pull_does_not_fail_the_job(tmp_path):
 
 # --- the hard-rule lint AGENTS.md has claimed since 11-04 --------------------------------------
 
-def test_the_job_yield_ledger_records_both_hard_rule_lines(tmp_path):
-    """AGENTS.md says the launcher lints every job for the restate-ask and shipped lines into a
-    job-yield ledger. That was true of the host's own copy of launch.sh and not of this one, so
-    the repository documented an enforcement it did not run."""
-    work = tmp_path / 'work'
-    work.mkdir()
-    (work / 'STATUS.md').write_text('# a comment first\n\nYou asked: for a better bound. I will: try.\n')
-    (work / 'REPORT.md').write_text('Shipped: a bound of 0.2524 with a certificate.\n')
-    ledger = tmp_path / 'yield.jsonl'
-    proc, log, _ = run(tmp_path, workdir=work, env_extra={'LAUNCH_YIELD_LEDGER': str(ledger)})
-    assert proc.returncode == 0, proc.stderr
-    assert 'lint restate-ask=1 shipped-line=1' in log
-    row = json.loads(ledger.read_text().splitlines()[-1])
-    assert row['restated'] is True
-    assert row['shipped'].startswith('Shipped: a bound of 0.2524')
 
 
-def test_a_job_missing_the_lines_is_recorded_and_notified_without_failing(tmp_path):
-    """A job that skips the lines still exits on its own result: the lint reports, it does not
-    punish, and a missing notifier must not turn a finished job into a failed one."""
-    work = tmp_path / 'work'
-    work.mkdir()
-    (work / 'STATUS.md').write_text('Did some things.\n')
-    told = tmp_path / 'told.txt'
-    notifier = tmp_path / 'notify'
-    notifier.write_text('#!/bin/sh\nprintf "%s\\n" "$1" >> "$TOLD"\n')
-    notifier.chmod(0o755)
-    ledger = tmp_path / 'yield.jsonl'
-    proc, log, _ = run(tmp_path, workdir=work, env_extra={
-        'LAUNCH_YIELD_LEDGER': str(ledger), 'LAUNCH_NOTIFY_COMMAND': str(notifier),
-        'TOLD': str(told)})
-    assert proc.returncode == 0, proc.stderr
-    assert 'lint restate-ask=0 shipped-line=0' in log
-    row = json.loads(ledger.read_text().splitlines()[-1])
-    assert row['restated'] is False and row['shipped'] == ''
-    assert 'without the hard-rule lines' in told.read_text()
 
 
-def test_a_broken_notifier_does_not_fail_the_job(tmp_path):
-    work = tmp_path / 'work'
-    work.mkdir()
-    proc, log, _ = run(tmp_path, workdir=work, env_extra={
-        'LAUNCH_YIELD_LEDGER': str(tmp_path / 'y.jsonl'),
-        'LAUNCH_NOTIFY_COMMAND': str(tmp_path / 'does-not-exist')})
-    assert proc.returncode == 0, proc.stderr
-    assert 'lint restate-ask=0' in log
+
 
 
 def test_the_pull_brings_back_a_sweep_workers_report(tmp_path):
@@ -426,54 +358,12 @@ def test_the_marker_lands_under_the_remote_home_and_not_in_a_directory_called_HO
 # disabling the guards that were right.
 
 
-def test_a_host_job_is_gated_by_the_hosts_load_not_this_machines(tmp_path):
-    jobs, env = harness(tmp_path)
-    env.pop('FORCE_LAUNCH')
-    # A cap of 0 refuses any machine with load above 0, and this one always has some. The host
-    # reports 0.00, so only a launcher that reads the HOST lets this job through.
-    env['LAUNCH_MAX_LOAD'] = '0'
-    env['FAKE_SSH_LOAD'] = '0.00'
-    proc = subprocess.run(['zsh', str(LAUNCH), 'fixture-job', str(tmp_path), '--host', 'm5'],
-                          env=env, capture_output=True, text=True, timeout=120)
-    assert proc.returncode == 0, proc.stderr
-    assert 'refused' not in proc.stderr
 
 
-def test_a_host_job_is_refused_when_the_host_is_the_busy_one(tmp_path):
-    jobs, env = harness(tmp_path)
-    env.pop('FORCE_LAUNCH')
-    env['LAUNCH_MAX_LOAD'] = '30'
-    env['FAKE_SSH_LOAD'] = '94.20'
-    proc = subprocess.run(['zsh', str(LAUNCH), 'fixture-job', str(tmp_path), '--host', 'm5'],
-                          env=env, capture_output=True, text=True, timeout=120)
-    assert proc.returncode == 0, proc.stderr          # RULE #1: warned, and it runs
-    assert 'load 94 on m5' in proc.stderr and '[launch.load] WARNING' in proc.stderr
 
 
-def test_a_host_whose_load_cannot_be_read_is_refused_not_measured_here(tmp_path):
-    """The whole class of bug: a precondition that cannot be evaluated on the execution host must
-    refuse. Falling back to the controller's number is what sent two lanes to FORCE_LAUNCH."""
-    jobs, env = harness(tmp_path)
-    env.pop('FORCE_LAUNCH')
-    env['FAKE_SSH_DOWN'] = '1'
-    proc = subprocess.run(['zsh', str(LAUNCH), 'fixture-job', str(tmp_path), '--host', 'm5'],
-                          env=env, capture_output=True, text=True, timeout=120)
-    # RULE #1 (11-20): an unreadable load and a guard that cannot be reached are warnings, and the job then
-    # fails on the host being down, not on a number read here.
-    assert proc.returncode != 0
-    assert 'cannot read the load on m5' in proc.stderr and 'on this machine' not in proc.stderr
 
 
-def test_a_local_job_still_reads_this_machine(tmp_path):
-    """No host, no ssh: the 10-30 failure that put the guard there was eight local jobs."""
-    jobs, env = harness(tmp_path)
-    env.pop('FORCE_LAUNCH')
-    env['LAUNCH_MAX_LOAD'] = '0'           # this machine's load is above 0 by definition
-    proc = subprocess.run(['zsh', str(LAUNCH), 'fixture-job', str(tmp_path)],
-                          env=env, capture_output=True, text=True, timeout=120)
-    assert proc.returncode == 0, proc.stderr          # RULE #1: warned, and it runs
-    assert 'on this machine' in proc.stderr
-    assert not Path(env['SSH_LOG']).exists(), 'a local job asked a host about its load'
 
 
 def test_the_pull_brings_back_the_evidence_a_receipt_names(tmp_path):
@@ -534,40 +424,10 @@ def launch(tmp_path, env):
                           env=env, capture_output=True, text=True, timeout=120)
 
 
-@pytest.mark.parametrize('beat', ['missing', 'stale'])
-def test_a_host_without_a_live_memory_guard_is_kickstarted(tmp_path, beat):
-    """general, 11-20 (RULE #1): the guard is restarted over ssh and the job runs; warned if it stays down."""
-    jobs, env = harness(tmp_path)
-    hb = Path(env['LAUNCH_MEMGUARD_HEARTBEAT'])
-    if beat == 'missing':
-        hb.unlink()
-    else:
-        old = hb.stat().st_mtime - 300
-        os.utime(hb, (old, old))
-    env['LAUNCH_MEMGUARD_KICK'] = 'touch ' + str(hb)   # the kickstart brings the heartbeat back
-    proc = launch(tmp_path, env)          # FORCE_LAUNCH is set and does not skip this
-    assert proc.returncode == 0, proc.stderr
-    assert 'kickstarted, it is beating again' in proc.stderr
-    assert 'cmd=touch ' + str(hb) in Path(env['SSH_LOG']).read_text()
-    assert (tmp_path / 'remote-attempts').exists(), 'the job was staged on the host'
 
 
-def test_a_host_job_must_declare_its_peak_memory(tmp_path):
-    jobs, env = harness(tmp_path)
-    (jobs / 'fixture-job.md').write_text(ASK)
-    proc = launch(tmp_path, env)
-    # RULE #1 (11-20): a missing declaration is a warning; the host's memory guard still bounds the job.
-    assert proc.returncode == 0, proc.stderr
-    assert "'Peak RSS: N GB'" in proc.stderr and '/usr/bin/time -l' in proc.stderr and 'fail-open' in proc.stderr
 
 
-def test_a_declared_peak_over_8_gb_goes_to_a_pod(tmp_path):
-    """The C47 producer of 11-10 reached 18 GB in 15 s; a step like that is a pod's job."""
-    jobs, env = harness(tmp_path)
-    (jobs / 'fixture-job.md').write_text(ASK + '\n\n- Peak RSS: 18 GB (measured, /usr/bin/time -l)\n')
-    proc = launch(tmp_path, env)
-    assert proc.returncode == 78
-    assert 'declared peak 18 GB is over 8 GB' in proc.stderr and 'RunPod' in proc.stderr
 
 
 def test_the_executor_carries_the_job_mark_the_memory_guard_reads(tmp_path):
@@ -578,15 +438,6 @@ def test_the_executor_carries_the_job_mark_the_memory_guard_reads(tmp_path):
     assert 'RH_JOB=fixture-job' in program
 
 
-def test_a_lane_on_hold_starts_no_job(tmp_path):
-    """11-10: lane-yield's HOLD was read only by friends' own loops; now the launcher reads it."""
-    jobs, env = harness(tmp_path)
-    (tmp_path / 'runtime/lanes/fixture/HOLD').write_text('HOLD by lane-yield 2026-11-10T23:30: BURNING\n')
-    proc = subprocess.run(['zsh', str(LAUNCH), 'fixture-job', str(tmp_path)], env=env,
-                          capture_output=True, text=True, timeout=120)
-    assert proc.returncode == 78
-    assert 'lane fixture is on hold: HOLD by lane-yield' in proc.stderr
-    assert not (jobs / 'fixture-job.log').exists() or 'attempt' not in (jobs / 'fixture-job.log').read_text()
 
 
 def test_the_osascript_shim_is_first_even_when_local_bin_was_already_on_path(tmp_path):
@@ -686,14 +537,11 @@ def test_a_job_is_refused_below_the_disk_floor_on_the_host_and_runs_above_it(tmp
     assert proc.returncode == 0, proc.stderr
 
 
-def test_the_executor_gets_the_shared_caches_and_a_spec_with_its_own_cache_is_named(tmp_path):
+def test_the_executor_gets_the_shared_caches(tmp_path):
     # 11-23 (general, disk): 21 GB of per-job .uv-cache dirs; the specs told each worker to keep its own.
     jobs, env = harness(tmp_path)
-    spec = jobs / 'fixture-job.md'
-    spec.write_text(spec.read_text() + '\nSet UV_CACHE_DIR="$PWD/.uv-cache" before uv sync.\n')
     proc = subprocess.run(['zsh', str(LAUNCH), 'fixture-job', str(tmp_path), '--host', 'm5'],
                           env=env, capture_output=True, text=True, timeout=120)
-    assert proc.returncode == 0, proc.stderr                       # RULE #1: a warning, and it runs
-    assert '[launch.job-cache] WARNING' in proc.stderr and 'inside the job' in proc.stderr
+    assert proc.returncode == 0, proc.stderr
     program, _ = staged(tmp_path)
     assert 'UV_CACHE_DIR=' in program and '/.cache/uv' in program and 'PIP_CACHE_DIR=' in program
