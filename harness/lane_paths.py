@@ -43,5 +43,7 @@ def lane_dirs(root):
                 resolve_lane(root, lane.name)
             except ValueError as exc:
                 print(str(exc), file=sys.stderr)
-        elif lane.is_dir():
+        elif lane.is_dir() and re.fullmatch(r'[a-z0-9][a-z0-9_-]*', lane.name):
+            # 11-29: copies kept beside a lane (math.m5-mirror-1127, open-source.m5-pre-cut-1130) are not lanes;
+            # they doubled `rh ideas show` matches and stopped `rh lanes cadence` at 'unsafe lane name'.
             yield lane
