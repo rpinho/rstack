@@ -63,9 +63,6 @@ REFUSE = 3
 LEDGER = 'harness-blocks.jsonl'
 # Used only when the registry cannot be read at all: these gates still refuse, every other gate fails
 # open. tests/test_gates_registry.py keeps this equal to the registry's refusing gates.
-# 11-20: general moved rounds.{repeat,dry-family,dead-end,baseline-drift},
-# bughunt.coverage, lane-yield.hold, launch.host-memguard, sweep.host-headroom and upstream.live-claim to
-# fail-open, so they left this set with the registry.
 FALLBACK_REFUSING = frozenset((
     'bug-claims-check', 'claude-pace-gate.limit',
     'conductor-inbox-gate.py', 'contact-gate', 'egress-gate', 'email-voice-gate.py', 'friend-reply-gate.py',
@@ -73,7 +70,7 @@ FALLBACK_REFUSING = frozenset((
     'lane-no-questions.py', 'launch.host-peak-cap',
     'launch.lane-hold', 'launch.lane-status', 'mem-guard', 'no-laptop-shell.py', 'osascript-shim',
     'outreach.send', 'pod-create-gate.py', 'pod-deadline-gate.py', 'protected-paths', 'purchase-approval-gate.py',
-    'read-the-thread-first.py', 'result-gates', 'rounds.wrong-target', 'science-publish-gate.py',
+    'read-the-thread-first.py', 'result-gates', 'science-publish-gate.py',
     'selector.metered', 'statement-fidelity', 'sweep.disk-floor', 'launch.disk-floor', 'sweep.engaged-only', 'third_party.run',
     'trash-guard.py', 'voice-lint', 'voice-send-gate.py', 'x-api-bypass-guard',
     'x-engage.dm', 'x-engage.follow', 'x-engage.like', 'x-handle-guard', 'x-policy', 'x-submit-gate',

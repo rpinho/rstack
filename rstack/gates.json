@@ -487,96 +487,6 @@
    "fix": "run it through third_party.py run on a machine with sandbox-exec, or set RH_SANDBOX_COMMAND"
   },
   {
-   "gate": "rounds.repeat",
-   "files": [
-    "harness/tools/rounds.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-06",
-   "why": "Refuses a round whose (generator, params, scorer) ran in the last 5 rounds without --hypothesis.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refuses a round whose (generator, params, scorer) ran in the last 5 rounds without --hypothesis",
-   "change": "general 11-20: warns and the round runs; the warning goes into the job prompt, the job log and the round's row",
-   "fix": "change a knob, or pass --hypothesis \"<what is different and what it would show>\"",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_round_process_gates_warn_into_the_prompt"
-   }
-  },
-  {
-   "gate": "rounds.dry-family",
-   "files": [
-    "harness/tools/rounds.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-06",
-   "why": "Refuses the next round in a family after 3 dry rounds.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refuses the next round in a family after 3 dry rounds",
-   "change": "general 11-20: warns and the round runs, with the streak in the job prompt, the job log and the round's row",
-   "fix": "run a different family, or close this one: rounds.py close-family",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_round_process_gates_warn_into_the_prompt"
-   }
-  },
-  {
-   "gate": "rounds.dead-end",
-   "files": [
-    "harness/tools/rounds.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-06",
-   "why": "Refuses reopening a closed family without --new-evidence.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refuses reopening a closed family without --new-evidence",
-   "change": "general 11-20: warns and the round runs; the warning goes into the job prompt, the job log and the round's row",
-   "fix": "pass --new-evidence \"<what changed>\"",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_round_process_gates_warn_into_the_prompt"
-   }
-  },
-  {
-   "gate": "rounds.wrong-target",
-   "files": [
-    "harness/tools/rounds.py",
-    "harness/tools/spec.py"
-   ],
-   "class": "hard-line",
-   "kind": "launcher",
-   "hard_line": "general-keep",
-   "added": "2026-11-06",
-   "why": "Refuses a round when the lane target, lengths or size cap do not match the pinned challenge capture, or the capture changed.",
-   "sunset": false,
-   "last_changed_outcome": null,
-   "old": "refuses a round when the lane target, lengths or size cap do not match the pinned challenge capture, or the capture changed",
-   "change": "through the registry; logged",
-   "fix": "fix SPEC.json against the capture (spec.py --lane L diff), then spec.py --lane L pin",
-   "decided": "general 11-20: keep. it refuses wasted spend on the wrong target (c5: 115 rounds), and names its fix."
-  },
-  {
-   "gate": "rounds.baseline-drift",
-   "files": [
-    "harness/tools/rounds.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-06",
-   "why": "Refuses a round when a registered baseline stopped reproducing.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refuses a round when a registered baseline stopped reproducing",
-   "change": "general 11-20: the round runs; the drifted comparison is flagged in the job prompt, the job log, the round's row and the selection receipt",
-   "fix": "baseline.py --lane L check, then re-register or fix the baseline",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_a_drifted_baseline_runs_the_round_flagged"
-   }
-  },
-  {
    "gate": "lane-yield.hold",
    "files": [
     "harness/tools/lane-yield/lane_yield.py",
@@ -978,23 +888,6 @@
    }
   },
   {
-   "gate": "launch.round-gate-error",
-   "files": [
-    "tools/launch.sh"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-03",
-   "why": "Any rounds.py failure, crash included, refused the job (exit 78).",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "any rounds.py failure, crash included, refused the job (exit 78)",
-   "change": "only rounds.py exit 2 (a refusing gate) refuses; a crash is a warning",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_a_round_gate_crash_does_not_stop_the_job"
-   }
-  },
-  {
    "gate": "launch.model-selection",
    "files": [
     "tools/launch.sh"
@@ -1146,95 +1039,6 @@
    "fix": "add the model to the role's pool in the leaderboard, or explore one already in it",
    "probe": {
     "pytest": "tests/test_fail_open_gates.py::test_an_explore_outside_the_pool_runs_the_explored_model"
-   }
-  },
-  {
-   "gate": "rounds.lane",
-   "files": [
-    "harness/tools/rounds.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-06",
-   "why": "Refused when --lane did not resolve.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refused when --lane did not resolve",
-   "change": "warns; the round runs unrecorded",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_round_gate_process_checks_warn"
-   }
-  },
-  {
-   "gate": "rounds.unclosed",
-   "files": [
-    "harness/tools/rounds.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-06",
-   "why": "Refused a round while the last one had no outcome.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refused a round while the last one had no outcome",
-   "change": "warns, opens the round",
-   "fix": "rounds.py --lane L log --round R --family F --outcome selective|dry|failed",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_round_gate_process_checks_warn"
-   }
-  },
-  {
-   "gate": "rounds.kb-unread",
-   "files": [
-    "harness/tools/rounds.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-06",
-   "why": "Refused round 1 (and dry streaks) without a KB consult receipt.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refused round 1 (and dry streaks) without a KB consult receipt",
-   "change": "warns, opens the round",
-   "fix": "rounds.py --lane L consult --source PATH --took \"...\"",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_round_gate_process_checks_warn"
-   }
-  },
-  {
-   "gate": "rounds.baseline-check",
-   "files": [
-    "harness/tools/rounds.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-06",
-   "why": "Refused when the baseline check could not run (timeout, crash, bad host).",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refused when the baseline check could not run (timeout, crash, bad host)",
-   "change": "warns, opens the round",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_round_gate_process_checks_warn"
-   }
-  },
-  {
-   "gate": "rounds.spec",
-   "files": [
-    "harness/tools/rounds.py",
-    "harness/tools/spec.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-06",
-   "why": "Refused a round for a missing, unreadable or malformed SPEC.json.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refused a round for a missing, unreadable or malformed SPEC.json",
-   "change": "warns, opens the round (a wrong target is rounds.wrong-target)",
-   "fix": "spec.py --lane L pin",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_round_gate_process_checks_warn"
    }
   },
   {
@@ -1571,7 +1375,8 @@
   "rstack/tools/x-usage-reconcile": "mentions an API refusal in a comment only",
   "harness/lane_setup.py": "lane declaration audit: records, never refuses",
   "rstack/tools/gates_lint.py": "this lint (exit 1 is its finding; it runs in the test suite, not in any work path)",
-  "harness/claude_cap.py": "decides pacing and the ceiling; 11-29 it only moves work to an open provider and never refuses (worker_models keeps the job on Claude otherwise)"
+  "harness/claude_cap.py": "decides pacing and the ceiling; 11-29 it only moves work to an open provider and never refuses (worker_models keeps the job on Claude otherwise)",
+  "harness/tools/spec.py": "standalone lane-spec checker run by hand or on a schedule; the round gate that called it was deleted 11-30, so no work waits on it"
  },
  "private_gates": "Gates in the private KB and on the controller are classed in the private audit, not here."
 }

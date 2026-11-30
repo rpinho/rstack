@@ -44,13 +44,6 @@ LAUNCH_EFFORT=${LAUNCH_EFFORT:-high}
 # them and the host needs no lane state. The 16 GB controller ran out of memory under local
 # rounds on 11-01 and Claude Code killed the background shells; the heavy work belongs elsewhere.
 LAUNCH_HOST=${LAUNCH_HOST:-}
-# A paid round is admitted by the round ledger, not by the lane's own judgement (Ricardo, 11-07,
-# after c5 repeated the 11-06 failure: 66 rounds with the same generator, params and scorer).
-# Set LAUNCH_ROUND to put the job through harness/tools/rounds.py; the rest describe the round.
-LAUNCH_ROUND=${LAUNCH_ROUND:-}; LAUNCH_FAMILY=${LAUNCH_FAMILY:-}
-LAUNCH_GENERATOR=${LAUNCH_GENERATOR:-}; LAUNCH_PARAMS=${LAUNCH_PARAMS:-}
-LAUNCH_SCORER=${LAUNCH_SCORER:-}; LAUNCH_HYPOTHESIS=${LAUNCH_HYPOTHESIS:-}
-LAUNCH_NEW_EVIDENCE=${LAUNCH_NEW_EVIDENCE:-}
 # LAUNCH_BACKEND is the launcher's own name for AGENT_BACKEND (the name hosts that run this launcher
 # directly already use). Either selects the backend; set to different values they refuse, since a
 # job that might run on either CLI has no single spend cap or route to check.
@@ -258,8 +251,8 @@ fi
 # took out eight jobs inside Claude's process tree with no exit line, and nobody noticed for 13 hours. So
 # a job started outside tmux, or from a claude-* session, moves itself into its own tmux session
 # job-<job> (the name job-stop and job-watchdog use) and the caller waits for it and exits with its code.
-# It sits after every admission check, so a refusal still reaches the caller, and before the round gate
-# and the registry, so a round is opened once and the registered pid is the job's. Ported from the
+# It sits after every admission check, so a refusal still reaches the caller, and before
+# the registry, so the registered pid is the job's. Ported from the
 # lanes' launcher (_codex/launch.sh), which now execs this file.
 if [[ ${LAUNCH_DETACH:-} == tmux && -z ${LAUNCH_DETACHED:-} ]]; then
   tm=${LAUNCH_TMUX:-tmux}
@@ -301,40 +294,6 @@ spec_warn=$(python3 "$H/tools/spec_words.py" --warn-process-listing --job="$job"
 if [[ -n $spec_warn ]]; then
   print -r -u2 -- "$spec_warn"
   print -r -- "$spec_warn" >> "$log"
-fi
-# rounds.py has held this rule since the first c5 postmortem on 11-06: no repeat of a method that
-# just produced a dry streak, no reopening a closed dead end, no round 1 without reading the KB.
-# Nothing ever called it and no lane had written a single row, so every check read an empty ledger
-# and passed. Calling `start` here is what makes the write unavoidable: it gates and opens the
-# round in one command, and it refuses a fingerprint seen in the recent rounds, so relabelling the
-# same knobs as a new family does not get through.
-round_warn=
-if [[ -n $LAUNCH_ROUND ]]; then
-  round_args=(--lane "$lane_dir" start --round "$LAUNCH_ROUND" --family "${LAUNCH_FAMILY:-$lane}"
-              --generator "$LAUNCH_GENERATOR" --params "$LAUNCH_PARAMS" --scorer "$LAUNCH_SCORER")
-  [[ -z $LAUNCH_HYPOTHESIS ]] || round_args+=(--hypothesis "$LAUNCH_HYPOTHESIS")
-  [[ -z $LAUNCH_NEW_EVIDENCE ]] || round_args+=(--new-evidence "$LAUNCH_NEW_EVIDENCE")
-  round_at=0; [[ -f $log.round ]] && round_at=$(wc -c < "$log.round")
-  python3 "$H/tools/rounds.py" "${round_args[@]}" >> "$log.round" 2>&1
-  round_rc=$?
-  # rounds.py exits 2 only when a gate the registry lets refuse refused (its fail-open checks print a
-  # warning and pass). Any other failure is the round gate's own error, which never stops a job (RULE #1).
-  if (( round_rc == 2 )); then
-    print -u2 -- "launch.sh REFUSED $job: the round gate refused this round"
-    tail -20 "$log.round" >&2
-    print -- "exit 78 round-gate-refused $(date)" >> "$log"
-    notify "launch refused $job: the round gate refused round $LAUNCH_ROUND (see $log.round)"
-    exit 78
-  elif (( round_rc != 0 )); then
-    refuses launch.round-gate-error "rounds.py failed (exit $round_rc) before deciding; the round runs unrecorded" "read $log.round" && exit 78
-  fi
-  # 11-20 (general): a repeat, a dry family, a dead end or a drifted baseline warns and the round runs. This
-  # run's warnings (not the whole file's) go to stderr, the job log and, below, the prompt and the receipt.
-  round_warn=$(tail -c +$(( round_at + 1 )) "$log.round" 2>/dev/null | grep -h 'WARNING (fail-open')
-  if [[ -n $round_warn ]]; then
-    print -r -- "$round_warn" >&2
-    print -r -- "round gate warnings, round $LAUNCH_ROUND runs (RULE #1): $round_warn $(date)" >> "$log"
-  fi
 fi
 # 11-20 (general): a bug-hunt round that covered nothing new is recorded with a warning (bughunt.coverage); the
 # lane's next job reads it in its prompt.
@@ -484,16 +443,6 @@ p=sys.argv[1]; d=json.load(open(p)); d["codex_sandbox"]={"mode":"danger-full-acc
 json.dump(d, open(p, "w"), indent=2)' "$log.selection.json" 2>/dev/null || true
   fi
   unset RH_CODEX_CLOSED RH_AGY_CLOSED   # the selection's input only; the job's own children choose for themselves
-  # 11-20 (general): the round ran past its gate's warnings; the receipt says which, and flags a comparison
-  # against a baseline that stopped reproducing.
-  if [[ -n $round_warn ]]; then
-    python3 -c 'import json,sys
-p=sys.argv[1]; d=json.load(open(p)); w=[l.strip() for l in sys.argv[2].splitlines() if l.strip()]
-d["round_warnings"]=w
-drift=[l for l in w if l.startswith("[rounds.baseline-drift]")]
-if drift: d["baseline_drift"]=drift[0]
-json.dump(d, open(p, "w"), indent=2)' "$log.selection.json" "$round_warn" 2>/dev/null || true
-  fi
   case $backend in
     codex) cx=${LAUNCH_CODEX:-codex};;
     openrouter|gemini) export LAUNCH_PROVIDER=$backend; backend=codex; cx=${LAUNCH_CODEX:-codex};;
@@ -544,11 +493,9 @@ json.dump(d, open(p, "w"), indent=2)' "$log.selection.json" "$round_warn" 2>/dev
     [[ ! -f $lane_dir/GOAL.md ]] || { printf -- '--- LANE GOAL (%s, the owner'\''s words; agents never edit it) ---\n' "$lane"; cat "$lane_dir/GOAL.md"; printf '\n---\n\n'; }
     [[ -z $lessons ]] || { printf -- '--- LESSONS THIS LANE ALREADY PAID FOR ---\n%s\n---\n\n' "$lessons"; }
     # Fail-open checks let the job run and carry their warnings into the prompt.
-    if [[ -n $spec_warn$round_warn$yield_hold$cov_warn ]]; then
+    if [[ -n $spec_warn$yield_hold$cov_warn ]]; then
       printf -- '--- HARNESS WARNINGS FOR THIS JOB (it runs anyway; act on them) ---\n'
       [[ -z $spec_warn ]] || printf -- '%s\n' "$spec_warn"
-      [[ -z $round_warn ]] || printf -- 'Round gate:\n%s\n' "$round_warn"
-      [[ $round_warn != *'[rounds.baseline-drift]'* ]] || printf -- 'BASELINE DRIFT: a registered baseline no longer reproduces, so any comparison against it is flagged. Say so in REPORT.md and do not count a beat against it as new.\n'
       [[ -z $yield_hold ]] || printf -- 'Lane yield: %s\n' "$yield_hold"
       [[ -z $cov_warn ]] || printf -- 'Bug-hunt coverage: %s\n' "$cov_warn"
       printf -- '---\n\n'

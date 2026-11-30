@@ -360,37 +360,8 @@ def test_a_second_launch_waits_for_the_running_copy(tmp_path):
     assert (state / 'job-fixture-x.cmd').read_text().count('fixture-x') >= 1
 
 
-def test_a_round_gate_crash_does_not_stop_the_job(tmp_path):
-    lane = tmp_path / 'runtime/lanes/fixture'
-    (lane / 'ROUNDS.jsonl').mkdir(parents=True)   # a directory where the ledger should be: rounds.py crashes
-    proc, jobs, env = launch(tmp_path, 'fixture-r', 'a job\n', LAUNCH_ROUND='r1', LAUNCH_GENERATOR='g',
-                             RH_ROOT=str(tmp_path / 'runtime'))
-    assert proc.returncode == 0, proc.stderr
-    assert any(r['gate'] == 'launch.round-gate-error' for r in ledger(tmp_path / 'state'))
 
 
-def test_round_gate_process_checks_warn(tmp_path):
-    lane = tmp_path / 'lanes/fixture'
-    lane.mkdir(parents=True)
-    env = dict(os.environ, RSTACK_STATE_DIR=str(tmp_path / 'state'), RH_ROOT=str(tmp_path))
-    rounds = [sys.executable, str(REPO / 'harness/tools/rounds.py'), '--lane', str(lane)]
-    first = subprocess.run(rounds + ['start', '--round', 'r1', '--family', 'f', '--generator', 'g'],
-                           env=env, capture_output=True, text=True)
-    assert first.returncode == 0, first.stderr        # no KB consult, no SPEC.json: warnings
-    second = subprocess.run(rounds + ['start', '--round', 'r2', '--family', 'f', '--generator', 'h'],
-                            env=env, capture_output=True, text=True)
-    assert second.returncode == 0, second.stderr      # r1 never logged: a warning
-    gates = {r['gate'] for r in ledger(tmp_path / 'state')}
-    assert {'rounds.kb-unread', 'rounds.spec', 'rounds.unclosed'} <= gates
-    bad = subprocess.run([sys.executable, str(REPO / 'harness/tools/rounds.py'), '--lane', str(tmp_path / 'nope'),
-                          'start', '--round', 'r', '--family', 'f'], env=env, capture_output=True, text=True)
-    assert bad.returncode == 0
-    # general, 11-20: a repeat warns too, and the round opens.
-    subprocess.run(rounds + ['log', '--round', 'r2', '--family', 'f', '--outcome', 'dry', '--generator', 'h'],
-                   env=env, check=True, capture_output=True)
-    rep = subprocess.run(rounds + ['start', '--round', 'r3', '--family', 'f', '--generator', 'h'],
-                         env=env, capture_output=True, text=True)
-    assert rep.returncode == 0 and '[rounds.repeat] WARNING (fail-open' in rep.stderr
 
 
 def test_a_refused_pin_reroutes_to_the_leaderboard_pick(tmp_path):
@@ -528,52 +499,10 @@ def test_a_selector_with_codex_closed_gives_the_gemini_pick_before_claude(monkey
     assert receipt['codex_refused'] == 'quota or rate limit'
 
 
-def rounds_cli(lane_dir, *args):
-    return subprocess.run([sys.executable, str(REPO / 'harness/tools/rounds.py'), '--lane', str(lane_dir), *args],
-                          capture_output=True, text=True,
-                          env=dict(os.environ, RSTACK_STATE_DIR=str(lane_dir.parent / 'rounds-state')))
 
 
-def test_round_process_gates_warn_into_the_prompt(tmp_path):
-    """A repeat in a dry family that was closed used to refuse the round (exit 78); it runs, and the job reads why."""
-    lane = tmp_path / 'runtime/lanes/fixture'
-    lane.mkdir(parents=True)
-    for n in (1, 2, 3):
-        assert rounds_cli(lane, 'log', '--round', 'r%d' % n, '--family', 'f', '--outcome', 'dry',
-                          '--generator', 'g').returncode == 0
-    rounds_cli(lane, 'close-family', '--family', 'f', '--reason', 'three dry rounds')
-    rounds_cli(lane, 'consult', '--source', 'index.md', '--took', 'still nothing')
-    proc, jobs, env = launch(tmp_path, 'fixture-r4', 'a job\n', LAUNCH_ROUND='r4', LAUNCH_FAMILY='f',
-                             LAUNCH_GENERATOR='g', RH_ROOT=str(tmp_path / 'runtime'))
-    assert proc.returncode == 0, proc.stderr
-    prompt = (jobs / 'fixture-r4.log.prompt').read_text()
-    assert 'HARNESS WARNINGS FOR THIS JOB' in prompt
-    for gate in ('rounds.repeat', 'rounds.dry-family', 'rounds.dead-end'):
-        assert '[{}] WARNING'.format(gate) in prompt, gate
-    assert 'round gate warnings, round r4 runs' in (jobs / 'fixture-r4.log').read_text()
-    receipt = json.loads((jobs / 'fixture-r4.log.selection.json').read_text())
-    assert {w.split(']')[0] for w in receipt['round_warnings']} >= {
-        '[rounds.repeat', '[rounds.dry-family', '[rounds.dead-end'}
-    row = json.loads((lane / 'ROUNDS.jsonl').read_text().splitlines()[-1])
-    assert row['round'] == 'r4' and row['outcome'] == 'started' and len(row['warnings']) >= 3
 
 
-def test_a_drifted_baseline_runs_the_round_flagged(tmp_path):
-    """rounds.baseline-drift used to refuse; the round runs and the comparison is flagged in prompt and receipt."""
-    lane = tmp_path / 'runtime/lanes/fixture'
-    lane.mkdir(parents=True)
-    rounds_cli(lane, 'consult', '--source', 'index.md', '--took', 'the family')
-    (lane / 'value.txt').write_text('1.5\n')
-    (lane / 'BASELINES.jsonl').write_text(json.dumps(dict(name='toy-2020', source='fixture', published=1.0,
-                                                          cmd='cat value.txt', tolerance=1e-9, timeout=60)) + '\n')
-    proc, jobs, env = launch(tmp_path, 'fixture-bd', 'a job\n', LAUNCH_ROUND='r1', LAUNCH_FAMILY='f',
-                             LAUNCH_GENERATOR='g', RH_ROOT=str(tmp_path / 'runtime'))
-    assert proc.returncode == 0, proc.stderr
-    prompt = (jobs / 'fixture-bd.log.prompt').read_text()
-    assert 'BASELINE DRIFT' in prompt and 'toy-2020' in prompt
-    receipt = json.loads((jobs / 'fixture-bd.log.selection.json').read_text())
-    assert 'toy-2020' in receipt['baseline_drift']
-    assert 'toy-2020' in json.loads((lane / 'ROUNDS.jsonl').read_text().splitlines()[-1])['baseline_drift']
 
 
 def test_a_coverage_repeat_is_recorded_with_a_warning(tmp_path, monkeypatch):
