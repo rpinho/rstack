@@ -18,7 +18,7 @@ Two guards against the goal drifting:
 - **A goal file in the owner's words**, put before every job's spec by the launcher and never edited by agents.
 - **A short spec.** The launcher refuses a lane spec over 600 words. Layered rules are how the goal drifted.
 
-Config: `~/.config/lane-yield.json`, mapping each lane to `{logs, claims, results, rounds, hold, direction_file, window_hours, max_job_hours_without_new, max_attempts_without_new, max_dry_streak, min_verdicts, max_pass_share, surface_audit, report_only, upstream}`. Tests: `tests/test_lane_yield.py`, `tests/test_rounds.py`, `tests/test_upstream.py`.
+Config: `~/.config/lane-yield.json`, mapping each lane to `{logs, claims, results, rounds, hold, direction_file, window_hours, max_job_hours_without_new, max_attempts_without_new, max_dry_streak, min_verdicts, max_pass_share, surface_audit, report_only, upstream}`. Tests: `tests/test_lane_yield.py`, `tests/test_upstream.py`.
 
 **Shipped means merged.** A lane whose results are PRs to someone else's repo has `lanes/LANE/UPSTREAM.json` (`{"repo": "owner/name", "author": "github-login"}`) and `"upstream": "<that lane dir>"` here. Its results rows then count only when their `link` is a merged PR or a commit in that repo; a push or an opened PR is activity. `rh lanes upstream [--lane L] [--refresh]` shows open-unmerged N and the oldest one's age (`rh lanes cadence` prints the same line under the lane).tell-general refuses a report that calls an unmerged PR "live" or "on Tao's table": say "PR updated, not merged".
 
