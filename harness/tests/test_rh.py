@@ -414,6 +414,27 @@ class HarnessTests(unittest.TestCase):
         code, out, _ = self.cli('lint', 'test')
         self.assertNotIn('claude-science', out)
 
+    def test_a_cross_family_referee_report_stands_in_for_a_claude_science_review(self):
+        # 11-30 (general, rule #0): math had no CS frame for a fresh idea; a referee from another family is the review.
+        (self.lane / 'INTAKE.toml').write_text('keywords = []\nclaude_science_required = true\n')
+        report = self.root / 'referee.md'
+        report.write_text('Verdict: HOLDS. The construction checks out.')
+        base = ('--board', 'b', '--test', 't', '--bar', 'x', '--decided-by', 'claude-opus-5-5')
+        idea = self.add(source_type='paper', source_url='https://example.org/p')
+        code, _, err = self.cli('ideas', 'promote', 'test', idea, *base, '--review-url', str(report))
+        self.assertEqual(code, 2); self.assertIn('--review-model', err)
+        code, _, err = self.cli('ideas', 'promote', 'test', idea, *base, '--review-url', str(report),
+                                '--review-model', 'claude-fable-5-2')
+        self.assertEqual(code, 2); self.assertIn('same family', err)
+        code, _, err = self.cli('ideas', 'promote', 'test', idea, *base, '--review-url', str(self.root / 'missing.md'),
+                                '--review-model', 'gpt-6.2-astra')
+        self.assertEqual(code, 2)
+        code, _, err = self.cli('ideas', 'promote', 'test', idea, *base, '--review-url', str(report),
+                                '--review-model', 'gpt-6.2-astra')
+        self.assertEqual(code, 0, err)
+        row = rh.latest(self.history())[idea]
+        self.assertEqual((row['review_url'], row['review_model']), (str(report.resolve()), 'gpt-6.2-astra'))
+
     def test_claude_science_idea_needs_independent_check(self):
         idea = self.add(source_type='claude-science', source_url='http://localhost:8765/projects/p1', claim='CS says so')
         args = ('ideas', 'promote', 'test', idea, '--board', 'b', '--test', 't', '--bar', 'x')

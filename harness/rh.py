@@ -863,7 +863,9 @@ def parser():
                 a.add_argument('--' + field)
             a.add_argument('--prior-art', help='file naming the best public method and its number (prior-art-first, '
                            'prior-art policy); required to promote')
-            a.add_argument('--review-url', help='Claude Science review of this idea; required when the lane sets claude_science_required')
+            a.add_argument('--review-url', help='Claude Science review of this idea, or a referee report file (with '
+                           '--review-model from another family); required when the lane sets claude_science_required')
+            a.add_argument('--review-model', help='the model that wrote a referee-report review (another family than the decider)')
             a.add_argument('--independent-check', help='what we re-verified ourselves on a better model or from primary sources; '
                            'required to promote a claude-science idea')
         if action == 'list':
@@ -1084,8 +1086,26 @@ def main(argv=None):
                             row[key] = getattr(args, key).strip()
                     if args.review_url is not None:
                         row['review_url'] = args.review_url.strip()
+                    if args.review_model is not None:
+                        row['review_model'] = args.review_model.strip()
                     if lane_config(lane).get('claude_science_required') and not row.get('review_url', '').strip():
-                        raise ValueError('lane requires a Claude Science review: pass --review-url (claude_science_required)')
+                        raise ValueError('lane requires a review: pass --review-url (a Claude Science frame, or a '
+                                         'referee report file with --review-model from another family) '
+                                         '(claude_science_required)')
+                    review = row.get('review_url', '').strip()
+                    if review and not re.match(r'https?://', review):
+                        # 11-30 (general, rule #0): a referee report from a family other than the producer's stands in
+                        # for a Claude Science frame. The decider is the producer of the promotion call.
+                        path = Path(review).expanduser()
+                        if not path.is_file() or not path.read_text(errors='replace').strip():
+                            raise ValueError('--review-url {}: not a URL and not a nonempty referee report file'.format(review))
+                        row['review_url'] = str(path.resolve())
+                        from bug_verdicts import maker
+                        reviewer, producer = row.get('review_model', ''), decider(args.decided_by)
+                        if not reviewer:
+                            raise ValueError('a referee report as the review needs --review-model (the referee model)')
+                        if producer and maker(reviewer) == maker(producer):
+                            raise ValueError('referee {} is the same family as {}: use another family'.format(reviewer, producer))
                     if args.independent_check is not None:
                         row['independent_check'] = args.independent_check.strip()
                     if row.get('source_type') == 'claude-science' and not row.get('independent_check', '').strip():
