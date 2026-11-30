@@ -152,7 +152,7 @@ class LaneHealthTests(unittest.TestCase):
         self.assertEqual(self.push.call_count,1)
         # Exchange one failure for another while preserving the number of failures.
         self.healthy()
-        (self.lane/'INTAKE.toml').write_text('keywords = []\nclaude_science_required = true\n')
+        (self.lane/'INTAKE.toml').write_text('keywords = []\ndepth_tags = ["friend:alpha"]\ndepth_per_tag = 1\n')
         rh.lint_monitor(self.root)
         self.assertEqual(self.push.call_count,2)
         (self.lane/'INTAKE.toml').write_text('keywords = []\n')

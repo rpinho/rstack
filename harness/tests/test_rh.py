@@ -400,10 +400,10 @@ class HarnessTests(unittest.TestCase):
 
     def test_claude_science_required_lint_and_promote(self):
         # toy-evolution, 10-30: board-deciding ideas must go through Claude Science first.
-        (self.lane / 'INTAKE.toml').write_text('keywords = []\nclaude_science_required = true\nclaude_science_max_age_days = 2\n')
+        (self.lane / 'INTAKE.toml').write_text('keywords = []\nclaude_science_required = true\n')
         idea = self.add(source_type='paper', source_url='https://example.org/p')
         code, out, _ = self.cli('lint', 'test')
-        self.assertIn('no claude-science idea added in last 2 day(s)', out)
+        self.assertNotIn('claude-science', out)        # 11-30: no freshness lint
         code, _, err = self.cli('ideas', 'promote', 'test', idea, '--board', 'b', '--test', 't', '--bar', 'x')
         self.assertEqual(code, 2)
         self.assertIn('--review-url', err)
@@ -487,7 +487,7 @@ class HarnessTests(unittest.TestCase):
         idea = self.add(source_type='paper', source_url='https://example.org/p')
         code, _, err = self.cli('ideas', 'promote', 'test', idea, '--board', 'b', '--test', 't', '--bar', 'x')
         self.assertEqual(code, 0, err)
-        for bad in ('claude_science_required = "yes"\n', 'claude_science_max_age_days = 0\n',
+        for bad in ('claude_science_required = "yes"\n',
                     'claude_science_project = "https://example.org/x"\n'):
             with self.assertRaises(ValueError):
                 rh.validate_config(rh.config(self._toml(bad)))

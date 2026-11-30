@@ -183,12 +183,10 @@ def validate_config(cfg):
             raise ValueError(field + ' must be an array of strings')
     if not isinstance(cfg.get("verification_required", False), bool):
         raise ValueError("verification_required must be true or false")
-    # board-deciding questions through a Claude Science session; lint and promote enforce it.
+    # board-deciding questions get a review (a Claude Science frame or a cross-family referee report); promote
+    # enforces it. 11-30 (general, rule #0): the claude-science-freshness lint is gone; CS needs Ricardo's logins.
     if not isinstance(cfg.get('claude_science_required', False), bool):
         raise ValueError('claude_science_required must be true or false')
-    age = cfg.get('claude_science_max_age_days', 2)
-    if type(age) is not int or age < 1:
-        raise ValueError('claude_science_max_age_days must be an integer >= 1')
     project = cfg.get('claude_science_project', '')
     if project and not re.match(r'https?://(localhost|127\.0\.0\.1)(:\d+)?/', project):
         raise ValueError('claude_science_project must be a localhost URL')
@@ -627,10 +625,6 @@ def lint_result(lane, report=None):
             k = sum(1 for r in current.values() if r.get('status') in statuses and tag in r.get('data_tags', []))
             if k < need:
                 errors.add('tag-depth', 'depth for {} = {} < {} targets in {}'.format(tag, k, need, '|'.join(statuses)))
-    if cfg.get('claude_science_required'):
-        days = cfg.get('claude_science_max_age_days', 2)
-        if not any(r.get('source_type') == 'claude-science' and recent(r.get('created', ''), 24 * days) for r in history):
-            errors.add('claude-science-freshness', 'no claude-science idea added in last {} day(s) (claude_science_required)'.format(days))
     banned = banned_cs_sessions(cfg.get('claude_science_project', ''))
     if banned:
         errors.add('claude-science-model', '{} Claude Science session(s) ran on a banned model ({}): restart on {}'.format(
