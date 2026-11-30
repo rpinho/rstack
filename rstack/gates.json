@@ -1096,24 +1096,6 @@
    }
   },
   {
-   "gate": "selector.claude-ceiling",
-   "files": [
-    "harness/worker_models.py",
-    "harness/claude_cap.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-03",
-   "why": "Rerouted at 80%; with no Codex/agy fallback it refused the job.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "rerouted at 80%; with no Codex/agy fallback it refused the job",
-   "change": "reroutes; with nowhere to go the job stays on Claude, warned",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_the_claude_ceiling_without_a_fallback_stays_on_claude"
-   }
-  },
-  {
    "gate": "selector.judgment-spec-model",
    "files": [
     "harness/worker_models.py"
@@ -1588,7 +1570,8 @@
   "kb/.claude/hooks/_hookfail.py": "the KB template's copy of rstack/hooks/_hookfail.py (kept identical by test_kb_gates)",
   "rstack/tools/x-usage-reconcile": "mentions an API refusal in a comment only",
   "harness/lane_setup.py": "lane declaration audit: records, never refuses",
-  "rstack/tools/gates_lint.py": "this lint (exit 1 is its finding; it runs in the test suite, not in any work path)"
+  "rstack/tools/gates_lint.py": "this lint (exit 1 is its finding; it runs in the test suite, not in any work path)",
+  "harness/claude_cap.py": "decides pacing and the ceiling; 11-29 it only moves work to an open provider and never refuses (worker_models keeps the job on Claude otherwise)"
  },
  "private_gates": "Gates in the private KB and on the controller are classed in the private audit, not here."
 }

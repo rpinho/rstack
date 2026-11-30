@@ -810,6 +810,9 @@ exec env RH_JOB=${(q)${job:t}} RH_LAUNCH_RUN_ID=${(q)run_id} RH_LAUNCH_GRADE_LED
   if [[ $backend == codex && -z $codex_closed ]] && (( rc != 0 )) &&
      tail -40 "$attempt_log" | grep -Eqi 'usage limit|usage_limit_reached|insufficient_quota|rate.?limit|429 too many'; then
     codex_closed='quota or rate limit'
+    # 11-29: remember it for every later job until Codex's own reset, so nobody has to flip a switch
+    grep -Eqi 'usage limit|usage_limit_reached|insufficient_quota' <(tail -40 "$attempt_log") &&
+      python3 "$H/codex_quota.py" record "$attempt_log" >> "$log" 2>&1
     print -- "codex hit its quota or rate limit: rerunning $job on Gemini (agy), else Claude $(date)" >> "$log"
     grade_attempt --retried
     (( i-- )); continue

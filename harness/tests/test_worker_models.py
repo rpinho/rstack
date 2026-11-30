@@ -1175,11 +1175,11 @@ def test_at_the_ceiling_claude_is_refused_and_the_job_takes_codex_then_agy(tmp_p
     monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'claude')
     # RULE #1 (11-20): with nowhere to reroute, the job stays on Claude with a warning instead of stopping
     got = wm.select('batch', 'claude', path=p)
-    assert got['executor'] == 'claude' and 'no fallback route' in got['claude_cap']
-    # a pinned or explicit model has no fallback either: it is refused, not swapped
+    assert got['executor'] == 'claude' and 'Codex and agy are closed, so it stays on' in got['claude_cap']
+    # 11-29 (Ricardo: "then run on Claude"): a pinned model past the ceiling stays on Claude, it is not refused
     monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'codex,claude,agy')
-    with pytest.raises(ValueError, match='ceiling'):
-        wm.select('batch', 'claude', path=p, pin='sealed referee')
+    got = wm.select('batch', 'claude', path=p, pin='sealed referee')
+    assert got['executor'] == 'claude' and 'a pinned model, so it stays on' in got['claude_cap']
     # the ceiling is a knob, and below it nothing is refused
     monkeypatch.setenv('RH_CLAUDE_CEILING_PERCENT', '95')
     monkeypatch.setenv('RH_CLAUDE_PACE_OFF_PERCENT', '1000')
@@ -1216,7 +1216,7 @@ def test_a_referee_never_falls_back_into_the_family_it_judges(tmp_path, monkeypa
     assert not (got['executor'] == 'agy' and str(got.get('route_model') or got['model']).startswith('claude')), got
     monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'claude,codex')   # Codex is the producer's family, agy absent
     got = wm.select('review', 'claude', path=p, made_by='gpt-6.2-sol')
-    assert got['executor'] == 'claude' and 'no fallback route' in got['claude_cap']   # never into GPT
+    assert got['executor'] == 'claude' and 'stays on' in got['claude_cap']   # never into GPT
 
 
 def test_from_70_percent_the_receipt_warns(tmp_path, monkeypatch):
@@ -1253,10 +1253,10 @@ def test_a_pinned_job_on_course_for_the_wall_stays_on_claude(tmp_path, monkeypat
     got = wm.select('review', 'claude', path=p, made_by='gpt-6.2-sol', model='claude-opus-5-5', override='test pin')
     assert got['executor'] == 'claude' and got['model'] == 'claude-opus-5-5'
     assert 'projects 140%' in got['claude_cap'] and 'pinned, so it stays on Claude' in got['claude_cap']
-    # the ceiling itself still refuses a pinned job
+    # 11-29: past the ceiling too, a pinned job stays on its model (no refusal)
     p = cap_setup(tmp_path, monkeypatch, 85, history=[(5, 84), (0, 85)])
-    with pytest.raises(ValueError, match='ceiling'):
-        wm.select('review', 'claude', path=p, made_by='gpt-6.2-sol', model='claude-opus-5-5', override='test pin')
+    got = wm.select('review', 'claude', path=p, made_by='gpt-6.2-sol', model='claude-opus-5-5', override='test pin')
+    assert got['model'] == 'claude-opus-5-5' and 'ceiling' in got['claude_cap']
 
 
 def test_burn_rate_ignores_readings_from_before_a_reset(tmp_path, monkeypatch):

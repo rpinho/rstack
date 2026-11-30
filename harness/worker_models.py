@@ -23,6 +23,7 @@ import run_records
 from model_slugs import MODELS, SUPERSEDED, canon
 import score_verdicts
 import claude_cap
+import codex_quota
 from claude_cap import load_allowance as _allowance
 import harness_blocks
 import lane_registry
@@ -314,6 +315,8 @@ def claude_fallback(role, data, excluded, families, requested, follows_route, ch
 
     def gemini_leg():
         gemini = gemini_pick(role, data, excluded, families, run, lane=lane)
+        if gemini and agy_quota.blocked_until(gemini):
+            return None          # 11-29: an agy pool out of quota is not a route
         return (gemini, 'agy', gemini) if gemini else None
 
     got = codex_leg()
@@ -451,7 +454,9 @@ def runnable(executor, follows_route=True):
     run = named or ({'codex', 'claude', 'agy'} if follows_route else {executor, 'claude'})
     # RH_CODEX_CLOSED / RH_AGY_CLOSED (launch.sh, 11-24): that provider failed this job on quota or a rate limit; it is
     # asked for again on what is left. That is their one meaning.
-    return run - {p for p, v in (('codex', 'RH_CODEX_CLOSED'), ('agy', 'RH_AGY_CLOSED')) if os.environ.get(v, '').strip()}
+    run = run - {p for p, v in (('codex', 'RH_CODEX_CLOSED'), ('agy', 'RH_AGY_CLOSED')) if os.environ.get(v, '').strip()}
+    # 11-29 (Ricardo: "If Codex runs out ... just rotate"): a Codex usage limit seen by any job holds until its reset.
+    return run - {'codex'} if codex_quota.closed() else run
 
 
 def codex_closed_pick(role, data, ranked, excluded, families):
@@ -831,18 +836,14 @@ def select(role, executor, model='', override='', path=None, made_by='', job='',
         if cap['model'] != chosen:
             chosen, route = cap['model'], data['routes'][cap['model']]
         if cap['leave']:
-            if held:
-                raise ValueError('role {} selected {}: {}; a pinned or explicit model has no fallback'.format(
-                    role, chosen, cap['leave']))
-            cap_route = claude_fallback(role, data, excluded, families if judging else frozenset(), requested,
-                                        follows_route, chosen, hold=cap.get('hold', False), lane=lane)
+            # 11-29 (Ricardo: "If Gemini and Codex run out, then run on Claude"): pacing, lane share and the ceiling
+            # only move work to an open provider. A pinned model, or no open Codex/agy route, stays on Claude.
+            cap_route = None if held else claude_fallback(role, data, excluded, families if judging else frozenset(),
+                                                          requested, follows_route, chosen,
+                                                          hold=cap.get('hold', False), lane=lane)
             if not cap_route:
-                # RULE #1: the ceiling reroutes work; with nowhere to reroute it to, the job stays on Claude.
-                if harness_blocks.gate('selector.claude-ceiling', 'role {} selected {}: {}; no Codex or agy fallback '
-                                       'is available'.format(role, chosen, cap['leave']), job=job, lane=lane):
-                    raise ValueError('role {} selected {}: {}; no Codex or agy fallback is available'.format(
-                        role, chosen, cap['leave']))
-                cap['notes'].append('{}; no fallback route, so it stays on {} (fail-open)'.format(cap['leave'], chosen))
+                cap['notes'].append('{}; {}, so it stays on {}'.format(
+                    cap['leave'], 'a pinned model' if held else 'Codex and agy are closed', chosen))
             else:
                 chosen = cap_route[0]
                 route = data['routes'][chosen]

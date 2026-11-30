@@ -451,8 +451,32 @@ def test_the_claude_ceiling_without_a_fallback_stays_on_claude(monkeypatch, tmp_
     roles = tmp_path / 'roles.json'
     roles.write_text(json.dumps(CLAUDE_ROLES))
     receipt = wm.select('batch', 'claude', '', '', roles, job='fixture', lane='lane-a')
-    assert calls and receipt['model'] == 'fixture-claude' and 'no fallback route' in receipt['claude_cap']
-    assert ledger(tmp_path)[-1]['gate'] == 'selector.claude-ceiling'
+    assert calls and receipt['model'] == 'fixture-claude' and 'stays on fixture-claude' in receipt['claude_cap']
+    # 11-29 (Ricardo: "If Gemini and Codex run out, then run on Claude"): no gate, no refusal, nothing to ledger
+    assert not any(r.get('gate') == 'selector.claude-ceiling' for r in ledger(tmp_path))
+
+
+def test_a_pinned_claude_model_stays_on_claude_past_the_ceiling(monkeypatch, tmp_path):
+    import worker_models as wm
+    monkeypatch.setenv('RSTACK_STATE_DIR', str(tmp_path))
+    monkeypatch.setattr(wm.claude_cap, 'enabled', lambda: True)
+    monkeypatch.setattr(wm.claude_cap, 'decide', lambda chosen, *a, **k: dict(
+        model=chosen, leave='weekly 98% >= 97% ceiling', notes=[], warning='', opus_reason=''))
+    roles = tmp_path / 'roles.json'
+    roles.write_text(json.dumps(CLAUDE_ROLES))
+    receipt = wm.select('batch', 'claude', 'fixture-claude', 'fixture pin', roles, job='fixture', lane='lane-a')
+    assert receipt['model'] == 'fixture-claude' and 'a pinned model' in receipt['claude_cap']
+
+
+def test_a_codex_usage_limit_is_remembered_until_its_reset(monkeypatch, tmp_path):
+    import codex_quota, worker_models as wm
+    monkeypatch.setenv('RH_CODEX_QUOTA', str(tmp_path / 'q.json'))
+    msg = "ERROR: You've hit your usage limit. ... or try again at Dec 1st, 2099 8:05 PM."
+    until = codex_quota.record(msg)
+    assert until.year == 2099 and codex_quota.closed()
+    assert 'codex' not in wm.runnable('codex', True)
+    (tmp_path / 'q.json').write_text('{"until": "2000-01-01T00:00:00+00:00"}')
+    assert codex_quota.closed() is None and 'codex' in wm.runnable('codex', True)
 
 
 # --- 11-24 (general): no Codex usage gate; a Codex job that fails on quota reruns on Gemini (agy), else Claude ----

@@ -68,6 +68,8 @@ def no_internet(monkeypatch, tmp_path):
     # 11-27: the launcher's concurrency guard counted this host's real Codex job-* sessions, so a launch.sh fixture
     # queued (and timed out) whenever the machine was busy. Tests never wait on real jobs.
     monkeypatch.setenv('LAUNCH_MAX_CONCURRENT', '100000')
+    # 11-29: a real Codex usage-limit mark on this host would close Codex in every routing test
+    monkeypatch.setenv('RH_CODEX_QUOTA', str(tmp_path / '.local/state/rstack/codex-quota.json'))
     # 11-27 (Ricardo): Gemini is Neon only and OpenRouter is cut. The older routing tests exercise the per-role
     # Gemini picks and the OpenRouter routes, so they run with both switched back; the defaults have their own test.
     monkeypatch.setenv('RH_GEMINI_ONLY', '')
