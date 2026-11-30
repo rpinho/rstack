@@ -28,10 +28,6 @@ from policy_fixtures import prior_art as prior_fixture, config as config_fixture
 
 class SweepTests(unittest.TestCase):
     def setUp(self):
-        # Cadence has its own frozen-clock acceptance tests.
-        cadence_check = patch.object(rh.cadence, 'lint', return_value=[])
-        cadence_check.start()
-        self.addCleanup(cadence_check.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()  # macOS: /var -> /private/var

@@ -1,4 +1,4 @@
-"""lane-nudge decides from idle time, running state, cadence status and its own rate limit."""
+"""lane-nudge decides from idle time, running state and its own rate limit."""
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 import json
@@ -24,7 +24,6 @@ def test_registry_skips_alias_without_a_skip_list_or_cadence_help(tmp_path, monk
     (lanes / 'REGISTRY.json').write_text(json.dumps({'lanes': {'closed': row}}))
     monkeypatch.setattr(nudge.sys, 'argv', ['lane-nudge', '--lanes', str(lanes), '--skip', '',
                                          '--state', str(tmp_path / 'state'), '--log', str(tmp_path / 'log')])
-    monkeypatch.setattr(nudge, 'cadence', lambda _: ({'closedb': {'status': 'OK'}}, None))
     monkeypatch.setattr(nudge, 'panes', lambda *_: [('closedb', '%1', '/work')])
     def unexpected(*args, **kwargs):
         pytest.fail('inactive session reached transcript scan or tmux')
@@ -40,7 +39,6 @@ def test_retired_session_is_skipped_even_when_cadence_is_unavailable(tmp_path, m
     path.write_text(json.dumps({'lanes': {'closed': {'status': 'retired', 'sessions': ['closedb']}}}))
     monkeypatch.setenv('RH_LANE_REGISTRY', str(path))
     monkeypatch.setattr(nudge.sys, 'argv', ['lane-nudge', '--state', str(tmp_path), '--skip', '', '--dry'])
-    monkeypatch.setattr(nudge, 'cadence', lambda _: (None, 'offline'))
     monkeypatch.setattr(nudge, 'panes', lambda *_: [('closedb', '%1', '/work')])
     monkeypatch.setattr(nudge, 'idle_minutes', lambda *_: pytest.fail('retired lane scanned'))
     nudge.main()
@@ -48,202 +46,23 @@ def test_retired_session_is_skipped_even_when_cadence_is_unavailable(tmp_path, m
 
 
 def test_quiet_lane_with_nothing_running_is_nudged():
-    assert nudge.decide(90, False, 'OK', 0, NOW) == 'quiet'
-
-
-def test_cadence_behind_is_named():
-    assert nudge.decide(61, False, 'STALLED', 0, NOW) == 'STALLED on cadence'
-
-
-@pytest.fixture
-def public_cadence_lane(tmp_path, monkeypatch):
-    lane = tmp_path / 'open-source'
-    lane.mkdir()
-    (lane / 'CADENCE.toml').write_text(
-        'deliverable = "Public contribution"\nowner_session = "open-source"\n'
-        'every_hours = 26\nevidence_jsonl = "DELIVERIES.jsonl"\n'
-        'timestamp_field = "finished"\nsuccess_field = "ok"\n')
-    (lane / 'DELIVERIES.jsonl').write_text('{"finished":"2026-11-19T23:00:00Z","ok":true,"kind":"pr"}\n')
-    monkeypatch.setenv('RSTACK_STATE_DIR', str(tmp_path))
-    monkeypatch.setenv('RH_GH', 'gh')   # the bare name these tests' fake subprocess.run expects
-    return lane
-
-
-@pytest.mark.parametrize('event_type,target,author,pr', [
-    ('IssueCommentEvent', 'issue', 'fixture-user', True),  # review reply in the PR conversation
-    ('IssueCommentEvent', 'issue', 'fixture-user', False),  # comment on our own issue
-    ('PullRequestReviewCommentEvent', 'pull_request', 'fixture-user', True),  # inline reply
-    ('PullRequestReviewEvent', 'pull_request', 'maintainer', True),
-])
-def test_only_recent_public_event_clears_cadence(
-        public_cadence_lane, monkeypatch, event_type, target, author, pr):
-    import cadence
-    import rh
-
-    subject = {'number': 2554, 'user': {'login': author}}
-    if event_type == 'PullRequestReviewCommentEvent':
-        subject = {'number': 2554, 'url': 'https://api.github.com/repos/example/project/pulls/2554'}
-    if pr and target == 'issue':
-        subject['pull_request'] = {'url': 'https://api.github.com/repos/example/project/pulls/2554'}
-    own_reply = {
-        'type': event_type, 'public': True, 'actor': {'login': 'Fixture-User'},
-        'created_at': '2026-11-20T17:51:53Z',
-        'payload': {'action': 'created', target: subject},
-    }
-    controls = [
-        dict(own_reply, public=False),
-        dict(own_reply, actor={'login': 'maintainer'}),
-        dict(own_reply, payload={**own_reply['payload'], 'action': 'edited'}),
-        dict(own_reply, type='IssueCommentEvent',
-             payload={'action': 'created', 'issue': {'user': {'login': 'maintainer'}}}),
-        dict(own_reply, created_at='2026-11-21T00:00:00Z'),
-    ]
-    pages = [controls, []]
-
-    def gh(args, **kwargs):
-        assert 0 < kwargs['timeout'] <= 15 and kwargs['check']
-        if args == ['gh', 'api', '--hostname', 'github.com', 'user', '--jq', '.login']:
-            return nudge.subprocess.CompletedProcess(args, 0, stdout='fixture-user\n')
-        if args == ['gh', 'api', '--hostname', 'github.com',
-                    'repos/example/project/pulls/2554', '--jq', '.user.login']:
-            assert event_type == 'PullRequestReviewCommentEvent'
-            return nudge.subprocess.CompletedProcess(args, 0, stdout=author + '\n')
-        assert args == ['gh', 'api', '--hostname', 'github.com',
-                        'users/fixture-user/events/public?per_page=100', '--paginate', '--slurp']
-        return nudge.subprocess.CompletedProcess(args, 0, stdout=json.dumps(pages))
-
-    monkeypatch.setattr(cadence.subprocess, 'run', gh)
-    now = '2026-11-20T18:00:00Z'
-    row = cadence.evaluate(public_cadence_lane, rh, now)
-    assert row['status'] == 'WARN'
-    pages[1].append(own_reply)
-    row = cadence.evaluate(public_cadence_lane, rh, now)
-    assert row['status'] == 'OK'
-    assert row['last_delivery'] == '2026-11-20T17:51:53+00:00'
-    assert nudge.decide(61, False, row['status'], 0, NOW) == 'quiet'
-
-
-def test_github_read_error_warns_without_a_cadence_flag(public_cadence_lane, monkeypatch, capsys):
-    import cadence
-    import rh
-
-    def offline(*args, **kwargs):
-        raise nudge.subprocess.TimeoutExpired('gh', 15)
-
-    monkeypatch.setattr(cadence.subprocess, 'run', offline)
-    row = cadence.evaluate(public_cadence_lane, rh, '2026-11-20T18:00:00Z')
-    assert row['status'] == 'UNKNOWN'
-    assert nudge.decide(61, False, row['status'], 0, NOW) == 'quiet'
-    assert 'could not read public GitHub activity (TimeoutExpired)' in capsys.readouterr().err
-    ledger = public_cadence_lane.parent / 'harness-blocks.jsonl'
-    entry = json.loads(ledger.read_text())
-    assert (entry['gate'], entry['outcome']) == ('cadence.public-activity', 'warn')
-
-
-def test_gh_off_the_path_is_found_at_a_usual_location(public_cadence_lane, monkeypatch, capsys, tmp_path):
-    """The monitor job has a bare PATH: gh was a FileNotFoundError warning 144 times in 24 h."""
-    import cadence
-    import rh
-    event = {'type': 'PullRequestReviewEvent', 'public': True, 'actor': {'login': 'fixture-user'},
-             'created_at': '2026-11-20T17:51:53Z', 'payload': {'action': 'created'}}
-    fake = tmp_path / 'bin' / 'gh'
-    fake.parent.mkdir()
-    fake.write_text('#!/bin/sh\ncase "$*" in\n  *"--jq .login"*) printf "fixture-user\\n";;\n'
-                    "  *events/public*) printf '%s' '" + json.dumps([[event]]) + "';;\n"
-                    '  *) exit 1;;\nesac\n')
-    fake.chmod(0o755)
-    monkeypatch.delenv('RH_GH')
-    monkeypatch.setenv('PATH', str(tmp_path / 'nowhere'))
-    monkeypatch.setattr(cadence, 'GH_FALLBACKS', ())
-    assert cadence.gh_binary() == 'gh'   # nothing found: the old behaviour, not a crash
-    monkeypatch.setattr(cadence, 'GH_FALLBACKS', (str(tmp_path / 'absent/gh'), str(fake)))
-    assert cadence.gh_binary() == str(fake)
-    row = cadence.evaluate(public_cadence_lane, rh, '2026-11-20T18:00:00Z')
-    assert row['status'] == 'OK' and row['last_delivery'] == '2026-11-20T17:51:53+00:00'
-    assert 'could not read' not in capsys.readouterr().err
-    assert not (public_cadence_lane.parent / 'harness-blocks.jsonl').exists()
-    monkeypatch.setenv('RH_GH', str(tmp_path / 'other-gh'))
-    assert cadence.gh_binary() == str(tmp_path / 'other-gh')   # RH_GH wins
-
-
-def test_a_missing_gh_warns_once_per_lane_per_day(public_cadence_lane, monkeypatch, capsys, tmp_path):
-    import cadence
-    import rh
-    monkeypatch.delenv('RH_GH')
-    monkeypatch.setenv('PATH', str(tmp_path / 'nowhere'))
-    monkeypatch.setattr(cadence, 'GH_FALLBACKS', ())
-    for _ in range(3):
-        row = cadence.evaluate(public_cadence_lane, rh, '2026-11-20T18:00:00Z')
-        assert row['status'] == 'UNKNOWN'
-    assert capsys.readouterr().err.count('could not read public GitHub activity (FileNotFoundError)') == 1
-    ledger = public_cadence_lane.parent / 'harness-blocks.jsonl'
-    assert len(ledger.read_text().splitlines()) == 1
-    state = json.loads((public_cadence_lane.parent / 'cadence-public-warned.json').read_text())
-    assert list(state) == ['open-source|could not read public GitHub activity (FileNotFoundError)']
-    state_file = public_cadence_lane.parent / 'cadence-public-warned.json'
-    state_file.write_text(json.dumps({k: '2000-01-01' for k in state}))   # an old day: warns again
-    cadence.evaluate(public_cadence_lane, rh, '2026-11-20T18:00:00Z')
-    assert len(ledger.read_text().splitlines()) == 2
-
-
-def test_unreadable_delivery_ledger_still_uses_public_activity(public_cadence_lane, monkeypatch, capsys):
-    import cadence
-    import rh
-
-    def unreadable(*args):
-        raise PermissionError
-
-    monkeypatch.setattr(cadence, 'delivery_time', unreadable)
-    delivery = cadence.stamp('2026-11-20T17:51:53Z')
-    monkeypatch.setattr(cadence, 'github_delivery_time', lambda clock, since: delivery)
-    row = cadence.evaluate(public_cadence_lane, rh, '2026-11-20T18:00:00Z')
-    assert row['status'] == 'OK'
-    assert row['last_delivery'] == delivery.isoformat()
-    assert 'could not read the delivery ledger (PermissionError)' in capsys.readouterr().err
+    assert nudge.decide(90, False, 0, NOW) == 'quiet'
 
 
 def test_running_work_or_recent_turn_is_left_alone():
-    assert nudge.decide(500, True, 'STALLED', 0, NOW) is None
-    assert nudge.decide(59, False, 'WARN', 0, NOW) is None
+    assert nudge.decide(500, True, 0, NOW) is None
+    assert nudge.decide(59, False, 0, NOW) is None
 
 
 def test_rate_limited_per_lane():
-    assert nudge.decide(500, False, 'WARN', NOW - 3600, NOW) is None
-    assert nudge.decide(500, False, 'WARN', NOW - 7201, NOW) == 'WARN on cadence'
-
-
-def test_exempt_and_unconfigured_never_nudged():
-    assert nudge.decide(10_000, False, 'HELD', 0, NOW) is None     # paused by its owner (friends, 11-11)
-    assert nudge.decide(10_000, False, 'EXEMPT', 0, NOW) is None
-    assert nudge.decide(10_000, False, 'UNCONFIGURED', 0, NOW) is None
+    assert nudge.decide(500, False, NOW - 3600, NOW) is None
+    assert nudge.decide(500, False, NOW - 7201, NOW) == 'quiet'
 
 
 def test_running_pattern_matches_claude_code_status_lines():
     assert nudge.RUNNING.search('done 2:41 PM · 1 shell still running')
     assert nudge.RUNNING.search('Shimmying… (esc to interrupt)')
     assert not nudge.RUNNING.search('Worked for 3m 15s · done 10:47 AM')
-
-
-def test_a_failed_cadence_read_is_loud_never_all_clear(tmp_path, capsys):
-    """11-08: a bare `rh` missing from launchd's PATH failed every read for 8 h and every lane read as fine."""
-    cad, error = nudge.cadence(str(tmp_path / 'no-such-rh'))
-    assert cad is None and 'FileNotFoundError' in error
-    fake = tmp_path / 'rh'
-    fake.write_text('#!/bin/sh\necho "Traceback: boom" >&2\nexit 2\n')
-    fake.chmod(0o755)
-    assert nudge.cadence(str(fake)) == (None, 'exit 2, no JSON: Traceback: boom')
-    behind = tmp_path / 'rh-behind'
-    behind.write_text('#!/bin/sh\necho \'[{"owner_session": "a", "status": "STALLED"}]\'\nexit 1\n')
-    behind.chmod(0o755)
-    assert nudge.cadence(str(behind))[0]['a']['status'] == 'STALLED', 'exit 1 means a lane is behind, not a failed read'
-    sent = tmp_path / 'sent.txt'
-    alert = '/bin/sh -c \'echo "$0" >> {}\''.format(sent)
-    for _ in range(3):
-        nudge.report_failure(error, tmp_path, alert, dry=False)
-    assert 'CADENCE READ FAILED' in capsys.readouterr().err
-    assert sent.read_text().count('CADENCE READ FAILED') == 1, 'one push per failure streak'
-    nudge.report_failure(None, tmp_path, alert, dry=False)
-    assert 'recovered' in sent.read_text() and not (tmp_path / 'cadence-failed.json').exists()
 
 
 def _row(kind, ts, **extra):
@@ -277,7 +96,7 @@ def test_idle_is_measured_from_the_last_real_turn_not_the_file_mtime(tmp_path):
     os.utime(f, (now - 30, now - 30))        # the file looks fresh: the old check saw 0 min idle
     idle = nudge.idle_minutes(pane, projects, now)
     assert idle == int((now - datetime.fromisoformat('2026-11-08T19:21:00+00:00').timestamp()) / 60)
-    assert nudge.decide(idle, False, 'STALLED', 0, now) == 'STALLED on cadence'
+    assert nudge.decide(idle, False, 0, now) == 'quiet'
     with open(f, 'a') as fh:                  # a peer message or task notification is a real turn
         fh.write(_row('user', '2026-11-11T11:00:00.000Z') + '\n')
     assert nudge.idle_minutes(pane, projects, now) == 21
@@ -294,12 +113,6 @@ def test_last_turn_reads_past_a_tail_window_with_no_turn(tmp_path):
     assert nudge.last_turn(g, chunk=64) is None
 
 
-def test_the_nudge_names_the_newest_unrun_digest_idea():
-    row = {'digest': {'newest_unrun': {'id': 'abc123', 'claim': 'Run one round as teams of ten agents.'}}}
-    assert 'abc123 (Run one round as teams of ten agents.)' in nudge.pickup(row)
-    assert nudge.pickup({'digest': None}) == '' and nudge.pickup({}) == '' and nudge.pickup(None) == ''
-
-
 def test_a_line_separator_inside_the_last_turn_does_not_hide_it(tmp_path):
     import json
     f = tmp_path / 't.jsonl'
@@ -312,12 +125,11 @@ def test_a_result_newer_than_the_last_turn_wakes_a_lane_even_with_its_watcher_ru
     """11-12: math's review finished at 16:18Z and the lane sat until 21:05Z. Its watcher shell was
     running (watching the wrong files), and a running shell made the pane look busy, so it was never
     nudged. A result newer than the last turn overrides that, once per file."""
-    why = nudge.decide(20, True, 'OK', NOW - 600, NOW, unread='/jobs/math_rev/astra.md')
+    why = nudge.decide(20, True, NOW - 600, NOW, unread='/jobs/math_rev/astra.md')
     assert why and 'astra.md' in why
-    assert nudge.decide(20, True, 'OK', NOW - 600, NOW, unread='/jobs/math_rev/astra.md',
+    assert nudge.decide(20, True, NOW - 600, NOW, unread='/jobs/math_rev/astra.md',
                         last_output='/jobs/math_rev/astra.md') is None          # already told about this one
-    assert nudge.decide(20, True, 'HELD', 0, NOW, unread='/jobs/x/astra.md') is None   # a paused lane stays paused
-    assert nudge.decide(20, True, 'OK', 0, NOW) is None                        # no result: a watcher is busy
+    assert nudge.decide(20, True, 0, NOW) is None                        # no result: a watcher is busy
 
 
 def test_unread_output_is_the_newest_settled_result_after_the_last_turn(tmp_path):
@@ -349,8 +161,8 @@ def test_a_lane_blocked_on_the_owner_is_not_nudged_but_a_result_still_wakes_it(t
     os.utime(lane / 'BLOCKED', (NOW - 3600, NOW - 3600))
     reason = nudge.blocked_on(lane, NOW)
     assert reason.startswith('7 decisions')
-    assert nudge.decide(500, False, 'STALLED', 0, NOW, blocked=reason) is None
-    assert nudge.decide(500, False, 'OK', 0, NOW, unread='/jobs/x.last.md', blocked=reason)   # a result still wakes it
+    assert nudge.decide(500, False, 0, NOW, blocked=reason) is None
+    assert nudge.decide(500, False, 0, NOW, unread='/jobs/x.last.md', blocked=reason)   # a result still wakes it
     os.utime(lane / 'BLOCKED', (NOW - 13 * 3600, NOW - 13 * 3600))
     assert nudge.blocked_on(lane, NOW) is None                                             # lapses: cannot silence forever
 
@@ -370,7 +182,6 @@ def quiet_lane(tmp_path, monkeypatch):
     monkeypatch.setattr(nudge.sys, 'argv', ['lane-nudge', '--lanes', str(lanes), '--skip', '',
                                            '--state', str(tmp_path / 'state'), '--log', str(tmp_path / 'log'),
                                            '--outputs', str(tmp_path / '{lane}_*.last.md')])
-    monkeypatch.setattr(nudge, 'cadence', lambda _: ({'games': {'status': 'STALLED'}}, None))
     monkeypatch.setattr(nudge, 'panes', lambda *_: [('games', '%1', '/work')])
     monkeypatch.setattr(nudge, 'idle_minutes', lambda *_: 120)
     monkeypatch.setattr(nudge, 'time', SimpleNamespace(time=lambda: QUIET_NOW, sleep=lambda *_: None,
@@ -411,7 +222,7 @@ def test_invalid_quiet_nudges_and_warns_once_per_utc_day(quiet_lane, tmp_path, m
         marker.write_text(first_line + FUTURE_QUIET)  # a valid second line cannot activate QUIET
 
     nudge.main()
-    assert len(sends) == 2 and 'STALLED on cadence' in sends[0] and sends[1] == 'Enter'
+    assert len(sends) == 2 and 'is quiet' in sends[0] and sends[1] == 'Enter'
     nudge.main()
     ledger = tmp_path / 'harness-blocks.jsonl'
     rows = [json.loads(line) for line in ledger.read_text().splitlines()]
@@ -517,7 +328,6 @@ def _driver_env(tmp_path, monkeypatch, status_text, status_age=600, agy_live=Tru
     monkeypatch.setattr(nudge.sys, 'argv', ['lane-nudge', '--lanes', str(lanes), '--skip', '',
                                            '--state', str(state), '--log', str(tmp_path / 'log'),
                                            '--outputs', str(tmp_path / '{lane}_*.last.md')])
-    monkeypatch.setattr(nudge, 'cadence', lambda _: ({'math': {'status': 'OK'}}, None))
     monkeypatch.setattr(nudge, 'panes', lambda *_: [('math', '%claude', '/work')] if include_claude else [])
     monkeypatch.setattr(nudge, 'idle_minutes', lambda *_: claude_idle)
     monkeypatch.setattr(nudge, 'time', SimpleNamespace(time=lambda: NOW, sleep=lambda *_: None,
@@ -657,7 +467,6 @@ def _agy_env(tmp_path, monkeypatch, screen, model='gemini-4-neon', respawn_ok=Tr
     monkeypatch.setenv('RSTACK_STATE_DIR', str(state))
     monkeypatch.setattr(nudge.sys, 'argv', ['lane-nudge', '--lanes', str(lanes), '--skip', '', '--state', str(state),
                                            '--log', str(tmp_path / 'log'), '--agy', '/bin/agy'])
-    monkeypatch.setattr(nudge, 'cadence', lambda _: ({'math': {'status': 'OK'}}, None))
     monkeypatch.setattr(nudge, 'panes', lambda *_: [('math', '%claude', '/work')])
     monkeypatch.setattr(nudge, 'idle_minutes', lambda *_: 120)
     clock = SimpleNamespace(now=NOW)
@@ -808,9 +617,9 @@ def test_a_both_groups_stop_starts_a_missing_fallback_and_hands_it_the_lane_once
     def run(cmd, **kw):
         calls.append(cmd)
         out = '⏵⏵ bypass permissions on' if cmd[1] == 'capture-pane' else ''
-        return types.SimpleNamespace(returncode=0, stdout=out)
+        return SimpleNamespace(returncode=0, stdout=out)
     monkeypatch.setattr(nudge, 'type_into', lambda tmux, pane, text: typed.append((pane, text)) or True)
-    a = types.SimpleNamespace(prefix='claude-', tmux='tmux', log='')
+    a = SimpleNamespace(prefix='claude-', tmux='tmux', log='')
     lane_dir = tmp_path / 'lanes/lean-svm'; lane_dir.mkdir(parents=True)
     pane, handed = nudge.takeover(a, 'lean-svm', 'lean-svm', lane_dir, None, tmp_path, run=run, sleep=lambda s: None, now=10**6)
     assert pane == '=claude-lean-svm:' and handed
@@ -821,43 +630,6 @@ def test_a_both_groups_stop_starts_a_missing_fallback_and_hands_it_the_lane_once
     assert len(typed) == 1                                   # handed once per 12 h, not every tick
     nudge.takeover(a, 'lean-svm', 'lean-svm', lane_dir, pane, tmp_path, run=run, sleep=lambda s: None, now=10**6 + 13 * 3600)
     assert len(typed) == 2
-
-
-def test_liveness_pages_once_for_a_stale_lane_and_names_the_pane(tmp_path, monkeypatch):
-    """11-27: agy-open-source sat 7 h and lean-svm ~6 h before anyone noticed. Output, not claims, decides."""
-    import types
-    lanes = tmp_path / 'lanes'
-    lane = lanes / 'stale'
-    lane.mkdir(parents=True)
-    status = lane / 'DRIVER_STATUS.md'
-    status.write_text('Driver: agy-stale. Working on round 4.\n')
-    now = 10**9
-    os.utime(status, (now - 3 * 3600, now - 3 * 3600))
-    sent = []
-    def run(cmd, **kw):
-        if cmd[0] == 'tmux':
-            out = ('⚠ Third-party quota reached. Please switch to Gemini models. Resets in 151h30m.\n'
-                   '>\n? for shortcuts   auto · Claude Opus 5.5 · high\n')
-            return types.SimpleNamespace(returncode=0, stdout=out)
-        sent.append(cmd)
-        return types.SimpleNamespace(returncode=0, stdout='')
-    monkeypatch.setenv('LANE_LIVENESS_PAGE', 'page-general')
-    monkeypatch.setenv('LANE_LIVENESS_PUSH', 'push-ricardo')
-    monkeypatch.setenv('LANE_LIVENESS_REPOS', str(tmp_path / 'none.json'))
-    registry = types.SimpleNamespace(lane_of_session=lambda s: s, status=lambda l: 'active')
-    a = types.SimpleNamespace(tmux='tmux', log='', dry=False, outputs_globs=[])
-    state = tmp_path / 'state'; state.mkdir()
-    assert nudge.liveness(a, registry, lanes, state, now, ['agy-stale'], run=run) == ['stale']
-    assert [c[0] for c in sent] == ['page-general', 'push-ricardo']
-    assert 'lane stale' in sent[0][-1] and 'quota' in sent[0][-1] and 'agy-stale' in sent[0][-1]
-    assert nudge.liveness(a, registry, lanes, state, now + 1800, ['agy-stale'], run=run) == []   # once per stall
-    os.utime(status, (now + 3000, now + 3000))                                                  # output moved
-    assert nudge.liveness(a, registry, lanes, state, now + 3600, ['agy-stale'], run=run) == []
-    os.utime(status, (now - 3 * 3600, now - 3 * 3600))
-    status.write_text('Waiting on the referee. idle by design until the review lands.\n')
-    os.utime(status, (now - 3 * 3600, now - 3 * 3600))
-    assert nudge.liveness(a, registry, lanes, state, now + 7200, ['agy-stale'], run=run) == []   # idle by design
-    assert nudge.liveness(a, registry, lanes, state, now, ['agy-other'], run=run) == []          # no lane dir here
 
 
 def test_no_respawn_onto_a_gemini_model_the_quota_ledger_still_blocks(tmp_path, monkeypatch):
@@ -939,7 +711,7 @@ def test_bookmark_leads_reach_their_lane_once_and_candidates_reach_the_harness(t
     monkeypatch.setenv('LANE_LEADS_DIR', str(leads))
     typed = []
     monkeypatch.setattr(nudge, 'type_into', lambda tmux, pane, text: typed.append((pane, text)) or True)
-    a = types.SimpleNamespace(tmux='tmux', log='')
+    a = SimpleNamespace(tmux='tmux', log='')
     state = tmp_path / 'state'; state.mkdir()
     assert nudge.deliver_leads(a, 'open-source', '%os', state, now)
     assert typed[-1][0] == '%os' and 'open-source-2026-11-28.md' in typed[-1][1] and '(2 leads' in typed[-1][1]
@@ -962,15 +734,35 @@ def test_candidates_reach_claude_ideas_on_another_host(tmp_path, monkeypatch):
     monkeypatch.setenv('LANE_LEADS_DIR', str(leads))
     monkeypatch.setenv('LANE_IDEAS_HOST', 'm5')
     calls = []
-    run = lambda argv, **kw: calls.append(argv) or types.SimpleNamespace(returncode=0)
-    a = types.SimpleNamespace(tmux='tmux', log='')
+    run = lambda argv, **kw: calls.append(argv) or SimpleNamespace(returncode=0)
+    a = SimpleNamespace(tmux='tmux', log='')
     state = tmp_path / 'state'; state.mkdir()
     now = __import__("time").time()
     assert nudge.deliver_candidates(a, state, now, run=run)
     argv, = calls
     assert argv[1:4] == ['--host', 'm5', 'claude-ideas'] and '(2 rows' in argv[4] and '- idea B' in argv[4]
     assert not nudge.deliver_candidates(a, state, now, run=run) and len(calls) == 1
-    failing = lambda argv, **kw: types.SimpleNamespace(returncode=1)
+    failing = lambda argv, **kw: SimpleNamespace(returncode=1)
     (leads / 'new-lane-candidates-2026-11-30.md').write_text('- idea C\n')
     assert not nudge.deliver_candidates(a, state, now, run=failing)          # retried next run
     assert nudge.deliver_candidates(a, state, now, run=run) and '- idea C' in calls[-1][4]
+
+
+def test_published_alarm_runs_once_and_never_raises(tmp_path):
+    """11-30 cull: lane-nudge's one alarm is published.py --alarm; a failing or missing tool is logged and ignored."""
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        return SimpleNamespace(returncode=1, stdout='', stderr='boom')
+
+    log = tmp_path / 'log'
+    a = SimpleNamespace(log=str(log), dry=False)
+    nudge.published_alarm(a, run=run)
+    assert len(calls) == 1 and calls[0][-1] == '--alarm' and calls[0][1].endswith('published/published.py')
+
+    def broken(cmd, **kw):
+        raise OSError('no python')
+
+    nudge.published_alarm(a, run=broken)
+    assert 'published --alarm' in log.read_text()

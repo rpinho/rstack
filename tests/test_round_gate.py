@@ -5,7 +5,7 @@ rounds. Same generator, same params, same scorer. Mechanical repetition, no vari
 had beaten v25 since 11-05 and it had untried generators the whole time.
 
 The rule was not missing. `harness/tools/rounds.py` has refused a repeated dry family, a reopened
-dead end and an unread KB since the first c5 postmortem, `lane_yield`'s DRY_STREAK binds on every
+dead end and an unread KB since the first c5 postmortem, the DRY_STREAK check bound on every
 lane including report_only ones, and ~/.config/lane-yield.json already pointed every lane at a
 `rounds` glob. What was missing was any row: no lane had a ROUNDS.jsonl, nothing called `check`
 before a round and nothing called `log` after one, so every check read an empty ledger and found
@@ -138,7 +138,6 @@ def test_an_open_round_counts_as_not_selective_but_only_once(lane):
     rows = rounds.read(lane / 'ROUNDS.jsonl')
     assert len(rows) == 4                       # two rows per round, on disk
     assert rounds.dry_streak(rows) == 2         # but two rounds in the streak
-    assert lane_yield.dry_tail(rows)[0] == 2    # and the yield test agrees
 
 
 def test_a_selective_round_clears_the_streak(lane):

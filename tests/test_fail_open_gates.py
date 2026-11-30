@@ -593,29 +593,6 @@ def test_a_coverage_repeat_is_recorded_with_a_warning(tmp_path, monkeypatch):
     assert 'Bug-hunt coverage: COVERAGE_REPEAT: round r2' in (jobs / 'fixture-bh.log.prompt').read_text()
 
 
-def test_a_lane_yield_hold_warns_and_files_a_decision_card(tmp_path, monkeypatch):
-    """lane-yield's hold used to stop the lane (a HOLD file, exit 78). It is YIELD_HOLD now: a decision card to
-    general, and a warning the job runs past. general's own HOLD still refuses (the test above)."""
-    sys.path.insert(0, str(REPO / 'harness/tools/lane-yield'))
-    import lane_yield
-    home = tmp_path / 'home'
-    told = tmp_path / 'told'
-    (home / '.claude/skills/orchestrator/scripts').mkdir(parents=True)
-    stub(home / '.claude/skills/orchestrator/scripts/tell-general',
-         'import sys\nopen({!r}, "a").write(" ".join(sys.argv[1:]))\n'.format(str(told)))
-    monkeypatch.setattr(lane_yield.Path, 'home', lambda: home)
-    lane = tmp_path / 'runtime/lanes/fixture'
-    lane_yield.act({'lane': 'fixture', 'as_of': '2026-11-20', 'fails': ['BURNING: 25 job-h, 0 new']},
-                   {'hold': str(lane / 'HOLD')})
-    assert (lane / 'YIELD_HOLD').exists() and not (lane / 'HOLD').exists()
-    card = told.read_text()
-    assert card.startswith('--from lane-yield decision lane-yield FAIL fixture: BURNING') and 'mv ' in card
-    proc, jobs, env = launch(tmp_path, 'fixture-yh', 'a job\n')
-    assert proc.returncode == 0, proc.stderr
-    assert 'Lane yield: YIELD_HOLD by lane-yield' in (jobs / 'fixture-yh.log.prompt').read_text()
-    assert [r['outcome'] for r in ledger(tmp_path / 'state') if r['gate'] == 'lane-yield.hold'] == ['warn']
-
-
 def test_a_dead_host_memory_guard_is_kickstarted_then_the_job_runs(tmp_path):
     """launch.host-memguard used to refuse (exit 75). The guard is kickstarted over ssh; if it still is not
     beating, the job runs with a warning."""

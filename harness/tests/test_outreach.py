@@ -295,7 +295,7 @@ def test_rh_lint_integration(env):
     row = outreach.current(lane, rh)[ident]
     row.update(status='sent', follow_up_due='2000-01-01T00:00:00+00:00')
     rh.append(lane / 'OUTREACH.jsonl', row)
-    with patch.object(rh.cadence, 'lint', return_value=[]), patch.object(rh.pods, 'lint', return_value=[]):
+    with patch.object(rh.pods, 'lint', return_value=[]):
         result = rh.lint_result(lane)
     assert result['outreach']['status'] == 'FAIL'
     assert any(f['check'] == 'outreach' for f in result['failures'])

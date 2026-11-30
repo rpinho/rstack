@@ -366,7 +366,6 @@ def test_fifty_minute_harvest_does_not_starve_five_minute_samples_or_other_harve
     monkeypatch.setattr(harvest, 'run', copy)
     monkeypatch.setattr(pods, 'reap', reap)
     monkeypatch.setattr(rh, 'lint_monitor', lambda *a: 0)
-    monkeypatch.setattr(pods.cadence, 'monitor', lambda *a: 0)
     monkeypatch.setattr(pods, 'probe', lambda p: dict(vcpus=16, gpus=1, cpu_frac=1, gpu_util=100))
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         def spawn(argv, **kwargs):

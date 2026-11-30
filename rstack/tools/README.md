@@ -34,8 +34,6 @@ Standalone scripts (Python 3.9+ standard library, plus bash for `clean-room`; `u
 
   The optional backup-network alarm reports `M4 on backup network for <duration>` after more than 60 minutes on Starlink. Configure `"net_failover": {"path": "~/.local/state/net-failover/state.json", "label": "M4"}` on the M4; add `"host": "m4"` only when reading it from another machine. The fail-back script must write `current_net` (`spectrum`, `starlink`, or null) and `network_since` (Unix seconds when that route was first observed). The duration must survive healthy checks and failed switches that leave the route unchanged. Legacy state with only `bad`/`last_switch`, missing files, and malformed state are skipped with a reason on stderr. The check only reads state and uses the existing alert deduplication, asks-waiting and `--push`; it changes no network settings.
 - `readme-blocks`: renders and checks the marked blocks in a README (`<!-- auto:NAME -->...<!-- /auto -->`) from a PR count, a JSONL ledger or a command, so no number in a README is typed by hand. An audit on 11-13 found 8 public READMEs out of date. `log-result` uses it to refuse a public result until the README shows it. Its test is `../tests/test_readme_blocks.py`.
-- `repo-freshness`: the nightly check that every public repo is pushed (a clone) or published (a PUBLISH whitelist) and has not drifted: dirty or unpushed clones, private commits on a branch tracking public main, an export that differs from the public repo, stale README blocks, live code that differs from the repo, stale retros and unscheduled backups. Reports like `job-health`, one row per repo and kind. Its test is `../tests/test_repo_freshness.py`; see [repo freshness](../../docs/repo-freshness.md).
-- `leaderboard-freshness LEADERBOARD.md`: checks the newest table Date (default `--max-age-days 2`) and whether models in `--used FILE` have a routing role row. Canonical/native version spellings are normalised. `--used-from-receipts DIR` reads `*.selection.json` recursively and uses selection `utc` timestamps from the last seven days, not file modification times. `--alert` calls `tell-general fyi "..."` once per failing UTC day, recording it under `RSTACK_STATE_DIR` (default `$XDG_STATE_HOME/rstack`), then runs `--refresh-command 'executable args'` if supplied; that command uses shell quoting but no shell expansion. Refresh does not change the current failure exit status. Tests: `../tests/test_leaderboard_freshness.py`.
 
 The opt-in `lan_proxy` job-health entry checks `m5.local` IPv4 resolution against `192.168.86.0/24` and fetches `/api/config` through the loopback relay. DNS failures, an off-LAN address, HTTP failures and timeouts enter the existing once-per-problem alerts and asks-waiting list. See [LAN proxy](lan-proxy.md) for the two-relay layout, the by-name `--allow` inbound limit and the unloaded plists.
 
@@ -90,43 +88,6 @@ Configuration: optional `~/.config/rstack/x-usage-reconcile.json`, `X_USAGE_RECO
 ALLOW decisions contribute `items_returned`, or one call if absent; linked outcomes replace that fallback rather than adding a second call. An unsuccessful call with no returned items contributes zero. Local and free usage requests are excluded. A day fails (exit 1) only when the excess exceeds **both** margins: `X - ledger > absolute_margin` and `X - ledger > ledger * percent_margin / 100`. The failure prints its date and both counts. This is a conservative bypass detector for Post consumption, not dollar spend or proof that no user lookup/like/follow bypass occurred; repeated or non-Post allowed calls can over-explain consumption.
 
 `--alert` runs `tell-general fyi "<one line with day and counts>"` once per failing usage day, persisting successful notifications in `$RSTACK_STATE_DIR/x-usage-reconcile-alerts.jsonl` under a file lock. Notification failure exits 1 and remains retryable. Schedule daily through your existing scheduler, for example `x-usage-reconcile --days 7 --alert`; installation and scheduling are operator steps.
-
-## fleet-lint
-
-`fleet-lint [--json] [--alert]` inventories every tmux session, Claude/Codex processes (including those outside tmux), and loaded launchd jobs under the configured prefix. It prints one finding per offender and check, and exits 1 on findings or unreadable inputs. JSON includes inventories and findings. It changes no process, installation, registry or settings. `--alert` sends one `tell-general fyi` line with counts for that invocation. Schedule it daily through your existing scheduler.
-
-Configuration: `~/.config/rstack/fleet-lint.json`, `FLEET_LINT_CONFIG`, or `--config FILE`; see [`fleet-lint.json.example`](fleet-lint.json.example). Default inventory is local plus `ssh_host` (or `FLEET_LINT_SSH_HOST`); a missing SSH host is a finding. An explicit `hosts` list replaces the default: each entry has `name`, optional `ssh`, and any per-host overrides of the common keys below.
-
-| Key | Meaning |
-|---|---|
-| `repo` | Controller checkout used for every host's source file and harness tree comparisons; required. Host overrides do not change this source. No fetch is performed. |
-| `wrapper` | Expected gated xurl path; default `~/.local/bin/xurl`. |
-| `harness_stamp` | Installed harness's `.harness-sync.json`; its commit's `harness/` tree must equal `origin/main:harness` in the controller repo. Unavailable commits fail; commits that change only other directories pass. |
-| `install_map` | Nonempty mapping from repo-relative tool/hook paths to installed paths. Map every installed rstack tool, including the wrapper, policy and hook support file. Missing/different files fail. |
-| `launchers` | Executable/script names or exact paths accepted in an agent's parent chain. Defaults: `launch.sh`, `lane-session`, `run.sh`, `agent_executor.py`, `~/.local/bin/claude`, `~/.local/bin/codex`. The remote runner's `sh -c` script position counts; arguments and prompt mentions do not. App-server chains and `codex resume --remote` attachments also count when tmux's pane start command is a configured launcher. A bare Codex command in tmux does not. |
-| `lane_registry` | Optional JSON file: `["session"]` or `{"sessions": ["session", {"tmux_session": "other"}]}`. A lane root with `lanes/*/SESSION.json` files containing `tmux_session` also works. A listed tmux session satisfies the launcher check. |
-| `label_prefix` | Required launchd label prefix, e.g. `com.example.`. |
-| `ssh_host` | SSH alias for the default second host. Per-host `ssh` overrides this. |
-| `skills.denied` | Skill names prohibited on this host, matched against directory names and SKILL.md frontmatter names. Defaults to an empty list. Use the complete excluded list in the relevant vendor manifest for a lane's policy. |
-| `skills.allowed_dirs` | Absolute or home-relative directories under which vendored packs may live, including their descendants. Defaults to none. Configure lane directories explicitly. |
-
-Collection runs `ps -axo pid,ppid,command`, `ps eww -p PID` (reading only PATH), tmux listing commands, `launchctl list`, and file reads/hashes. On each host, `zsh -lc 'whence -p xurl'` and `zsh -ic 'whence -p xurl'` must resolve to the wrapper. Both shells' PATHs and all agent process PATHs are scanned for every executable named xurl, including shadowed copies; any extra path is a finding. A bare process PATH with no xurl passes. Relative PATH entries cannot be inspected and are findings; use absolute PATH entries in launchers.
-
-Each host returns SHA-256 hashes for installed targets; the controller compares them with its own repo files, once per target. The wrapper and its adjacent policy are always included, even if omitted from `install_map`. Harness stamps are compared using `git rev-parse --verify COMMIT:harness` and `origin/main:harness` on the controller. Remote checkouts are never consulted. Remote collection sends the same Python collector through SSH with batch mode, strict host-key checking and bytecode writes disabled; no remote install or configuration change occurs. Collection races or inaccessible hosts are findings, not an all-clear. Empty sessions remain in the inventory. launchd inventory covers loaded agents; process ancestry proves only what remains observable after exec/reparenting, so the lane registry supplies the alternative evidence.
-
-Tests for these tools and the hook: `../tests/test_x_api_gate.py` and `../tests/test_fleet_lint.py`. They use a stub executable and synthetic usage/ps/tmux/launchctl fixtures; no X request, real SSH connection or real notification runs.
-
-The `skills` check inventories `~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`,
-every tmux pane's `cwd/.claude/skills`, and every running Claude/Codex process's
-`cwd/.claude/skills`, including agents outside tmux. It reads process working directories
-through `/proc/PID/cwd` on Linux or `lsof -a -p PID -d cwd -Fn` on macOS. Inaccessible
-working directories are collection findings. Skill links are followed with cycle detection;
-denied directory aliases still count. Each `.skills-vendor.json` marker identifies a pack:
-a location outside `allowed_dirs` and an unsuccessful integrity check are separate findings.
-Unmarked skills are inventoried and checked against denied names; they have no vendor
-manifest to check. Both local and SSH hosts use the controller's shared integrity checker,
-sent with the read-only collector. Keep `skills_vendor_integrity.py` beside both installed
-tools; remote hosts need no installed copy of it.
 
 ## skills-vendor
 
@@ -203,7 +164,7 @@ person invoking it. After acceptance, install with `--cache` pointing to that re
 snapshot, because the original cache stays pinned. Retained snapshots are cache data and
 are never run automatically.
 
-Tests: `python3 -m pytest -q rstack/tests/test_skills_vendor.py rstack/tests/test_fleet_lint.py`.
+Tests: `python3 -m pytest -q rstack/tests/test_skills_vendor.py`.
 They use synthetic packs, local Git fixture origins and simulated SSH; no downloaded skill
 is installed or executed, and no external network or notification is needed.
 

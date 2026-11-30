@@ -34,20 +34,6 @@
    "fix": "/usr/bin/trash PATH for unprotected paths, never rm -rf"
   },
   {
-   "gate": "cadence.public-activity",
-   "files": [
-    "harness/cadence.py"
-   ],
-   "class": "fail-open",
-   "kind": "check",
-   "added": "2026-11-03",
-   "why": "The open-source lane read only its delivery ledger; reading public GitHub activity from a job without gh on PATH warned 144 times in 24 h (fixed 11-21).",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "open-source cadence reads only the delivery ledger",
-   "change": "read the delivery ledger and public GitHub activity; warn and suppress stale cadence flags when a source is unavailable"
-  },
-  {
    "gate": "lane-nudge.quiet",
    "files": [
     "harness/tools/lane-nudge/lane-nudge"
