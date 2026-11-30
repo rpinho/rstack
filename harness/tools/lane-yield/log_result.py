@@ -159,7 +159,7 @@ def main(argv=None):
             return 2
     row = dict(utc=a.utc or datetime.now(timezone.utc).isoformat(timespec='seconds'), new=a.new == 'yes',
                kind=a.kind, what=a.what, link=a.link, referee=a.referee)
-    job = os.environ.get('RH_EFFORT_FLOOR_JOB')
+    job = os.environ.get('RH_JOB')  # set by launch.sh for every job
     if job:
         row['job'] = job
     if a.verdict:

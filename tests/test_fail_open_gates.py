@@ -66,13 +66,13 @@ def test_only_the_six_hard_lines_or_a_pending_call_may_refuse():
 def test_the_helper_refuses_only_a_hard_line_and_logs_both(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv('RSTACK_STATE_DIR', str(tmp_path))
     assert harness_blocks.gate('trash-guard.py', 'rm -rf /x', job='j1') is True
-    assert harness_blocks.gate('launch.spec-word-cap', 'spec is 1200 words', job='j1') is False
+    assert harness_blocks.gate('general-inbox-relay.py', 'held', job='j1') is False
     err = capsys.readouterr().err
     assert 'REFUSED (hard line: permanent-delete)' in err and 'Fix: /usr/bin/trash' in err
     assert 'WARNING (fail-open, the work continues)' in err
     rows = ledger(tmp_path)
     assert [(r['gate'], r['class'], r['outcome']) for r in rows] == [
-        ('trash-guard.py', 'hard-line', 'block'), ('launch.spec-word-cap', 'fail-open', 'warn')]
+        ('trash-guard.py', 'hard-line', 'block'), ('general-inbox-relay.py', 'fail-open', 'warn')]
     assert set(rows[0]) >= {'utc', 'gate', 'class', 'job', 'lane', 'reason', 'outcome'}
 
 
@@ -88,30 +88,29 @@ def test_a_block_later_rerun_overridden_or_retracted_is_a_harness_bug(tmp_path, 
     # decided yet counts as a harness bug when its block is later answered.
     real_entry = harness_blocks.entry
     monkeypatch.setattr(harness_blocks, 'entry', lambda name: dict(real_entry(name), pending='undecided')
-                        if name == 'launch.host-peak-cap' else real_entry(name))
-    harness_blocks.record('launch.host-peak-cap', 'hard-line', 'peak', job='math_a')   # pending: counts
+                        if name == 'launch.disk-floor' else real_entry(name))
+    harness_blocks.record('launch.disk-floor', 'hard-line', 'disk', job='math_a')      # pending: counts
     harness_blocks.record('trash-guard.py', 'hard-line', 'rm -rf', job='math_b')       # a hard line held: does not
-    harness_blocks.record('launch.load', 'fail-open', 'load', job='math_c')
-    assert harness_blocks.admitted('math_a') == 1 and harness_blocks.admitted('math_a') == 0
-    harness_blocks.admitted('math_b')
+    harness_blocks.record('general-inbox-relay.py', 'fail-open', 'hold', job='math_c')
+    harness_blocks.mark('math_a', 'rerun', reason='job ran after 1 block(s): launch.disk-floor')
     harness_blocks.mark('math_c', 'retract', reason='worker_models --retract')
     s = harness_blocks.summarize(harness_blocks.read())
     # 11-22: a fail-open warning answered the same day (here a retraction) is a harness bug too
-    assert [b['gate'] for b in s['harness_bugs']] == ['launch.host-peak-cap', 'launch.load']
+    assert [b['gate'] for b in s['harness_bugs']] == ['launch.disk-floor', 'general-inbox-relay.py']
     assert s['blocks'] == 2 and s['warns'] == 1
     text = harness_blocks.line(s)
-    assert 'top blockers: launch.host-peak-cap (1), launch.load (1), trash-guard.py (1)' in text
+    assert 'top blockers: general-inbox-relay.py (1), launch.disk-floor (1), trash-guard.py (1)' in text
 
 
 def test_the_daily_report_tells_general(tmp_path):
     told = tmp_path / 'told'
     tg = stub(tmp_path / 'tell-general', 'import sys\nopen({!r}, "a").write(" ".join(sys.argv[1:]))\n'.format(str(told)))
     env = dict(os.environ, RSTACK_STATE_DIR=str(tmp_path), RH_TELL_GENERAL=str(tg), RH_BLOCKS_PEERS='')
-    subprocess.run([sys.executable, str(REPO / 'harness/harness_blocks.py'), 'gate', '--gate', 'launch.load',
-                    '--reason', 'load 40', '--job', 'x'], env=env, check=True, capture_output=True)
+    subprocess.run([sys.executable, str(REPO / 'harness/harness_blocks.py'), 'gate', '--gate', 'general-inbox-relay.py',
+                    '--reason', 'held', '--job', 'x'], env=env, check=True, capture_output=True)
     out = subprocess.run([sys.executable, str(REPO / 'harness/harness_blocks.py'), 'report', '--tell'], env=env,
                          capture_output=True, text=True, check=True)
-    assert 'top blockers: launch.load (1)' in out.stdout
+    assert 'top blockers: general-inbox-relay.py (1)' in out.stdout
     assert told.read_text().startswith('--from harness-blocks fyi harness-blocks 24h:')
 
 
@@ -139,7 +138,7 @@ def test_heeded_is_a_mark_without_a_job_and_the_report_dates_it(tmp_path, monkey
     assert done.returncode == 0, done.stderr
     harness_blocks.record('g.other', 'fail-open', 'load', job='j1')                     # a warning, no change
     harness_blocks.record('g.blocked', 'fail-open', 'x', job='j9', outcome='block')
-    harness_blocks.admitted('j9')                                                       # a rerun answers it
+    harness_blocks.mark('j9', 'rerun', reason='job ran after 1 block(s): g.blocked')                             # a rerun answers it
     rows = harness_blocks.read()
     assert [r['outcome'] for r in rows] == ['heeded', 'warn', 'block', 'rerun']
     today = time.strftime('%Y-%m-%d', time.gmtime())
@@ -288,56 +287,23 @@ def launch(tmp_path, job, spec, *args, **extra):
     return proc, jobs, env
 
 
-def test_launch_gates_warn_and_run(tmp_path, monkeypatch):
-    """The spec word cap, the load ceiling and an unpromoted idea used to stop the job; now it runs, warned."""
-    stub(tmp_path / 'sysctl', 'print("{ 1.25 1.00 0.75 }")\n')
+def test_the_launcher_runs_a_long_spec_an_unpromoted_idea_and_a_high_load_without_a_word(tmp_path, monkeypatch):
+    """11-30 cull: the word cap, the load ceiling and the unpromoted-idea check are gone; the job just runs."""
+    stub(tmp_path / 'sysctl', 'print("{ 99.0 99.0 99.0 }")\n')
     monkeypatch.setenv('PATH', str(tmp_path), prepend=os.pathsep)
     long_spec = ' '.join(['word'] * 1300) + '\n'
-    proc, jobs, env = launch(tmp_path, 'fixture-long', long_spec, LAUNCH_MAX_LOAD='-1', FORCE_LAUNCH='',
-                             LAUNCH_IDEA='nope-1', RH_ROOT=str(tmp_path / 'runtime'))
+    proc, jobs, env = launch(tmp_path, 'fixture-long', long_spec, FORCE_LAUNCH='', LAUNCH_IDEA='nope-1',
+                             RH_ROOT=str(tmp_path / 'runtime'))
     assert proc.returncode == 0, proc.stderr
-    log = (jobs / 'fixture-long.log').read_text()
-    assert '=== attempt 1 model fixture-claude' in log
-    warned = {r['gate'] for r in ledger(tmp_path / 'state') if r['outcome'] == 'warn'}
-    assert {'launch.spec-word-cap', 'launch.load', 'launch.idea-promoted'} <= warned
-    # The crash path: the helper itself missing is a warning, never a refusal.
-    proc, jobs, env = launch(tmp_path, 'fixture-long2', long_spec, LAUNCH_HARNESS_BLOCKS=str(tmp_path / 'nope.py'))
-    assert proc.returncode == 0 and 'harness_blocks unavailable' in proc.stderr
+    assert '=== attempt 1 model fixture-claude' in (jobs / 'fixture-long.log').read_text()
+    assert not ledger(tmp_path / 'state')
 
 
-def test_a_spec_with_process_listings_warns_and_runs(tmp_path):
-    job = 'fixture-process-listing'
-    proc, jobs, _ = launch(tmp_path, job, 'Find the job.\nRun `pgrep -fl foo` before retrying.\n',
-                           LAUNCH_DETACH='', LAUNCH_NOTIFY_COMMAND='')
-    assert proc.returncode == 0, proc.stderr
-    log = (jobs / (job + '.log')).read_text()
-    prompt = (jobs / (job + '.log.prompt')).read_text()
-    warning = '[launch.spec-process-listing] WARNING (fail-open, the work continues): Spec line(s) 2'
-    assert '=== attempt 1 model fixture-claude' in log
-    for output in (log, prompt, proc.stderr):
-        assert warning in output
-        assert 'pgrep -f JOBNAME | wc -l' in output
-    assert 'pgrep -fl foo' not in log
-    assert 'pgrep -fl foo' in prompt
-    rows = [r for r in ledger(tmp_path / 'state') if r['gate'] == 'launch.spec-process-listing']
-    assert [(r['job'], r['class'], r['outcome']) for r in rows] == [(job, 'fail-open', 'warn')]
-
-
-def test_a_lane_on_hold_still_refuses_and_names_its_fix(tmp_path):
-    (tmp_path / 'runtime/lanes/fixture').mkdir(parents=True)
-    (tmp_path / 'runtime/lanes/fixture/HOLD').write_text('PAUSED 11-16 by general: not doing this lane\n')
-    proc, jobs, env = launch(tmp_path, 'fixture-held', 'a job\n')
-    # 11-20: general decided the HOLD keeps refusing, so it is a settled hard line, no longer pending.
-    assert proc.returncode == 78 and 'hard line: general-keep' in proc.stderr and 'Fix: general removes' in proc.stderr
-    assert 'pending' not in ledger(tmp_path / 'state')[-1]
-
-
-def test_an_unreadable_lane_registry_is_a_warning(tmp_path):
+def test_an_unreadable_lane_registry_still_names_the_lane(tmp_path):
     env = dict(os.environ, RSTACK_STATE_DIR=str(tmp_path), RH_LANE_REGISTRY=str(tmp_path / 'missing.json'))
     done = subprocess.run([sys.executable, str(REPO / 'harness/lane_registry.py'), '--job', 'math-round-3'],
                           env=env, capture_output=True, text=True)
     assert done.returncode == 0 and done.stdout.strip() == 'math'
-    assert ledger(tmp_path)[-1]['gate'] == 'launch.lane-registry'
 
 
 def test_a_second_launch_waits_for_the_running_copy(tmp_path):
@@ -356,62 +322,13 @@ def test_a_second_launch_waits_for_the_running_copy(tmp_path):
                             capture_output=True, text=True, timeout=60)
     first.wait(timeout=120)
     assert first.returncode == 3 and second.returncode == 3   # it waited and returned the job's own code
-    assert 'already running' in second.stderr
     assert (state / 'job-fixture-x.cmd').read_text().count('fixture-x') >= 1
-
-
-def test_a_round_gate_crash_does_not_stop_the_job(tmp_path):
-    lane = tmp_path / 'runtime/lanes/fixture'
-    (lane / 'ROUNDS.jsonl').mkdir(parents=True)   # a directory where the ledger should be: rounds.py crashes
-    proc, jobs, env = launch(tmp_path, 'fixture-r', 'a job\n', LAUNCH_ROUND='r1', LAUNCH_GENERATOR='g',
-                             RH_ROOT=str(tmp_path / 'runtime'))
-    assert proc.returncode == 0, proc.stderr
-    assert any(r['gate'] == 'launch.round-gate-error' for r in ledger(tmp_path / 'state'))
-
-
-def test_round_gate_process_checks_warn(tmp_path):
-    lane = tmp_path / 'lanes/fixture'
-    lane.mkdir(parents=True)
-    env = dict(os.environ, RSTACK_STATE_DIR=str(tmp_path / 'state'), RH_ROOT=str(tmp_path))
-    rounds = [sys.executable, str(REPO / 'harness/tools/rounds.py'), '--lane', str(lane)]
-    first = subprocess.run(rounds + ['start', '--round', 'r1', '--family', 'f', '--generator', 'g'],
-                           env=env, capture_output=True, text=True)
-    assert first.returncode == 0, first.stderr        # no KB consult, no SPEC.json: warnings
-    second = subprocess.run(rounds + ['start', '--round', 'r2', '--family', 'f', '--generator', 'h'],
-                            env=env, capture_output=True, text=True)
-    assert second.returncode == 0, second.stderr      # r1 never logged: a warning
-    gates = {r['gate'] for r in ledger(tmp_path / 'state')}
-    assert {'rounds.kb-unread', 'rounds.spec', 'rounds.unclosed'} <= gates
-    bad = subprocess.run([sys.executable, str(REPO / 'harness/tools/rounds.py'), '--lane', str(tmp_path / 'nope'),
-                          'start', '--round', 'r', '--family', 'f'], env=env, capture_output=True, text=True)
-    assert bad.returncode == 0
-    # general, 11-20: a repeat warns too, and the round opens.
-    subprocess.run(rounds + ['log', '--round', 'r2', '--family', 'f', '--outcome', 'dry', '--generator', 'h'],
-                   env=env, check=True, capture_output=True)
-    rep = subprocess.run(rounds + ['start', '--round', 'r3', '--family', 'f', '--generator', 'h'],
-                         env=env, capture_output=True, text=True)
-    assert rep.returncode == 0 and '[rounds.repeat] WARNING (fail-open' in rep.stderr
 
 
 def test_a_refused_pin_reroutes_to_the_leaderboard_pick(tmp_path):
     proc, jobs, env = launch(tmp_path, 'fixture-pin', 'a job\n', '--model', 'fixture-claude')
     assert proc.returncode == 0, proc.stderr          # --model without --model-override used to be exit 2
     assert 'rerouted to the leaderboard pick' in (jobs / 'fixture-pin.log').read_text()
-    assert any(r['gate'] == 'launch.model-selection' for r in ledger(tmp_path / 'state'))
-
-
-def test_the_concurrency_cap_queues_then_runs(tmp_path):
-    count = tmp_path / 'guard-calls'
-    guard = stub(tmp_path / 'fake-guard', 'from pathlib import Path\nimport sys\np = Path({!r})\n'
-                 'n = int(p.read_text()) if p.exists() else 0\np.write_text(str(n + 1))\n'
-                 'sys.exit(75 if n < 2 else 0)\n'.format(str(count)))
-    proc, jobs, env = launch(tmp_path, 'fixture-q', 'a job\n', LAUNCH_GUARD=str(guard), LAUNCH_QUEUE_POLL='0')
-    assert proc.returncode == 0, proc.stderr and count.read_text() == '3'
-    assert 'queued: concurrency cap' in (jobs / 'fixture-q.log').read_text()
-    always = stub(tmp_path / 'full-guard', 'import sys\nsys.exit(75)\n')
-    proc, jobs, env = launch(tmp_path, 'fixture-q2', 'a job\n', LAUNCH_GUARD=str(always), LAUNCH_QUEUE_SECONDS='0')
-    assert proc.returncode == 0, proc.stderr
-    assert any(r['gate'] == 'launch.concurrency' for r in ledger(tmp_path / 'state'))
 
 
 def test_a_wrapper_refusal_is_ungraded_not_failed(tmp_path):
@@ -528,106 +445,6 @@ def test_a_selector_with_codex_closed_gives_the_gemini_pick_before_claude(monkey
     assert receipt['codex_refused'] == 'quota or rate limit'
 
 
-def rounds_cli(lane_dir, *args):
-    return subprocess.run([sys.executable, str(REPO / 'harness/tools/rounds.py'), '--lane', str(lane_dir), *args],
-                          capture_output=True, text=True,
-                          env=dict(os.environ, RSTACK_STATE_DIR=str(lane_dir.parent / 'rounds-state')))
-
-
-def test_round_process_gates_warn_into_the_prompt(tmp_path):
-    """A repeat in a dry family that was closed used to refuse the round (exit 78); it runs, and the job reads why."""
-    lane = tmp_path / 'runtime/lanes/fixture'
-    lane.mkdir(parents=True)
-    for n in (1, 2, 3):
-        assert rounds_cli(lane, 'log', '--round', 'r%d' % n, '--family', 'f', '--outcome', 'dry',
-                          '--generator', 'g').returncode == 0
-    rounds_cli(lane, 'close-family', '--family', 'f', '--reason', 'three dry rounds')
-    rounds_cli(lane, 'consult', '--source', 'index.md', '--took', 'still nothing')
-    proc, jobs, env = launch(tmp_path, 'fixture-r4', 'a job\n', LAUNCH_ROUND='r4', LAUNCH_FAMILY='f',
-                             LAUNCH_GENERATOR='g', RH_ROOT=str(tmp_path / 'runtime'))
-    assert proc.returncode == 0, proc.stderr
-    prompt = (jobs / 'fixture-r4.log.prompt').read_text()
-    assert 'HARNESS WARNINGS FOR THIS JOB' in prompt
-    for gate in ('rounds.repeat', 'rounds.dry-family', 'rounds.dead-end'):
-        assert '[{}] WARNING'.format(gate) in prompt, gate
-    assert 'round gate warnings, round r4 runs' in (jobs / 'fixture-r4.log').read_text()
-    receipt = json.loads((jobs / 'fixture-r4.log.selection.json').read_text())
-    assert {w.split(']')[0] for w in receipt['round_warnings']} >= {
-        '[rounds.repeat', '[rounds.dry-family', '[rounds.dead-end'}
-    row = json.loads((lane / 'ROUNDS.jsonl').read_text().splitlines()[-1])
-    assert row['round'] == 'r4' and row['outcome'] == 'started' and len(row['warnings']) >= 3
-
-
-def test_a_drifted_baseline_runs_the_round_flagged(tmp_path):
-    """rounds.baseline-drift used to refuse; the round runs and the comparison is flagged in prompt and receipt."""
-    lane = tmp_path / 'runtime/lanes/fixture'
-    lane.mkdir(parents=True)
-    rounds_cli(lane, 'consult', '--source', 'index.md', '--took', 'the family')
-    (lane / 'value.txt').write_text('1.5\n')
-    (lane / 'BASELINES.jsonl').write_text(json.dumps(dict(name='toy-2020', source='fixture', published=1.0,
-                                                          cmd='cat value.txt', tolerance=1e-9, timeout=60)) + '\n')
-    proc, jobs, env = launch(tmp_path, 'fixture-bd', 'a job\n', LAUNCH_ROUND='r1', LAUNCH_FAMILY='f',
-                             LAUNCH_GENERATOR='g', RH_ROOT=str(tmp_path / 'runtime'))
-    assert proc.returncode == 0, proc.stderr
-    prompt = (jobs / 'fixture-bd.log.prompt').read_text()
-    assert 'BASELINE DRIFT' in prompt and 'toy-2020' in prompt
-    receipt = json.loads((jobs / 'fixture-bd.log.selection.json').read_text())
-    assert 'toy-2020' in receipt['baseline_drift']
-    assert 'toy-2020' in json.loads((lane / 'ROUNDS.jsonl').read_text().splitlines()[-1])['baseline_drift']
-
-
-def test_a_coverage_repeat_is_recorded_with_a_warning(tmp_path, monkeypatch):
-    """bughunt.coverage used to refuse recording the round; it is recorded and the lane's next job reads it."""
-    import bug_coverage
-    monkeypatch.setenv('RSTACK_STATE_DIR', str(tmp_path / 'state'))
-    lane = tmp_path / 'runtime/lanes/fixture'
-    lane.mkdir(parents=True)
-    r1 = dict(target='org/tool', commit='a' * 40, round='r1',
-              units=[dict(unit='src/fit.py', bug_class='off-by-one', status='covered')])
-    assert bug_coverage.record(lane, r1)[0]
-    ok, msgs = bug_coverage.record(lane, dict(r1, round='r2'))
-    assert ok and 'COVERAGE_REPEAT' in msgs[0]
-    assert ledger(tmp_path / 'state')[-1]['gate'] == 'bughunt.coverage'
-    proc, jobs, env = launch(tmp_path, 'fixture-bh', 'a job\n')
-    assert proc.returncode == 0, proc.stderr
-    assert 'Bug-hunt coverage: COVERAGE_REPEAT: round r2' in (jobs / 'fixture-bh.log.prompt').read_text()
-
-
-def test_a_dead_host_memory_guard_is_kickstarted_then_the_job_runs(tmp_path):
-    """launch.host-memguard used to refuse (exit 75). The guard is kickstarted over ssh; if it still is not
-    beating, the job runs with a warning."""
-    from test_launch_host import harness as host_harness
-    jobs, env = host_harness(tmp_path)
-    Path(env['LAUNCH_MEMGUARD_HEARTBEAT']).unlink()
-    env.update(LAUNCH_MEMGUARD_KICK='true', RSTACK_STATE_DIR=str(tmp_path / 'state'))   # the kickstart does not help
-    proc = subprocess.run(['zsh', str(LAUNCH), 'fixture-job', str(tmp_path), '--host', 'm5'], env=env,
-                          capture_output=True, text=True, timeout=120)
-    assert proc.returncode == 0, proc.stderr
-    assert '[launch.host-memguard] WARNING (fail-open' in proc.stderr and 'after a kickstart' in proc.stderr
-    assert 'cmd=true' in Path(env['SSH_LOG']).read_text()
-    assert [r['outcome'] for r in ledger(tmp_path / 'state') if r['gate'] == 'launch.host-memguard'] == ['warn']
-
-
-def test_sweep_headroom_runs_after_the_wait(tmp_path, monkeypatch):
-    """sweep.host-headroom used to refuse at the end of its wait; the sweep runs, warned."""
-    import sweep
-    monkeypatch.setenv('RSTACK_STATE_DIR', str(tmp_path))
-    monkeypatch.setattr(sweep, 'disk_guard', lambda cfg: None)
-    monkeypatch.setattr(sweep, 'execution_host', lambda cfg: '')
-    monkeypatch.setattr(sweep, 'free_memory_gib', lambda: 0.5)
-    monkeypatch.setattr(sweep, 'cpu_busy', lambda: 0.1)
-    sweep.guard({'load_wait_minutes': 0, 'min_free_memory_gib': 6, 'cores': 1, 'max_load': 8})
-    rows = ledger(tmp_path)
-    assert [(r['gate'], r['outcome']) for r in rows] == [('sweep.host-headroom', 'warn')]
-    assert 'insufficient free memory' in rows[0]['reason'] and 'nice 10' in rows[0]['reason']
-
-    def full(cfg):   # the disk floor beside it is kept: still a refusal
-        raise ValueError('sweep refused: disk below the floor')
-    monkeypatch.setattr(sweep, 'disk_guard', full)
-    with pytest.raises(ValueError, match='disk'):
-        sweep.guard({'load_wait_minutes': 0})
-
-
 def test_an_explore_outside_the_pool_runs_the_explored_model(tmp_path):
     """math 11-20: `--explore claude-sonnet-5-5` outside the builder pool was rerouted to the leaderboard pick."""
     roles = {'roles': {'batch': ['fixture-claude']},
@@ -644,7 +461,6 @@ def test_an_explore_outside_the_pool_runs_the_explored_model(tmp_path):
     assert '=== attempt 1 model fixture-other' in log and 'rerouted to the leaderboard pick' not in log
     receipt = json.loads((jobs / 'fixture-ex.log.selection.json').read_text())
     assert (receipt['source'], receipt['executor']) == ('explore', 'claude') and receipt['explore_outside_pool']
-    assert [r['outcome'] for r in ledger(tmp_path / 'state') if r['gate'] == 'selector.explore-pool'] == ['warn']
 
 
 def test_a_manual_override_or_a_retraction_alone_is_a_harness_bug(tmp_path, monkeypatch):

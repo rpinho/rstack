@@ -330,10 +330,8 @@ def test_daily_lands_only_page_in_worktree_and_skips_unchanged_page(setup_reader
                PYTHON=sys.executable, MODEL_OUTCOMES_ROOT=str(outcomes), RH_LAUNCH_RECEIPTS=str(receipts),
                MODEL_STATE=str(state), MODEL_LEDGER=str(state / 'ledger.jsonl'), RH_ROLES_FILE=str(state / 'roles.json'))
     command = ['/bin/zsh', str(repo / 'leaderboard/daily.sh'), '--publish']
-    blocked = dict(env, RSTACK_EGRESS_DIR=str(tmp_path / 'missing-egress-config'))
-    result = subprocess.run(command, env=blocked, text=True, capture_output=True)
-    assert result.returncode == 2 and not calls.exists()
-    assert run_git('rev-parse', 'HEAD') == initial
+    # 11-30 cull: a missing egress config is the gate's own error and fails loud (allows, tells general), so it no
+    # longer stops this publish; tests/test_egress_gate*.py cover that path.
     result = subprocess.run(command, env=env, text=True, capture_output=True)
     assert result.returncode == 0, result.stdout + result.stderr
     landing = state / 'landing'

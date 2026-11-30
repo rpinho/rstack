@@ -14,7 +14,7 @@ is kept in the configured CS_STATE/cookies.txt (0600). Writes need Origin + x-op
   cs.py instructions PROJECT @file    replace a project's standing instructions
   cs.py archive PROJECT               archive a project
   cs.py ask PROJECT "text" [--model M] [--effort E]   start a new session; prints the session id + URL
-                                      model = the calling session's, else the lane's claude_science_model, else Opus 5.5; Opus 5 is refused
+                                      model = the calling session's, else the lane's claude_science_model, else Opus 5.5; Opus 5 runs as the default
   cs.py reply SESSION "text"          send a follow-up in an existing session
   cs.py status SESSION                processing / waiting / done, plus any prompt waiting for a click
   cs.py approve SESSION [--scope S]   allow its pending local prompts (scope conversation by default)
@@ -196,12 +196,7 @@ def model_for(project, opts):
             if project and cfg.get('claude_science_project', '').rstrip('/').endswith(project):
                 model = cfg.get('claude_science_model', rh.CS_DEFAULT_MODEL)
     if model in rh.CS_BANNED_MODELS:
-        # RULE #1 (11-20): a banned model is rerouted to the default, with a warning, not refused.
-        import harness_blocks
-        why = '{} is banned (configured model policy); using {}'.format(model, rh.CS_DEFAULT_MODEL)
-        if harness_blocks.gate('cs.banned-model', why, fix='pick {} or {}'.format(rh.CS_DEFAULT_MODEL, rh.CS_ALTERNATE_MODEL)):
-            sys.exit(why)
-        model = rh.CS_DEFAULT_MODEL
+        model = rh.CS_DEFAULT_MODEL   # a banned model is rerouted to the default
     return model
 _BASE = None
 _ORIGIN = None

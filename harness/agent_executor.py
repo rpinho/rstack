@@ -493,18 +493,6 @@ def log_agy_quota(cmd, text):
         print('agent_executor: could not log the agy quota error: {}'.format(exc), file=sys.stderr)
 
 
-def _warn_agy_auth(reason=AGY_UNAUTH):
-    """RULE #1: log a fail-open warning row when no agy route authenticates."""
-    try:
-        here = str(Path(__file__).resolve().parent)
-        if here not in sys.path:
-            sys.path.insert(0, here)
-        import harness_blocks
-        harness_blocks.warn('agy.auth', reason, fix=AGY_SIGN_IN)
-    except Exception:
-        pass
-
-
 def agy_chain(cmd, directory, timeout_seconds=0):
     """Try direct, then tmux, then Aqua gui when agy asks to authenticate.
 
@@ -621,8 +609,7 @@ def run_agy(cmd, directory, output, timeout_seconds=0, effort=''):
 
     Direct first; if agy asks to authenticate, relay through tmux, then a one-shot Aqua LaunchAgent
     (gui/<uid>) that can read the login Keychain. That relay is the same call in another place, never
-    another model. When no route authenticates, log a harness_blocks warn row and fail with a clear
-    sign-in message."""
+    another model. When no route authenticates, fail with a clear sign-in message."""
     route, data, code, signed_out, expired, err, relayed = agy_chain(cmd, directory, timeout_seconds)
     Path(output).write_bytes(data)
     sys.stdout.buffer.write(data)
@@ -634,7 +621,6 @@ def run_agy(cmd, directory, output, timeout_seconds=0, effort=''):
     error = str(result.get('error') or '') if isinstance(result, dict) else ''
     rc = code
     if signed_out or 'authentication' in error.lower():
-        _warn_agy_auth()
         if relayed or not signed_out:
             print('agent_executor: {}; {}'.format(AGY_UNAUTH, AGY_SIGN_IN), file=sys.stderr)
             rc = 77
@@ -676,40 +662,11 @@ def relay_errors(proc, tail):
 
 
 def run_codex(cmd, args, env, errors):
-    # Existing callers leave Codex's clock alone. An effort-floor job shares one wall budget
-    # across calls, including the first call when it uses all of that budget itself.
-    if not env.get('RH_EFFORT_FLOOR_JOB') or args.timeout_seconds <= 0:
-        with subprocess.Popen(cmd, cwd=args.directory, env=env, stderr=subprocess.PIPE) as proc:
-            relay = relay_errors(proc, errors)
-            rc = proc.wait()
-            relay.join(timeout=1)
-            return rc
-    def stopped(signum, _frame):
-        # 11-23 (math_leanshadow_1123): a job exited 143 and nothing recorded which process got the signal.
-        # This line says it was the executor, not Codex, and when, so the sender can be matched in the logs.
-        print('agent_executor: received {} at {} (pid {}, parent {}); stopping Codex'.format(
-            signal.Signals(signum).name, time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
-            os.getpid(), os.getppid()), file=sys.stderr, flush=True)
-        raise SystemExit(128 + signum)
-
-    stop_signals = (signal.SIGTERM, signal.SIGHUP)
-    handlers = {sig: signal.signal(sig, stopped) for sig in stop_signals}
-    try:
-        with subprocess.Popen(cmd, cwd=args.directory, env=env, start_new_session=True,
-                              stderr=subprocess.PIPE) as proc:
-            relay = relay_errors(proc, errors)
-            try:
-                return proc.wait(timeout=args.timeout_seconds)
-            except subprocess.TimeoutExpired:
-                print('wall-clock cap of {:g}s reached; stopped'.format(args.timeout_seconds), file=sys.stderr)
-                return 124
-            finally:
-                if proc.poll() is None:
-                    _kill_tree(proc)
-                relay.join(timeout=1)
-    finally:
-        for sig, handler in handlers.items():
-            signal.signal(sig, handler)
+    with subprocess.Popen(cmd, cwd=args.directory, env=env, stderr=subprocess.PIPE) as proc:
+        relay = relay_errors(proc, errors)
+        rc = proc.wait()
+        relay.join(timeout=1)
+        return rc
 
 
 def main(argv=None):

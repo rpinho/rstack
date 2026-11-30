@@ -11,7 +11,3 @@ next step on its own; together they were the same experiment repeated.
 **Enforced by**
 - [lane-yield](../../harness/tools/lane-yield/lane_yield.py) `DRY_STREAK`: three rounds in a row
   with nothing selective fails the lane.
-- [the round gate](../../harness/tools/rounds.py): `REPEAT` refuses an identical (generator,
-  params, scorer) within five rounds, whatever the family is called; a round cannot start while the
-  previous one has no logged outcome; `KB_UNREAD` refuses round 1, and any round after a dry
-  stretch, without a consult receipt from the notes; `close-family` records a dead end.

@@ -32,9 +32,8 @@ import urllib.request
 from pathlib import Path
 
 try:  # as a package (harness.paper_search) and as a loose module (tools/ scripts add harness/)
-    from . import harness_blocks, settings
+    from . import settings
 except ImportError:  # pragma: no cover - exercised by the standalone tools
-    import harness_blocks
     import settings
 
 AGENT = 'research-harness-paper-search/1'
@@ -347,7 +346,6 @@ class Answer(object):
 
 def _unavailable(tried):
     note = 'All paper sources unavailable. ' + '; '.join(tried)
-    harness_blocks.warn('paper-search.unavailable', note)
     return Answer([], None, note, tried)
 
 

@@ -18,21 +18,6 @@ LAUNCH = REPO / 'tools/launch.sh'
 ASK = 'Find a better bound for C44 than the printed one, or say plainly that you did not.'
 
 
-@pytest.mark.parametrize('state', ['retired', 'ended', 'held'])
-@pytest.mark.parametrize('job_lane,explicit', [('closedb', ''), ('long-lane', ''), ('other', 'closedb')])
-def test_inactive_registry_refuses_before_host_checks_registration_or_executor(tmp_path, state, job_lane, explicit):
-    row = {'status': 'active' if state == 'ended' else state, 'why': 'challenge finished',
-           'sessions': ['closedb']}
-    if state == 'ended':
-        row['end'] = str(date.today() - timedelta(days=1))
-    path = tmp_path / 'registry.json'
-    path.write_text(json.dumps({'lanes': {'long-lane': row}}))
-    proc, prompt = run(tmp_path, ASK, lane=job_lane,
-                       env={'RH_LANE_REGISTRY': str(path), 'LAUNCH_LANE': explicit,
-                            'LAUNCH_HOST': 'unreachable', 'LAUNCH_RESUME': '1'})
-    assert proc.returncode == 78, proc.stderr
-    assert 'long-lane: ' + state in proc.stderr and 'challenge finished' in proc.stderr
-    assert not prompt and not (tmp_path / 'registry').exists()
 
 
 def test_active_registry_runs_and_default_registry_uses_lanes_root(tmp_path):
@@ -44,12 +29,6 @@ def test_active_registry_runs_and_default_registry_uses_lanes_root(tmp_path):
     assert proc.returncode == 0, proc.stderr
 
 
-def test_invalid_registry_refuses_launch(tmp_path):
-    path = tmp_path / 'registry.json'
-    path.write_text('{')
-    proc, prompt = run(tmp_path, ASK, env={'RH_LANE_REGISTRY': str(path)})
-    # RULE #1 (11-20): a broken registry is the harness's error; the job runs under its own lane name.
-    assert proc.returncode == 0 and 'lane registry unreadable' in proc.stderr and prompt
 
 
 def harness(tmp_path, spec_text, lane='fixture', goal=None, lessons=None):
@@ -105,18 +84,8 @@ def test_a_sweep_generated_spec_is_not_refused_for_its_injected_policy(tmp_path)
     assert ASK in prompt
 
 
-def test_a_genuinely_long_ask_is_warned_and_runs(tmp_path):
-    proc, _ = run(tmp_path, ' '.join(['ceremony'] * 1200))
-    assert proc.returncode == 0 and '[launch.spec-word-cap] WARNING' in proc.stderr   # RULE #1
-    assert 'over the 1000 cap' in proc.stderr and 'job-specific words' in proc.stderr
 
 
-def test_an_over_cap_spec_runs_with_a_recorded_reason(tmp_path):
-    proc, _ = run(tmp_path, ' '.join(['ceremony'] * 1200),
-                  env={'SPEC_OVER_CAP': 'porting a frozen protocol verbatim'})
-    assert proc.returncode == 0, proc.stderr
-    log = (tmp_path / 'jobs/fixture-job.log').read_text()
-    assert 'spec over cap allowed' in log and 'porting a frozen protocol' in log
 
 
 def test_every_prompt_carries_the_rules_the_goal_and_the_lanes_lessons(tmp_path):
@@ -124,7 +93,6 @@ def test_every_prompt_carries_the_rules_the_goal_and_the_lanes_lessons(tmp_path)
     assert proc.returncode == 0, proc.stderr
     assert 'Begin with prior art' in prompt, 'the rules, so prior art reaches every job'
     assert "Before relaunching, count this job's processes with `pgrep -f JOBNAME | wc -l` only" in prompt
-    assert '[launch.spec-process-listing]' not in prompt
     assert 'Beat the printed constant' in prompt and "owner's words" in prompt
     assert prompt.index('Begin with prior art') < prompt.index(ASK), 'shared context comes first'
 

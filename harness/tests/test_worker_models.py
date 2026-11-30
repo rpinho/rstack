@@ -137,7 +137,7 @@ def test_launcher_reroutes_a_fixed_model_without_a_reason_to_the_leaderboard_pic
     home,c,work,env=fake_home
     result=run_launcher(fake_home,'--model','fixture-fast')
     assert result.returncode==0,result.stderr
-    assert 'hard-coded model refused' in result.stderr and '[launch.model-selection] WARNING' in result.stderr
+    assert 'hard-coded model refused' in result.stderr
     receipt=json.loads((c/'fixture-job.log.selection.json').read_text())
     assert receipt['source']=='leaderboard' and not receipt['model_override']
 
@@ -384,8 +384,6 @@ def test_review_pin_with_an_override_is_selected_and_logged(tmp_path, monkeypatc
     monkeypatch.setenv('RSTACK_STATE_DIR', str(tmp_path / 'state'))
     got = wm.select('review', 'codex', 'claude-sonnet-5', 'control arm', path, made_by='gpt-6.1-sol', job='j1')
     assert got['model'] == 'claude-sonnet-5'
-    rows = [json.loads(l) for l in (tmp_path / 'state' / 'harness-blocks.jsonl').read_text().splitlines()]
-    assert any(r['gate'] == 'selector.judgment-pin' and r['outcome'] == 'allowed-override' for r in rows)
 
 
 def test_review_pin_refusal_names_pick_even_without_maker(tmp_path):
@@ -452,7 +450,6 @@ def test_inferred_review_also_refuses_models_in_spec(fake_home):
     fake_claude(fake_home)
     result = run_launcher(fake_home, '--made-by', 'gpt-6.1-sol', job=job)
     assert result.returncode == 0, result.stderr       # RULE #1: warned, and the leaderboard pick runs
-    assert 'the spec names a model for a judgment role' in result.stderr
     assert 'claude-opus-5-5' in json.loads(Path(env['FAKE_CALL']).read_text())
 
 
@@ -465,8 +462,6 @@ def test_judgment_spec_names_are_refused_before_executor(fake_home, name):
     fake_claude(fake_home)
     result = run_launcher(fake_home, '--role', 'review', '--made-by', 'gpt-6.1-sol')
     assert result.returncode == 0, result.stderr       # RULE #1: warned, and the leaderboard pick runs
-    assert ('fixture-job: the spec names a model for a judgment role; the leaderboard picks claude-opus-5-5'
-            ) in result.stderr
     assert 'claude-opus-5-5' in json.loads(Path(env['FAKE_CALL']).read_text())
 
 

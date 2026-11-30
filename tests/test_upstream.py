@@ -73,53 +73,6 @@ def test_yield_counts_a_result_only_once_merged(tmp_path):
     assert ly.check_lane('math', cfg, now)['new_yes'] == 1
 
 
-@pytest.mark.parametrize('text', [
-    "Both pushed and live: two PR updates are live on Tao's table.",
-    'PR #298 updated to C86 <= 1.8055; live now.',
-    'https://github.com/teorth/optimizationproblems/pull/298 is live',
-    "C47 is on Tao's table via #298.",
-])
-def test_calling_an_unmerged_pr_live_fails(tmp_path, text):
-    lane(tmp_path, [pr(298), pr(250, 'closed', '2026-10-26T04:07:00Z')])
-    errors = upstream.report_lint(text, tmp_path)
-    assert errors and 'PR updated, not merged' in errors[0]
-
-
-@pytest.mark.parametrize('text', [
-    'PR #298 updated, not merged.',
-    "#250 merged on 10-26 and is on Tao's table.",
-    'The memory guard is live on the m5.',
-    'kb backup: no OK line; the live log is fine.',
-    'Both options are still on the table.',
-    "Tao's table lists C22b at 0.9 since 2024.",
-])
-def test_true_reports_pass(tmp_path, text):
-    lane(tmp_path, [pr(298), pr(250, 'closed', '2026-10-26T04:07:00Z')])
-    assert upstream.report_lint(text, tmp_path) == []
-
-
-def test_without_any_upstream_lane_the_lint_is_silent(tmp_path):
-    assert upstream.report_lint("two PR updates are live on Tao's table", tmp_path) == []
-
-
-@pytest.mark.parametrize('post', [
-    "Candidate bound on Tao's table for C22b.",
-    'Candidate bound on Tao’s table for C22b.',
-    'New C22b bound, PR https://github.com/teorth/optimizationproblems/pull/347 is live.',
-])
-def test_an_x_post_that_calls_an_open_pr_shipped_fails_with_the_x_wording(tmp_path, post):
-    """11-10: the C22b post said "Candidate bound on Tao's table" while #347 was unmerged."""
-    lane(tmp_path, [pr(347)])
-    errors = upstream.report_lint(post, tmp_path, fix=upstream.X_FIX)
-    assert errors and "(Tao's optimization table), PR open" in errors[0]
-
-
-def test_the_x_fix_wording_itself_passes(tmp_path):
-    lane(tmp_path, [pr(347)])
-    assert upstream.report_lint("Candidate bound for C22b (Tao's optimization table), PR open: "
-                                'https://github.com/teorth/optimizationproblems/pull/347', tmp_path) == []
-
-
 def test_a_new_pr_is_not_capped_by_how_many_are_open(tmp_path, monkeypatch):
     """11-14: the open-PR cap is removed (Ricardo: "Why do we have that rule? Just remove it.")."""
     lane(tmp_path, ours_open(25), fetched=NOW)

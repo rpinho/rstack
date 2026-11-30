@@ -7,7 +7,7 @@ information: it captured the challenge page verbatim on 10-27, and the capture w
 the repo while every round used a different sequence. Nothing ever compared the lane's input to the
 challenge. Every check we had compared us to ourselves, which is why all of them stayed green.
 
-So a lane declares its target in `SPEC.json`, and `rounds.py start` asserts it before the round:
+So a lane declares its target in `SPEC.json`, and `spec.py check` asserts it (the round gate that ran it was deleted 11-30):
 
   * the capture is pinned by sha256, and a capture whose hash does not match is a refusal, because
     an unpinned file proves nothing about what the challenge said;
@@ -26,7 +26,7 @@ A lane with no external challenge says so (`"challenge": null` with a reason) an
 its ranking conditions. The declaration is the thing that was missing; "this lane has no page to
 check" is a fine answer, and an empty SPEC.json is not.
 
-    spec.py --lane L check     # what rounds.py start runs; no network
+    spec.py --lane L check     # no network
     spec.py --lane L pin       # record the capture's current sha256 into SPEC.json
     spec.py --lane L diff      # re-read the live page and compare; this one uses the network
     spec.py --lane L show
@@ -244,7 +244,7 @@ def main(argv=None):
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--lane', required=True, type=Path)
     sub = p.add_subparsers(dest='action', required=True)
-    sub.add_parser('check', help='what rounds.py start runs; no network')
+    sub.add_parser('check', help='assert the lane against its capture; no network')
     sub.add_parser('pin', help="record the capture's current sha256 into SPEC.json")
     sub.add_parser('diff', help='re-read the live page and compare (uses the network)')
     sub.add_parser('show', help='print the spec')

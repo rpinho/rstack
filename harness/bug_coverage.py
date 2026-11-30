@@ -10,8 +10,7 @@ lane's COVERAGE.jsonl:
      "units": [{"unit": "src/fit.py", "bug_class": "off-by-one", "status": "covered"}, ...]}
 
 `rh bughunt coverage LANE record FILE` records a round; one that covers nothing new at that commit
-(COVERAGE_REPEAT) is recorded with `coverage_repeat` and a warning, and does not count toward done
-(general, 11-20: it used to be refused, and the hunt's work was then not recorded at all).
+(COVERAGE_REPEAT) is recorded with `coverage_repeat` and no warning, and does not count toward done.
 `rh bughunt coverage LANE show TARGET` lists what is covered, what is deferred and whether the target
 is done: at least two rounds, the last of which found no new candidate.
 """
@@ -20,7 +19,6 @@ import json
 from pathlib import Path
 import re
 
-import harness_blocks
 
 STATUSES = ('covered', 'candidate', 'deferred')
 SHA = re.compile(r'^[0-9a-f]{7,40}$')
@@ -71,7 +69,7 @@ def cells(history, target, commit=None, statuses=('covered', 'candidate')):
 
 def record(lane, doc):
     """(ok, messages). A round that covers no unit not covered before at that commit is a warning
-    (bughunt.coverage, fail-open): it is recorded with coverage_repeat and does not count toward done."""
+    is recorded with coverage_repeat and does not count toward done."""
     errors = validate(doc)
     if errors:
         return False, ['COVERAGE_MALFORMED: ' + e for e in errors]
@@ -85,8 +83,6 @@ def record(lane, doc):
     if before and not new:
         repeat = ('COVERAGE_REPEAT: round {} covers only units already covered at {}; hunt the deferred '
                   'or never-listed units (rh bughunt coverage show)'.format(doc['round'], doc['commit'][:10]))
-        if harness_blocks.gate('bughunt.coverage', repeat, lane=Path(lane).name):
-            return False, [repeat]
     found = cells([doc], doc['target'], doc['commit'], ('candidate',))
     row = dict(doc, utc=dt.datetime.now(dt.timezone.utc).isoformat(), new_units=len(new),
                new_candidates=len(found - cells(history, doc['target'], doc['commit'], ('candidate',))))
@@ -94,7 +90,7 @@ def record(lane, doc):
         row['coverage_repeat'] = repeat
     with open(Path(lane) / 'COVERAGE.jsonl', 'a') as fh:
         fh.write(json.dumps(row, sort_keys=True) + '\n')
-    return True, (['WARNING (fail-open, recorded): ' + repeat] if repeat else []) + [
+    return True, [
         'recorded round {}: {} new units, {} new candidates'.format(doc['round'], row['new_units'], row['new_candidates'])]
 
 

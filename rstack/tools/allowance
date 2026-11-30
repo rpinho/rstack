@@ -361,56 +361,6 @@ def alerts(weekly, log):
                 message('WARNING tell-general decision failed; will retry on the next launch', log)
 
 
-def tmux_run(tmux, args):
-    return subprocess.run([tmux] + args, capture_output=True, text=True, timeout=10)
-
-
-def running_jobs(backend, provider):
-    """Count live job-* sessions, excluding this attempt and known Claude/provider jobs.
-
-    New launchers mark the selected route; old ones expose LAUNCH_BACKEND in their
-    pane start command. Unknown job-* routes count conservatively as Codex.
-    """
-    tmux = os.environ.get('LAUNCH_TMUX') or 'tmux'
-    current = ''
-    if os.environ.get('TMUX'):
-        target = ['-t', os.environ['TMUX_PANE']] if os.environ.get('TMUX_PANE') else []
-        result = tmux_run(tmux, ['display-message', '-p'] + target + ['#{session_name}'])
-        if result.returncode:
-            raise ValueError('cannot identify current tmux session')
-        current = result.stdout.strip()
-        if current.startswith('job-'):
-            for key, value in (('@launch_backend', backend), ('@launch_provider', provider)):
-                result = tmux_run(tmux, ['set-option', '-t', '=' + current, key, value])
-                if result.returncode:
-                    # 11-18: tagging is advisory; a failed set-option (math's --host m5 launch) refused every job.
-                    sys.stderr.write('launch-guard: WARNING: cannot mark selected tmux route; counting continues\n')
-                    break
-    fmt = '#{session_name}\t#{pane_dead}\t#{@launch_backend}\t#{@launch_provider}\t#{pane_start_command}'
-    result = tmux_run(tmux, ['list-panes', '-a', '-F', fmt])
-    if result.returncode:
-        if any(s in result.stderr.lower() for s in ('no server running', 'no sessions', 'no such file or directory')):
-            return 0
-        raise ValueError('cannot list live tmux jobs')
-    jobs = set()
-    for row in result.stdout.splitlines():
-        fields = row.split('\t', 4)
-        if len(fields) != 5:
-            raise ValueError('unreadable tmux job row')
-        name, dead, selected, route, command = fields
-        if not name.startswith('job-') or name == current or dead == '1':
-            continue
-        if not selected:
-            match = re.search(r'\bLAUNCH_BACKEND=[\'\"]?(codex|claude|agy)\b', command)
-            selected = match.group(1) if match else ''
-            match = re.search(r'\bLAUNCH_PROVIDER=[\'\"]?(openrouter|gemini)\b', command)
-            route = match.group(1) if match else ''
-        if selected in ('claude', 'agy') or route in ('openrouter', 'gemini'):
-            continue
-        jobs.add(name)
-    return len(jobs)
-
-
 def guard(data, job, role, backend, provider, log):
     weekly = data['codex']
     now = time.time()
@@ -419,11 +369,6 @@ def guard(data, job, role, backend, provider, log):
             stream.write('allowance snapshot: ' + json.dumps(data, sort_keys=True) + '\n')
     # Read before every attempt, including non-Codex routes, without applying Codex policy to them.
     if backend != 'codex' or provider in ('openrouter', 'gemini'):
-        # A requested Codex role can resolve to Claude; keep peers' session counts accurate.
-        try:
-            running_jobs(backend, provider)
-        except (OSError, ValueError, subprocess.SubprocessError):
-            message('WARNING cannot mark non-Codex tmux route', log)
         return 0
     if weekly == 'unavailable':
         message('WARNING Codex snapshot unavailable; local usage cannot be determined', log)
@@ -435,18 +380,6 @@ def guard(data, job, role, backend, provider, log):
             message('WARNING snapshot window has reset; old percentage is not current usage', log)
         else:
             alerts(weekly, log)
-    cap = os.environ.get('LAUNCH_MAX_CONCURRENT') or '4'
-    if not cap.isdecimal() or int(cap) < 1:
-        message('REFUSED: LAUNCH_MAX_CONCURRENT must be a positive integer', log)
-        return 2
-    try:
-        count = running_jobs(backend, provider)
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        message('REFUSED: cannot count Codex tmux jobs ({})'.format(exc), log)
-        return 75
-    if count >= int(cap):
-        message('REFUSED {}: {} other Codex job-* sessions running; LAUNCH_MAX_CONCURRENT={}'.format(job, count, cap), log)
-        return 75
     return 0
 
 

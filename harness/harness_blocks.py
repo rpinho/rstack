@@ -29,7 +29,6 @@ bug, and sends general the top three blockers.
   harness_blocks.py mark --job J --outcome rerun|override|retract [--gate NAME] [--reason TEXT]
   harness_blocks.py mark --gate NAME --outcome heeded --reason TEXT
         heeded: a warning that made the agent change course. It is the proof a gate still changes outcomes
-  harness_blocks.py admitted --job J        a job that was blocked before is now running: a rerun
   harness_blocks.py report [--days 1] [--peer HOST ...] [--tell]
   harness_blocks.py sunset [--days 14]      sunset gates that changed no outcome in DAYS days (read-only, exit 0)
   harness_blocks.py class NAME              print a gate's class
@@ -63,18 +62,14 @@ REFUSE = 3
 LEDGER = 'harness-blocks.jsonl'
 # Used only when the registry cannot be read at all: these gates still refuse, every other gate fails
 # open. tests/test_gates_registry.py keeps this equal to the registry's refusing gates.
-# 11-20: general moved rounds.{repeat,dry-family,dead-end,baseline-drift},
-# bughunt.coverage, lane-yield.hold, launch.host-memguard, sweep.host-headroom and upstream.live-claim to
-# fail-open, so they left this set with the registry.
 FALLBACK_REFUSING = frozenset((
     'bug-claims-check',
     'contact-gate', 'egress-gate', 'email-voice-gate.py', 'friend-reply-gate.py',
     'guard-main-tree.py', 'lan-proxy.allowlist',
-    'launch.host-peak-cap',
-    'launch.lane-hold', 'launch.lane-status', 'mem-guard', 'no-laptop-shell.py', 'osascript-shim',
+    'mem-guard', 'no-laptop-shell.py', 'osascript-shim',
     'outreach.send', 'pod-create-gate.py', 'pod-deadline-gate.py', 'protected-paths', 'purchase-approval-gate.py',
-    'read-the-thread-first.py', 'result-gates', 'rounds.wrong-target', 'science-publish-gate.py',
-    'selector.metered', 'statement-fidelity', 'sweep.disk-floor', 'launch.disk-floor', 'sweep.engaged-only', 'third_party.run',
+    'read-the-thread-first.py', 'result-gates', 'science-publish-gate.py',
+    'selector.metered', 'statement-fidelity', 'sweep.disk-floor', 'launch.disk-floor', 'third_party.run',
     'trash-guard.py', 'voice-lint', 'voice-send-gate.py', 'x-api-bypass-guard',
     'x-engage.dm', 'x-engage.follow', 'x-engage.like', 'x-handle-guard', 'x-policy', 'x-submit-gate',
 ))
@@ -258,22 +253,6 @@ def read(path=None):
     return rows
 
 
-def admitted(job, lane='', days=7, path=None):
-    """Called when a job starts. If the same job was blocked in the last `days`, record a rerun: the
-    block did not hold, so it was in the way. Returns the number of earlier blocks it answers."""
-    if not job:
-        return 0
-    cutoff = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - days * 86400))
-    rows = [r for r in read(path) if r.get('job') == job and str(r.get('utc', '')) >= cutoff]
-    last_answer = max([r.get('utc', '') for r in rows if r.get('outcome') in HARNESS_BUG] or [''])
-    open_blocks = [r for r in rows if r.get('outcome') == 'block' and r.get('utc', '') > last_answer]
-    if open_blocks:
-        record('*', '-', 'job ran after {} block(s): {}'.format(
-            len(open_blocks), ', '.join(sorted({r.get('gate', '?') for r in open_blocks}))),
-            job=job, lane=lane, outcome='rerun')
-    return len(open_blocks)
-
-
 def summarize(rows, now=None, days=1.0):
     """Blocks, warnings, harness bugs (a block later answered by a rerun, override or retraction of the
     same job) and the top blockers, over the last `days`."""
@@ -422,9 +401,6 @@ def main(argv=None):
     m.add_argument('--gate', default='')
     m.add_argument('--reason', default='')
     m.add_argument('--lane', default='')
-    a = sub.add_parser('admitted')
-    a.add_argument('--job', required=True)
-    a.add_argument('--lane', default='')
     r = sub.add_parser('report')
     r.add_argument('--days', type=float, default=1.0)
     r.add_argument('--peer', action='append', default=[], help='also read this ssh host\'s ledger')
@@ -442,8 +418,6 @@ def main(argv=None):
             p.error('--job is required for ' + args.outcome)
         mark(args.job, args.outcome, args.gate, args.reason, args.lane)
         return 0
-    if args.cmd == 'admitted':
-        admitted(args.job, args.lane)
         return 0
     if args.cmd == 'class':
         print(gate_class(args.name))

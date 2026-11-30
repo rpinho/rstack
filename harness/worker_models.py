@@ -13,7 +13,6 @@ import os
 from pathlib import Path
 import re
 import shlex
-from shell_commands import shell_commands, command_argv
 import sys
 import uuid
 from bug_verdicts import maker
@@ -43,92 +42,6 @@ ROLE_ROWS = {'judge': 'review', 'audit': 'review', 'design': 'taste', 'proof': '
 JUDGMENT_JOB = re.compile(
     r'(^|_)(?:ref|referee|review|rev|judge|audit|taste|design|chk|check|verify|'
     r'[a-z0-9]+(?:ref|rev|chk))(?=_|\d|$)', re.I)
-
-
-# Keep instruction detection shared by launch specs and the interactive hook. Model
-# mentions in reports, questions and historical examples are not assignments.
-_MODEL = (r'(?:[\w.-]+/)?(?:gpt-[\w.-]+|claude-[\w.-]+|'
-          r'gemini(?:[- ][\w.-]+){0,2}|sonnet|haiku|opus|fable|astra|sol|deepseek|kimi|glm)')
-_ACTION = r'(?:review|judge|referee|audit|taste|design)'
-_ROLE = r'(?:reviews?|judges?|referees?|audits?|taste|design)'
-_ASSIGNMENT = re.compile(
-    r'^(?:please\s+)?(?:then\s+|now\s+)?(?:'
-    r'(?:use|have|let|ask|assign)\s+[\"\x27`]?' + _MODEL + r'[\"\x27`]?\s+'
-    r'(?:(?:to|for|as)\s+)?(?:(?:the|a|an|next)\s+){0,2}' + _ROLE + r'\b|'
-    + _MODEL + r'\s+(?:should|must)\s+' + _ACTION + r'\b)', re.I)
-_SHORT_ASSIGNMENT = re.compile(r'^' + _MODEL + r'\s+for\s+(?:the\s+)?' + _ROLE + r'\s*$', re.I)
-_SELF_ASSIGNMENT = re.compile(
-    r'^' + _MODEL + r'\s*\(you\)\s+for\s+[^.!?]*\b' + _ROLE + r'\b', re.I)
-_REQUIRED_REVIEW = re.compile(
-    r'^(?:same bar|require|obtain|ensure)\b[^.!?]*\b' + _MODEL + r'-confirmed\s+' + _ROLE + r'\b', re.I)
-_JUDGMENT_TASK = re.compile(r'^(?:please\s+)?(?:then\s+|now\s+)?' + _ACTION + r'\b', re.I)
-_REPORT = re.compile(r'\b(?:caught|completed|passed|scores?|results?)\s*:|\b\d+\s*/\s*\d+|'
-                     r'\b(?:has been|have been|was|were)\b', re.I)
-
-
-def instruction_clauses(text):
-    """Keep wrapped instructions together and skip questions, including their lead-in."""
-    for sentence in re.split(r'(?<=[.!?])\s+|;', text):
-        if sentence.rstrip().endswith('?'):
-            continue
-        for clause in re.split(r'\n\s*(?:[-*]|\d+[.)])\s+', sentence):
-            yield ' '.join(clause.replace('**', '').strip(' \t\r\n-*').split())
-
-
-def model_assignment(text):
-    """An imperative naming a judgment model, rather than a nearby model mention."""
-    return any(_ASSIGNMENT.search(c) or _REQUIRED_REVIEW.search(c)
-               or _SHORT_ASSIGNMENT.fullmatch(c.rstrip('.')) or _SELF_ASSIGNMENT.search(c)
-               for c in instruction_clauses(text))
-
-
-def judgment_task(text):
-    """A direct judgment instruction to an already pinned executor/Agent."""
-    return any(_JUDGMENT_TASK.search(c) and not _REPORT.search(c)
-               for c in instruction_clauses(text))
-
-
-def pinned_models(args):
-    for i, arg in enumerate(args):
-        if arg == '--':
-            break
-        if arg in ('--model', '-m') and i + 1 < len(args):
-            yield args[i + 1]
-        elif arg.startswith(('--model=', 'model=')):
-            yield arg.split('=', 1)[1]
-        elif arg.startswith('-m') and len(arg) > 2:
-            yield arg[2:]
-
-
-def judgment_command(args, piped=''):
-    """Only executable launch/exec/run commands can pin a judgment worker."""
-    argv = command_argv(args)
-    if not argv:
-        return False
-    name = Path(argv[0]).name
-    launch = (name in ('claude', 'launch.sh', 'launch', 'exec', 'run')
-              or name.startswith(('launch-', 'run-'))
-              or (name == 'codex' and argv[1:2] == ['exec'])
-              or (len(argv) > 1 and argv[1] in ('launch', 'exec', 'run')))
-    if not launch or not any(pinned_models(args)):
-        return False
-    for i, arg in enumerate(argv[1:], 1):
-        if arg.startswith('--job=') and JUDGMENT_JOB.search(arg.split('=', 1)[1]):
-            return True
-        if arg.startswith('--role=') and arg.split('=', 1)[1] in JUDGMENT | {'referee'}:
-            return True
-        if arg == '--role' and i + 1 < len(argv) and argv[i + 1] in JUDGMENT | {'referee'}:
-            return True
-        if JUDGMENT_JOB.search(arg) and not arg.startswith('-') and not any(c.isspace() for c in arg):
-            return True
-        if judgment_task(arg.strip('\"\x27')) or model_assignment(arg):
-            return True
-    return '-' in argv and judgment_task(piped)
-
-
-def assigns_judgment_model(text):
-    return model_assignment(text) or any(judgment_command(args, piped)
-                                         for args, piped in shell_commands(text))
 
 
 # 11-19 Ricardo: agy serves Opus 5.5 and Sonnet 5.5 on a quota apart from the Claude Max weekly limit, to be
@@ -711,10 +624,6 @@ def select(role, executor, model='', override='', path=None, made_by='', job='',
         if model and not override.strip():
             raise ValueError(judgment_hint + 'role {} hard-coded model refused; the leaderboard picks {}; '
                              '--model requires --model-override REASON'.format(role, eligible[0]))
-        if model:
-            harness_blocks.record('selector.judgment-pin', 'fail-open', 'role {} pinned to {} instead of the '
-                                  'leaderboard pick {}: {}'.format(role, model, eligible[0], override),
-                                  job=job, outcome='allowed-override')
     if gate == 'science-publish':
         reviewers = gate_reviewers()
         eligible = [m for m in eligible if gate_reviewer(m, reviewers)]
@@ -747,9 +656,6 @@ def select(role, executor, model='', override='', path=None, made_by='', job='',
         if not isinstance(data['routes'].get(explore), dict):
             raise ValueError('--explore model {} is not in the role {} pool and has no route in the leaderboard'.format(
                 explore, role))
-        if harness_blocks.gate('selector.explore-pool', '--explore {} is not in the role {} pool; it runs as '
-                               'asked'.format(explore, role), job=job, lane=lane):
-            raise ValueError('--explore model is not in the role {} pool: {}'.format(role, explore))
     # 11-20: an agy model whose quota reset (agy-quota.jsonl) has not passed fails at once, so it is not picked.
     # The default pick moves to the next leaderboard model, the receipt says why; a named model is refused.
     quota, quota_skipped = agy_quota.blocked(), []
@@ -1188,7 +1094,6 @@ def main(argv=None):
                                           job=row['job'], grade='void: retracted', model=row.get('model'), role=row.get('role'),
                                           retracted=row.get('grade'), **({'run_id': row['run_id']} if row.get('run_id') else {}), note=' '.join(args.reason.split())[:300]))
                 print('retracted {} {} ({}): {}'.format(row['job'], row.get('grade'), row.get('model'), args.reason))
-                harness_blocks.mark(row['job'], 'retract', 'auto-grade', args.reason)   # 11-22: counted as a harness bug
             clear_ungraded(args.retract)
             return 0
         if args.sweep_ungraded:
@@ -1261,12 +1166,6 @@ def main(argv=None):
                          spec_pin(args.spec.read_text()) if args.spec and args.spec.is_file() else '',
                          args.workdir, args.lane_dir, follows_route=args.print_route,
                          gate=spec_gate(args.spec.read_text()) if args.spec and args.spec.is_file() else '')
-        if receipt['role'] in JUDGMENT and args.spec and assigns_judgment_model(args.spec.read_text()):
-            # RULE #1: the leaderboard's pick runs anyway; the spec's named model is only a warning.
-            if harness_blocks.gate('selector.judgment-spec-model', '{}: the spec names a model for a judgment role; '
-                                   'the leaderboard picks {} and that is what runs'.format(args.job, receipt['model']),
-                                   job=args.job, lane=args.lane):
-                return 2
         args.receipt.write_text(json.dumps(receipt, sort_keys=True) + '\n')
         log_record(args.log, 'MODEL_SELECTION', receipt)
         if receipt.get('trial') and str(args.receipt).endswith('.log.selection.json'):

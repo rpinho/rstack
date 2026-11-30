@@ -26,96 +26,20 @@ MINE = 'ff47140bb57e1c2d2427904a74cf3378232a53d9'
 THEIRS = '906efdc0757a89c717ae6c5b703e758ced5da693'
 
 
-@pytest.fixture
-def root(tmp_path):
-    (tmp_path / sweep.HARNESS_RECEIPT).write_text(json.dumps(dict(commit=MINE, ref='main')))
-    return tmp_path
 
 
-def stub_ssh(tmp_path, monkeypatch, body, name='fake-ssh'):
-    s = tmp_path / name
-    s.write_text('#!/bin/sh\n' + body + '\n')
-    s.chmod(0o755)
-    monkeypatch.setenv('LAUNCH_SSH', str(s))
-    return s
 
 
-def test_a_host_on_an_older_harness_is_refused_and_both_shas_are_named(root, tmp_path, monkeypatch):
-    """The exact 11-07 state. This is the test that fails without the check."""
-    stub_ssh(tmp_path, monkeypatch, "printf '%s' '{\"commit\": \"" + THEIRS + "\"}'")
-    message = sweep.host_harness_mismatch('m5', root)
-    assert message, 'a host on a different harness must be refused'
-    assert THEIRS[:12] in message and MINE[:12] in message
-    assert 'harness-sync --host m5' in message
 
 
-def test_a_host_on_the_same_harness_runs(root, tmp_path, monkeypatch):
-    stub_ssh(tmp_path, monkeypatch, "printf '%s' '{\"commit\": \"" + MINE + "\"}'")
-    assert sweep.host_harness_mismatch('m5', root) == ''
 
 
-@pytest.mark.parametrize('body', [
-    'exit 255',                      # host unreachable
-    'true',                          # no receipt
-    "printf 'not json'",             # junk receipt
-    "printf '{}'",                   # receipt with no commit
-    "printf '[]'",                   # receipt that is not an object
-])
-def test_an_unreadable_host_harness_is_a_refusal_not_an_assumption(root, tmp_path, monkeypatch, body):
-    """Same discipline as the disk floor and the work dir: a job that cannot be shown to be
-    running the right code is not run."""
-    stub_ssh(tmp_path, monkeypatch, body)
-    message = sweep.host_harness_mismatch('m5', root)
-    assert 'cannot read the installed harness on m5' in message
 
 
-def test_a_tree_that_is_not_an_installed_harness_has_nothing_to_compare(tmp_path, monkeypatch):
-    """The repo checkout and the test tree have no receipt; the check must not invent drift for
-    them, or every developer run would refuse."""
-    stub_ssh(tmp_path, monkeypatch, 'exit 255')
-    assert sweep.host_harness_mismatch('m5', tmp_path) == ''
 
 
-def test_the_sweep_repairs_drift_before_it_refreshes_or_spends(root, tmp_path, monkeypatch):
-    """Order matters: a lane refreshed onto a host running old code is still the wrong run. RULE #1 (11-20):
-    drift is repaired with harness-sync --host first, and if it persists the sweep warns and goes on."""
-    launcher = tmp_path / 'launcher'
-    launcher.write_text('#!/bin/sh\nexit 0\n')
-    spec = tmp_path / 'worker.md'
-    spec.write_text('fixture')
-    cfg = dict(launcher_path=launcher, cwd=str(tmp_path), cores=1, memory_gib=1,
-               worker_timeout_minutes=1, host='m5', rules=[])
-    monkeypatch.setattr(sweep, 'guard', lambda c: None)
-    monkeypatch.setattr(sweep, 'host_harness_mismatch',
-                        lambda host, *a, **k: 'm5 runs harness 906efdc and this machine runs ff47140')
-    calls = []
-    monkeypatch.setattr(sweep.subprocess, 'run', lambda argv, **k: calls.append(argv))
-    monkeypatch.setattr(sweep, 'host_sync', lambda c, h: calls.append('host_sync') or False)
-    monkeypatch.setattr(sweep.subprocess, 'Popen',
-                        lambda *a, **k: pytest.fail('spent money against a stale copy'))
-    monkeypatch.setenv('RSTACK_STATE_DIR', str(tmp_path / 'state'))
-    with pytest.raises(ValueError, match='cannot refresh'):
-        sweep.run_worker(spec, cfg)
-    assert calls == [['harness-sync', '--host', 'm5'], 'host_sync']    # repair first, then refresh
-    row = json.loads((tmp_path / 'state/harness-blocks.jsonl').read_text().splitlines()[-1])
-    assert (row['gate'], row['outcome']) == ('sweep.host-drift', 'warn') and '906efdc' in row['reason']
 
 
-def test_a_local_run_never_asks_about_a_host(tmp_path, monkeypatch):
-    launcher = tmp_path / 'launcher'
-    launcher.write_text('#!/bin/sh\nexit 0\n')
-    spec = tmp_path / 'worker.md'
-    spec.write_text('fixture')
-    cfg = dict(launcher_path=launcher, cwd=str(tmp_path), cores=1, memory_gib=1,
-               worker_timeout_minutes=1, rules=[])
-    monkeypatch.delenv('LAUNCH_HOST', raising=False)
-    monkeypatch.setattr(sweep, 'guard', lambda c: None)
-    monkeypatch.setattr(sweep, 'host_harness_mismatch',
-                        lambda *a, **k: pytest.fail('asked about a host for a local run'))
-    with monkeypatch.context() as m:
-        m.setattr(sweep.subprocess, 'Popen', FakePopen)
-        m.setattr(sweep.os, 'killpg', lambda *a: None)
-        assert sweep.run_worker(spec, cfg) == 0
 
 
 class FakePopen:

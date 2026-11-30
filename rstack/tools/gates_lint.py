@@ -5,7 +5,7 @@ FAILs when:
   * a file under the scanned trees refuses something (deny JSON, a Stop block, REFUSED/refused, exit 2/75/78)
     and is neither a registered gate's file nor in `exempt` with a reason;
   * a gate name used at a call site (`_hookfail.run('NAME'`, `harness_blocks.gate('NAME'`, `_gate('NAME'`,
-    `refuses NAME` in launch.sh, the round gate's names) is not in the registry;
+    `refuses NAME` in launch.sh) is not in the registry;
   * an entry has no class, a class other than hard-line/fail-open, a hard line outside the six reasons
     (or `pending` without a recommendation), a hard line with no `fix`, or a file that does not exist;
   * a fail-open entry wired as a hook has no probe (tests/test_fail_open_gates.py feeds every probe).
@@ -25,8 +25,7 @@ HARD_LINES = ('money', 'credentials', 'send-as-ricardo', 'permanent-delete', 'eg
 SIGNATURE = re.compile(r"permissionDecision|['\"]deny['\"]|['\"]decision['\"]:\s*['\"]block|REFUSED|refused|"
                        r"refuses|sys\.exit\((?:2|75|78)\)|\bexit 7[58]\b|return (?:REFUSED|7[58])\b")
 NAMES = (re.compile(r"_hookfail\.run\(\s*'([\w.-]+)'"), re.compile(r"harness_blocks\.gate\(\s*'([\w.-]+)'"),
-         re.compile(r"\b_gate\(\s*'([a-z][\w.-]+)'"), re.compile(r"\brefuses (launch\.[\w-]+)"),
-         re.compile(r"'(rounds\.[a-z-]+)'"))
+         re.compile(r"\b_gate\(\s*'([a-z][\w.-]+)'"), re.compile(r"\brefuses (launch\.[\w-]+)"))
 TREES = ('rstack/hooks', 'rstack/tools', 'tools', 'harness', 'kb/.claude/hooks')
 SKIP = ('/tests/', '/__pycache__/', '/vendor/', '/fixtures/', '/templates/', '/docs/', '/pod/')
 

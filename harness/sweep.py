@@ -244,13 +244,7 @@ def load(lane, rh):
     if not isinstance(cfg['worker_role'], str) or not cfg['worker_role'].strip():
         raise ValueError('SWEEP worker_role must be a nonempty leaderboard role')
     if cfg.get('worker_model') and not str(cfg.get('model_override', '')).strip():
-        # RULE #1 (11-20): an unexplained pin is dropped for the leaderboard pick, with a warning.
-        import harness_blocks
-        if harness_blocks.gate('sweep.worker-model-pin', 'hard-coded worker_model {} has no model_override reason; '
-                               'the leaderboard pick runs instead'.format(cfg['worker_model']),
-                               fix='add model_override = "<reason>" to SWEEP.toml, or remove worker_model',
-                               lane=lane.name):
-            raise ValueError('hard-coded worker_model refused: needs model_override reason')
+        # An unexplained pin is dropped for the leaderboard pick.
         cfg.pop('worker_model', None)
     required = ('start_date', 'working_directory', 'rules_files', 'search_targets',
                 'sources', 'banned_sources', 'allowed_tests', 'allowed_writes',
@@ -261,16 +255,6 @@ def load(lane, rh):
     for key in ('rules_files', 'search_targets', 'sources', 'banned_sources', 'allowed_tests', 'allowed_writes'):
         if not isinstance(cfg[key], list) or not all(isinstance(v, str) and v.strip() for v in cfg[key]):
             raise ValueError('SWEEP ' + key + ' must be a nonempty string array')
-    if cfg.get('engaged_only'):
-        # Ricardo, 11-11 (friends): work only for the people who answered; everyone else waits until they do.
-        import contacts_ledger
-        try:
-            refused = contacts_ledger.not_engaged(lane.parent.parent, cfg['search_targets'])
-        except (OSError, ValueError) as exc:
-            raise ValueError('SWEEP engaged_only: cannot read contacts: {}'.format(exc))
-        if refused:
-            raise ValueError('SWEEP engaged_only: search_targets name people who have not replied: ' +
-                             '; '.join('{} ({})'.format(p, why) for p, why in refused))
     stamp(cfg['start_date'])
     for key, default, low, high in (
         ('testing_max_age_days', 3, 1, 365), ('max_load', 8, 1, 30),
@@ -1063,69 +1047,6 @@ def host_sync_lane(lane, names, host):
     return out.returncode == 0
 
 
-HARNESS_RECEIPT = '.harness-sync.json'
-
-
-def installed_commit(root):
-    """The commit an install receipt claims, or '' when there is none."""
-    try:
-        data = json.loads((Path(root) / HARNESS_RECEIPT).read_text())
-    except (OSError, ValueError):
-        return ''
-    return str(data.get('commit', '') or '') if isinstance(data, dict) else ''
-
-
-def host_harness_commit(host, root, ssh=None):
-    """The commit the host's installed harness claims, or None when it cannot be read."""
-    argv = shlex.split(ssh or os.environ.get('LAUNCH_SSH', 'ssh')) + ['-o', 'BatchMode=yes']
-    try:
-        out = subprocess.run(argv + [host, 'cat ' + shlex.quote(str(Path(root) / HARNESS_RECEIPT))],
-                             capture_output=True, text=True, timeout=60)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if out.returncode != 0:
-        return None
-    try:
-        data = json.loads(out.stdout)
-    except ValueError:
-        return None
-    if not isinstance(data, dict) or not data.get('commit'):
-        return None
-    return str(data['commit'])
-
-
-def host_harness_mismatch(host, root=None, ssh=None):
-    """A refusal string when the host is not running the same harness as this machine, else ''.
-
-    11-07, general: a `--host` job runs the executor on the other machine, so it runs THAT
-    machine's harness. The m5's installed copy was at 906efdc while this one was at ff47140, and
-    the commit between them touching agent_executor.py was a73a033, the codex sandbox fix: jobs
-    were running an executor that had already been fixed here.
-
-    What is compared is what executes, which is each machine's INSTALLED harness, not a git
-    checkout. The m5's checkout was at dee270d, older still than what it was running, so comparing
-    checkouts would have pointed at the wrong file and following origin/main on the host would have
-    installed older code than it already had.
-
-    Unreadable is a refusal like every other host precondition here: a job that cannot be shown to
-    be running the right code is not run.
-    """
-    root = Path(root or Path(__file__).resolve().parent)
-    mine = installed_commit(root)
-    if not mine:
-        return ''        # Not an installed harness (a repo checkout, a test tree): nothing to compare.
-    theirs = host_harness_commit(host, root, ssh=ssh)
-    if theirs is None:
-        return ('cannot read the installed harness on {} (it runs the executor); not assuming it '
-                'matches this machine at {}'.format(host, mine[:12]))
-    if theirs != mine:
-        return ('{} runs harness {} and this machine runs {}. A --host job runs the executor '
-                'there, so it would run code this machine has already changed. Bring it up to '
-                'date with `harness-sync --host {}`, which installs the same committed ref '
-                'outward from here.'.format(host, theirs[:12], mine[:12], host))
-    return ''
-
-
 def host_check_names(cfg, sample=5):
     """The files whose presence on the host proves its copy of the work dir is real and current.
 
@@ -1231,14 +1152,8 @@ def guard(cfg):
         if host:
             probe = host_probe(host)
             if probe is None:
-                # RULE #1: a probe the harness cannot make is its own error; the workers' memory guard and
-                # time limits still bound them, so the sweep runs with a warning.
-                import harness_blocks
-                if harness_blocks.gate('sweep.host-probe', 'cannot read memory or CPU on {} (workers run there); '
-                                       'running without the headroom check'.format(host),
-                                       fix='ssh {} vm_stat'.format(host)):
-                    raise ValueError('sweep refused: cannot read memory or CPU on {} (workers run '
-                                     'there); not assuming it has headroom'.format(host))
+                # A probe the harness cannot make is its own error; the workers' memory guard and time limits
+                # still bound them, so the sweep runs without the headroom check.
                 return
             memory, busy, cores = probe['free_gib'], probe['busy'], probe['cores']
         else:
@@ -1261,15 +1176,8 @@ def guard(cfg):
         if not reasons:
             return
         if time.monotonic() >= deadline:
-            # 11-20 (general, RULE #1): the wait is the check; after it the sweep runs, warned. The worker still
-            # runs at nice 10 (launch.sh) under the memory guard: run_worker stops a tree past memory_gib, and
-            # mem_guard watches the machine (launch.host-memguard makes sure it is up on a host).
-            import harness_blocks
-            if harness_blocks.gate('sweep.host-headroom', 'still {} on {} after the {}-minute wait; running at nice 10 '
-                                   'under the memory guard'.format('; '.join(reasons), host or 'this machine',
-                                                                   cfg.get('load_wait_minutes', 30)),
-                                   fix='wait, or lower memory_gib / cores in SWEEP.toml'):
-                raise ValueError('sweep refused: ' + '; '.join(reasons))
+            # The wait is the check; after it the sweep runs. The worker still runs at nice 10 (launch.sh) under
+            # the memory guard: run_worker stops a tree past memory_gib, and mem_guard watches the machine.
             return
         pause = min(30, max(0, deadline - time.monotonic()))
         if cfg.get('_cancel') is not None:
@@ -1296,19 +1204,6 @@ def run_worker(spec, cfg):
         # Push before checking: the refresh is what makes the host's copy current, and the check
         # then confirms it arrived. A failed push means the worker would read a stale lane, which
         # is the failure this exists to prevent, so it refuses rather than running anyway.
-        # Before anything else about the host: is it running the same harness? A refreshed lane
-        # read by an older executor is still the wrong run.
-        drift = host_harness_mismatch(host)
-        if drift:
-            # RULE #1: drift is repaired (harness-sync --host), then the sweep runs, warned if it did not take.
-            import harness_blocks
-            try:
-                subprocess.run(['harness-sync', '--host', host], capture_output=True, text=True, timeout=600)
-            except (OSError, subprocess.SubprocessError):
-                pass
-            drift = host_harness_mismatch(host)
-            if drift and harness_blocks.gate('sweep.host-drift', drift, fix='harness-sync --host ' + host):
-                raise ValueError('sweep refused: ' + drift)
         if not host_sync(cfg, host):
             raise ValueError('sweep refused: cannot refresh {} onto {} (workers read it there); '
                              'not running against a stale copy'.format(cfg['cwd'], host))

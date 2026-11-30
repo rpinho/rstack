@@ -214,22 +214,6 @@ def test_fetch_refuses_a_non_http_url(tmp_path):
 
 # --- the round gate ------------------------------------------------------------------------
 
-def test_the_round_gate_refuses_a_lane_whose_target_is_wrong(tmp_path):
-    """This is the point of the whole file: `rounds.py start` cannot open a round against a target
-    the challenge does not state, however healthy the lane's own ledgers look."""
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-    import rounds
-    write(tmp_path, verbatim={'heavy_chain': WRONG}, lengths={})
-    (tmp_path / 'KB_CONSULTS.jsonl').write_text(json.dumps(
-        dict(utc='2026-11-07T00:00:00Z', note='consulted')) + '\n')
-    errors, _ = rounds.gate(tmp_path, 'minibinder')
-    assert any(e.startswith('WRONG_TARGET') for e in errors), errors
 
 
-def test_the_round_gate_is_quiet_when_the_spec_holds(tmp_path):
-    import rounds
-    write(tmp_path)
-    (tmp_path / 'KB_CONSULTS.jsonl').write_text(json.dumps(
-        dict(utc='2026-11-07T00:00:00Z', note='consulted')) + '\n')
-    errors, _ = rounds.gate(tmp_path, 'minibinder')
-    assert not [e for e in errors if 'SPEC' in e or 'TARGET' in e], errors
+

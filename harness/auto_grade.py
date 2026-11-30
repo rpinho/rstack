@@ -10,7 +10,6 @@ Check lines, the call needs judgment, so the lane's reviewing model (the leaderb
 another family than the producer, never delegated) reads the spec and REPORT.md and answers
 PASS, PARTIAL or FAIL. If that cannot be had, the job gets "void: <reason>" (counted, outside the rate).
 An executor run that hit its quota is "void: quota" before any of this: infrastructure, not the model.
-An effort-floor continuation that also quits early with no result is partial, including on a non-delegated route.
 The row records the producer model and the grader (checks, or the reviewing model).
 
   auto_grade.py --receipt JOB.log.selection.json --log JOB.log --dir WORKDIR --spec JOB.md
@@ -256,16 +255,6 @@ def review(receipt, spec_text, workdir, roles_file=None):
     return found.group(1).lower(), model, ' '.join(text.split())[:300]
 
 
-def effort_floor_note(receipt):
-    floor = receipt.get('effort_floor')
-    if isinstance(floor, dict):
-        quit_at = floor.get('quit_at_seconds')
-        budget = floor.get('budget_seconds')
-        if type(quit_at) is int and type(budget) is int and 0 <= quit_at < budget:
-            return 'effort floor: quit at {:.2f}/{:.2f} min, no result'.format(quit_at / 60, budget / 60)
-    return ''
-
-
 def final_response(spec, host=''):
     """The job's final response (<spec>.last.md), as text: agy/claude JSON results are unwrapped. '' if unavailable."""
     if not spec:
@@ -368,7 +357,6 @@ def grade(receipt_path, log, workdir, spec, roles_file=None, no_checks=False, ho
         missing, status, report = inspect_workdir(workdir, required_files(spec_text), host)
         shipped = report.startswith('Shipped:') or shipped_in_response(response())
         restated = status.startswith('You asked:')
-        floor_note = effort_floor_note(receipt) if rc == 0 else ''
         grader = 'checks'
         unreachable = 'directory unavailable' in missing or (not host and not workdir.is_dir())
         if missing and unreachable:
@@ -385,8 +373,6 @@ def grade(receipt_path, log, workdir, spec, roles_file=None, no_checks=False, ho
                 result, reason = 'fail', 'exit {}; not shipped: {}'.format(rc, reason_missing)
             else:
                 result, reason = 'partial', 'Shipped, but missing: ' + reason_missing
-        elif floor_note:
-            result, grader, reason = 'partial', 'effort floor', floor_note
         elif rc is None and shipped:
             # 11-27 sourmash: the executor finished (rc 0 on its host) but the launcher's link to it was stopped by a
             # signal, so no exit code reached the log. A job that shipped is not failed for the harness's lost exit.
