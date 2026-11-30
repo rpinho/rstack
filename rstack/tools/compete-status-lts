@@ -58,17 +58,20 @@ def standings(html, handle):
     parser.close()
     rows = sorted(parser.rows, key=lambda row: row["rank"])
     who = next((row for row in rows if row["owner"].casefold() == handle.lstrip("@").casefold()), None)
+    keys = ("rank", "points", "solved", "last_seen")
     if who is None:
-        raise ValueError(f"{handle!r} was not found on the contributors board")
-    result = {key: who[key] for key in ("rank", "points", "solved", "last_seen")}
+        result = dict.fromkeys(keys)
+        result["board_error"] = f"{handle!r} was not found on the contributors board"
+    else:
+        result = {key: who[key] for key in keys}
     result["top"] = [{key: row[key] for key in ("rank", "owner", "tool", "points", "solved")}
                      for row in rows[:10]]
     return result
 
 
-def prs_last_hour(handle, repo="lefttosolve2/open-math-agents"):
-    """PRs opened and merged in the last hour (gh search); None when gh is unavailable (fail-open)."""
-    since = (datetime.now(timezone.utc) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+def prs_since(handle, hours, repo="lefttosolve2/open-math-agents"):
+    """PRs opened and merged in the last `hours` (gh search); None when gh is unavailable (fail-open)."""
+    since = (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
     counts = {}
     for key, field in (("opened", "created"), ("merged", "merged")):
         try:
@@ -85,14 +88,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("handle")
     args = parser.parse_args()
+    # Fails open (11-30): the board is optional, the PR counts are the outcome. A handle that drops off the
+    # rendered page, or a page that fails to load, gives rank n/a instead of a silent status.
     try:
         with urlopen(Request(URL, headers={"User-Agent": "compete-status/1.0"}), timeout=30) as response:  # 403 for urllib's default UA
             result = standings(response.read().decode("utf-8"), args.handle)
-        result["prs_1h"] = prs_last_hour(args.handle)
-        print(json.dumps(result))
     except (OSError, ValueError) as error:
         print(f"compete-status-lts: {error}", file=sys.stderr)
-        return 1
+        result = dict(rank=None, points=None, solved=None, last_seen=None, top=[], board_error=str(error))
+    result["prs_1h"] = prs_since(args.handle, 1)
+    result["prs_24h"] = prs_since(args.handle, 24)
+    print(json.dumps(result))
     return 0
 
 

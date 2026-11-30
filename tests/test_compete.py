@@ -56,6 +56,8 @@ elif tool in ("codex", "claude"):
     if len(runs) == len(outputs):
         (state / "STOP").touch()
     sys.exit(1 if outputs[len(runs) - 1] else 0)
+elif tool == "gh":
+    print(os.environ.get("FAKE_GH_COUNT", ""))
 elif tool == "compete-status-lts":
     with Path(os.environ["BOARD_FIXTURE"]).open("rb") as response:
         with patch("urllib.request.urlopen", return_value=response):
@@ -230,6 +232,22 @@ def test_status_from_saved_contributor_table(venue, monkeypatch, capsys):
     (directory / "s1.log").write_text("ERROR: You've hit your usage limit.\n" * 4)   # new output only
     assert cli("status", "lts") == 0
     assert "a1 no actions; a2 no session; s1 DOWN: usage limit" in capsys.readouterr().out
+
+
+def test_status_fails_open_when_handle_is_off_the_page(venue, monkeypatch, capsys):
+    """11-30 (ideas): 'rpinho' fell off the rendered board and STATUS froze for hours. Rank n/a, PRs still count."""
+    directory, config, runner, cli, _ = venue
+    config["status_cmd"] = "compete-status-lts nobody-on-the-board"
+    monkeypatch.setenv("FAKE_GH_COUNT", "3")
+    monkeypatch.setitem(runner, "utc_now", lambda: datetime(2026, 11, 30, tzinfo=timezone.utc))
+    assert cli("status", "lts") == 0
+    line = capsys.readouterr().out
+    assert line.startswith("lts 2026-11-30T00:00:00Z: rank n/a | PRs 24h: 3 opened, 3 merged"
+                           " | PRs last hour: 3 opened, 3 merged | #1 marcusbuffett 81,057")
+    assert " | agents working 0/4" in line
+    config["status_cmd"] = "false"
+    assert cli("status", "lts") == 0
+    assert "rank n/a | agents working 0/4" in capsys.readouterr().out
 
 
 def test_watch_starts_agents_when_their_start_at_comes(venue, monkeypatch):

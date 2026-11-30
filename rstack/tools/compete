@@ -227,9 +227,14 @@ def kill_sessions(config):
 
 
 def status(venue, directory, config):
-    result = subprocess.run(config["status_cmd"], shell=True, cwd=directory, text=True,
-                            stdout=subprocess.PIPE, timeout=30, check=True)
-    board = json.loads(result.stdout)
+    # Fails open (11-30): a broken or empty status_cmd still gives a line with the agents, never silence.
+    try:
+        result = subprocess.run(config["status_cmd"], shell=True, cwd=directory, text=True,
+                                stdout=subprocess.PIPE, timeout=60)
+        board = json.loads(result.stdout or "{}")
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"compete status: {error}", file=sys.stderr)
+        board = {}
     prefix = config["tmux_prefix"]
     agents = config["agents"]
     now, states, working = utc_now(), [], 0
@@ -247,13 +252,20 @@ def status(venue, directory, config):
             states.append(f"{name} {n} actions")
         else:
             states.append(f"{name} " + ("DOWN: usage limit" if limited else "no actions"))
-    prs = board.get("prs_1h")
-    prs_text = f" | PRs last hour: {prs['opened']} opened, {prs['merged']} merged" if prs else ""
+    prs_text = ""
+    for key, label in (("prs_24h", "24h"), ("prs_1h", "last hour")):
+        prs = board.get(key)
+        if prs:
+            prs_text += f" | PRs {label}: {prs['opened']} opened, {prs['merged']} merged"
+    if board.get("rank") is not None:
+        standing = (f"#{board['rank']}, {board['points']:,} pts, "
+                    f"{board['solved']:,} solved, last seen {board['last_seen']}")
+    else:
+        standing = "rank n/a"
     leaders = " ".join(f"#{entry['rank']} {entry['owner']} {entry['points']:,} ({entry['tool']})"
-                       for entry in board["top"][:10])
-    line = (f"{venue} {utc_stamp()}: #{board['rank']}, {board['points']:,} pts, "
-            f"{board['solved']:,} solved, last seen {board['last_seen']} | {leaders} | "
-            f"agents working {working}/{len(agents)} ({'; '.join(states)}){prs_text}")
+                       for entry in board.get("top", [])[:10])
+    line = (f"{venue} {utc_stamp()}: {standing}{prs_text} | " + (f"{leaders} | " if leaders else "") +
+            f"agents working {working}/{len(agents)} ({'; '.join(states)})")
     line = " ".join(line.splitlines())
     with NamedTemporaryFile(mode="w", dir=directory, prefix=".STATUS-",
                             encoding="utf-8", delete=False) as pending:
