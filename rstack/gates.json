@@ -641,33 +641,6 @@
    }
   },
   {
-   "gate": "cs.banned-model",
-   "files": [
-    "harness/cs.py"
-   ],
-   "class": "fail-open",
-   "kind": "tool",
-   "added": "2026-11-03",
-   "why": "Exited when a lane named a banned Claude Science model.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "exited when a lane named a banned Claude Science model",
-   "change": "uses the default model, warned"
-  },
-  {
-   "gate": "paper-search.unavailable",
-   "files": [
-    "harness/paper_search.py"
-   ],
-   "class": "fail-open",
-   "kind": "tool",
-   "added": "2026-11-23",
-   "why": "Every paper source failed or returned an empty response.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "change": "Returns the per-source outcomes and lets the job continue."
-  },
-  {
    "gate": "hook-audit",
    "files": [
     "rstack/tools/hook-audit",
@@ -731,24 +704,6 @@
    "fix": "write SOURCE.md (verbatim statement, Source URL, Version with retrieval date, Locator), then run equivalence.py run RESULT_DIR --statement FILE --producer-model MODEL"
   },
   {
-   "gate": "bughunt.coverage",
-   "files": [
-    "harness/bug_coverage.py"
-   ],
-   "class": "fail-open",
-   "kind": "tool",
-   "added": "2026-11-08",
-   "why": "Refuses recording a bug-hunt round that covers nothing new at that commit.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refuses recording a bug-hunt round that covers nothing new at that commit",
-   "change": "general 11-20: the round is recorded with coverage_repeat and a warning (stdout and the ledger); it does not count toward done, and the lane's next job prompt carries the warning",
-   "fix": "cover new files or a new commit, or record why with the round",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_a_coverage_repeat_is_recorded_with_a_warning"
-   }
-  },
-  {
    "gate": "mem-guard",
    "files": [
     "harness/tools/mem_guard.py"
@@ -764,21 +719,6 @@
    "change": "unchanged",
    "fix": "stream the data, lower the job's peak, or run it on a pod",
    "decided": "general 11-20: keep. the 11-07 M4 reset and the 11-10 m5 freeze killed every lane; it protects the work."
-  },
-  {
-   "gate": "upstream.live-claim",
-   "files": [
-    "harness/upstream.py"
-   ],
-   "class": "fail-open",
-   "kind": "tool",
-   "added": "2026-11-10",
-   "why": "Tell-general refuses a report that calls an unmerged PR \"live\".",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "tell-general refuses a report that calls an unmerged PR \"live\"",
-   "change": "general 11-20: fail-open; tell-general (M4, outside this repo) warns and sends, with the lint's note on the message. Patch at m4:~/.local/state/never-in-the-way-1120/kb-patches/tell-general.patch, not applied",
-   "fix": "say \"open\" or \"merged\" as upstream.py reports it"
   },
   {
    "gate": "friend-reply-gate.py",
@@ -848,36 +788,6 @@
    "change": "new; refuses through the registry",
    "fix": "free space on the run host (venvs, clean clones and caches of finished jobs; unused colima images), or LAUNCH_DISK_FLOOR_GB=N",
    "decided": "general 11-23: keep. a full disk failed jobs, the grades mirror and ledgers overnight; refusing a new job costs less."
-  },
-  {
-   "gate": "agy.auth",
-   "files": [
-    "harness/agent_executor.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-23",
-   "why": "agy lost login-Keychain trust from tmux after a binary update; when direct, tmux and Aqua gui all ask to sign in, record a harness-blocks warn row so the failure is visible.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "direct then tmux only; no harness-blocks warning row on auth failure",
-   "change": "direct -> tmux -> Aqua gui LaunchAgent fallback; writes a fail-open warn row and fails with the clear sign-in message when no route authenticates",
-   "fix": "run `agy` with no arguments in a GUI Terminal to sign in"
-  },
-  {
-   "gate": "x-daily-budget",
-   "files": [
-    "harness/x_budget.py"
-   ],
-   "class": "fail-open",
-   "kind": "tool",
-   "added": "2026-11-29",
-   "why": "X's own daily posting limit hit @rpinho_sci twice on 11-29 after 38 and 34 sent writes in 24 h; one budget (RH_X_DAILY_WRITES, default 27 per rolling 24 h) is counted from the account's own timeline and stops a post or reply with WAIT (exit 11) before grok-post or the API, leaving the approval unused.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "no shared daily write budget; the limit was found by hitting it",
-   "change": "WAIT until <utc>, exit 11, route=budget row; the timeline read, then the ledger count; warns and posts when both fail",
-   "fix": "wait until the time printed, then run the same command again"
   }
  ],
  "exempt": {
@@ -903,7 +813,8 @@
   "rstack/tools/gates_lint.py": "this lint (exit 1 is its finding; it runs in the test suite, not in any work path)",
   "harness/claude_cap.py": "decides pacing and the ceiling; 11-29 it only moves work to an open provider and never refuses (worker_models keeps the job on Claude otherwise)",
   "harness/tools/spec.py": "standalone lane-spec checker run by hand or on a schedule; the round gate that called it was deleted 11-30, so no work waits on it",
-  "harness/auto_grade.py": "grader: reads launcher refusal lines out of a log to grade them ungraded; refuses nothing itself"
+  "harness/auto_grade.py": "grader: reads launcher refusal lines out of a log to grade them ungraded; refuses nothing itself",
+  "harness/cs.py": "Claude Science client: it mentions a connection refusal in prose and exits on unreachable daemons; no gate on a lane (cs.banned-model deleted 11-30)"
  },
  "private_gates": "Gates in the private KB and on the controller are classed in the private audit, not here."
 }

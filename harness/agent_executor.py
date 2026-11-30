@@ -493,18 +493,6 @@ def log_agy_quota(cmd, text):
         print('agent_executor: could not log the agy quota error: {}'.format(exc), file=sys.stderr)
 
 
-def _warn_agy_auth(reason=AGY_UNAUTH):
-    """RULE #1: log a fail-open warning row when no agy route authenticates."""
-    try:
-        here = str(Path(__file__).resolve().parent)
-        if here not in sys.path:
-            sys.path.insert(0, here)
-        import harness_blocks
-        harness_blocks.warn('agy.auth', reason, fix=AGY_SIGN_IN)
-    except Exception:
-        pass
-
-
 def agy_chain(cmd, directory, timeout_seconds=0):
     """Try direct, then tmux, then Aqua gui when agy asks to authenticate.
 
@@ -621,8 +609,7 @@ def run_agy(cmd, directory, output, timeout_seconds=0, effort=''):
 
     Direct first; if agy asks to authenticate, relay through tmux, then a one-shot Aqua LaunchAgent
     (gui/<uid>) that can read the login Keychain. That relay is the same call in another place, never
-    another model. When no route authenticates, log a harness_blocks warn row and fail with a clear
-    sign-in message."""
+    another model. When no route authenticates, fail with a clear sign-in message."""
     route, data, code, signed_out, expired, err, relayed = agy_chain(cmd, directory, timeout_seconds)
     Path(output).write_bytes(data)
     sys.stdout.buffer.write(data)
@@ -634,7 +621,6 @@ def run_agy(cmd, directory, output, timeout_seconds=0, effort=''):
     error = str(result.get('error') or '') if isinstance(result, dict) else ''
     rc = code
     if signed_out or 'authentication' in error.lower():
-        _warn_agy_auth()
         if relayed or not signed_out:
             print('agent_executor: {}; {}'.format(AGY_UNAUTH, AGY_SIGN_IN), file=sys.stderr)
             rc = 77

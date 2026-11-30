@@ -433,7 +433,7 @@ def test_gui_timeout_boots_out_and_kills_agent_tree(tmp_path):
             os.kill(pid, 0)
 
 
-def test_all_agy_routes_failing_gives_clear_message_and_warn_row(tmp_path):
+def test_all_agy_routes_failing_gives_clear_message(tmp_path):
     lctl_log = tmp_path / 'launchctl.jsonl'
     proc = agy_run(tmp_path, KEYCHAIN_AGY, exe_name='agy',
                    FAKE_TMUX_SESSION='1', FAKE_GUI_SESSION='1', SIGNED_OUT='1',
@@ -443,11 +443,6 @@ def test_all_agy_routes_failing_gives_clear_message_and_warn_row(tmp_path):
     assert expected in proc.stderr
     events = [json.loads(line) for line in lctl_log.read_text().splitlines()]
     assert [e['cmd'] for e in events] == ['bootstrap', 'bootout']
-    rows = [json.loads(l) for l in (tmp_path / 'state' / 'harness-blocks.jsonl').read_text().splitlines()]
-    auth_rows = [r for r in rows if r['gate'] == 'agy.auth']
-    assert len(auth_rows) == 1
-    assert auth_rows[0]['class'] == 'fail-open' and auth_rows[0]['outcome'] == 'warn'
-    assert expected in auth_rows[0]['reason']
 
 
 def test_an_agy_result_is_saved_and_an_error_result_fails(tmp_path):

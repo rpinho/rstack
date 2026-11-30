@@ -119,8 +119,7 @@ def test_paper_failure_is_recorded_in_output_and_receipt(tmp_path, monkeypatch, 
     auth = [r.get_header('Authorization') for r in requests
             if 'api.openalex.org' in r.full_url]
     assert auth == ([f'Bearer {key}', None] if rejection else [None])
-    ledger = tmp_path / 'state' / receipt.paper_search.harness_blocks.LEDGER
-    surfaces = [receipt_text, output.out, output.err, ledger.read_text()]
+    surfaces = [receipt_text, output.out, output.err]
     surfaces.extend(r.full_url for r in requests)
     if any(key in surface for surface in surfaces):
         pytest.fail('OpenAlex key found outside the Authorization header', pytrace=False)
@@ -234,42 +233,8 @@ def test_show_unique_id_and_ambiguous_prefix(tmp_path, capsys):
     assert rh.main(['--root', str(tmp_path), 'ideas', 'show', 'missing']) == 2
 
 
-@pytest.mark.parametrize('output,rc', [('{"id":"idea-1","status":"new"}', 0),
-    ('{"id":"idea-1","status":"closed"}', 0), ('not JSON', 0), ('[]', 0),
-    ('{"id":"other","status":"testing"}', 0), ('{"id":"idea-1","status":"testing"}', 2)])
-def test_launch_refuses_unpromoted_before_any_launch_side_effect(tmp_path, output, rc):
-    fake = tmp_path/'rh'
-    fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$FAKE_RH_ARGS"\n'
-                    'printf "%s\\n" "$FAKE_RH_OUTPUT"\nexit "$FAKE_RH_RC"\n')
-    fake.chmod(0o755)
-    args_file = tmp_path/'args'
-    env = dict(os.environ, PATH=str(tmp_path)+os.pathsep+os.environ['PATH'],
-               LAUNCH_IDEA='idea-1', LAUNCH_IDEA_ROOT=str(tmp_path/'isolated root'),
-               FAKE_RH_ARGS=str(args_file), FAKE_RH_OUTPUT=output, FAKE_RH_RC=str(rc),
-               LAUNCH_STATE=str(tmp_path/'jobs'))
-    result = subprocess.run(['zsh', '-f', str(LAUNCH), 'test-job', str(tmp_path/'missing-dir')],
-                            env=env, capture_output=True, text=True)
-    # RULE #1 (11-20): an unpromoted idea is a warning, not a stop; this job then fails on its missing dir.
-    assert result.returncode == 1
-    assert 'not promoted' in result.stderr and 'fail-open' in result.stderr
-    assert args_file.read_text().splitlines() == ['--root', str(tmp_path/'isolated root'), 'ideas', 'show', 'idea-1']
-    assert not (tmp_path/'jobs').exists()
 
 
-@pytest.mark.parametrize('idea', ['', 'idea-1'])
-def test_launch_without_opt_in_or_with_promoted_idea_continues(tmp_path, idea):
-    fake = tmp_path/'rh'
-    fake.write_text('#!/bin/sh\nprintf "%s\\n" called > "$FAKE_RH_ARGS"\n'
-                    'printf \'%s\\n\' \'{"id":"idea-1","status":"testing"}\'\n')
-    fake.chmod(0o755)
-    args_file = tmp_path/'args'
-    env = dict(os.environ, PATH=str(tmp_path)+os.pathsep+os.environ['PATH'], LAUNCH_IDEA=idea,
-               LAUNCH_IDEA_ROOT='', FAKE_RH_ARGS=str(args_file))
-    result = subprocess.run(['zsh', '-f', str(LAUNCH), 'test-job', str(tmp_path/'missing-dir')],
-                            env=env, capture_output=True, text=True)
-    # Deliberate nonexistent working directory stops safely after the optional check.
-    assert result.returncode == 1 and 'REFUSED' not in result.stderr
-    assert args_file.exists() == bool(idea)
 
 
 @pytest.mark.parametrize('gh', ['missing', 'signed-out'])

@@ -7,13 +7,11 @@ Tao's table". A push or an opened PR is activity. So, for a lane with UPSTREAM.j
 
   * lane-yield counts a result only when its link is a merged PR (or a commit) in that repo;
   * `rh lanes upstream` shows open-unmerged N and the oldest one's age;
-  * tell-general refuses a report that calls an unmerged PR "live".
 
 lanes/LANE/UPSTREAM.json:  {"repo": "owner/name", "author": "github-login"}
 
 The PR list is fetched with `gh api` (refresh) and cached beside it as .upstream-prs.json. Readers
-never touch the network (the publish hook may not); a cache older than MAX_AGE_H is a refusal for
-the gate, not a guess.
+never touch the network; a cache older than MAX_AGE_H is not read.
 """
 import datetime as dt
 import json
@@ -138,44 +136,3 @@ def targets(lane, link):
     if cfg is None or not link:
         return False
     return bool(re.match(r'https://github\.com/' + re.escape(cfg['repo']) + r'(/|$)', str(link), re.I))
-
-
-PR_REF = re.compile(r'github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(\d+)|(?<![\w/])#(\d+)\b', re.I)
-TABLE = re.compile(r"\bon\s+Tao[\u2019']?s\s+(?:optimization\s+)?table\b", re.I)   # not "on the table"
-FIX = 'say "PR updated, not merged"'
-X_FIX = 'write "candidate bound for C22b (Tao\'s optimization table), PR open"'
-
-
-def report_lint(text, root, fix=FIX):
-    """Reasons a lane report misstates an unmerged PR as shipped; [] when it does not.
-
-    "live" next to a PR that is not merged fails, and so does "on Tao's table" unless every PR it
-    names is merged. It should say "PR updated, not merged". Only PRs in a lane's cached upstream
-    list are judged, so other uses of "live" pass."""
-    known = {}
-    for lane in lanes_with_upstream(root):
-        data = cached(lane)
-        for p in (data or {}).get('prs', []):
-            known[(data['repo'].lower(), p['number'])] = bool(p.get('merged_at'))
-    repos = {r for r, _ in known}
-    if not repos:
-        return []
-    errors = []
-    for sentence in re.split(r'(?<=[.!?])\s+|\n+', text):
-        refs = []
-        for m in PR_REF.finditer(sentence):
-            if m.group(1):
-                key = (m.group(1).lower(), int(m.group(2)))
-                if key in known:
-                    refs.append(key)
-            else:
-                refs += [(r, int(m.group(3))) for r in repos if (r, int(m.group(3))) in known]
-        unmerged = sorted({n for key, n in [(k, k[1]) for k in refs] if not known[key]})
-        if TABLE.search(sentence) and (unmerged or not refs):
-            errors.append('"on Tao\'s table" is only true once merged{}: {}'.format(
-                ' (#{} not merged)'.format(', #'.join(map(str, unmerged))) if unmerged else
-                ' (name the PR, and only if it merged)', fix))
-        elif unmerged and re.search(r'\blive\b', sentence, re.I):
-            errors.append('#{} {} not merged, so not live: {}'.format(
-                ', #'.join(map(str, unmerged)), 'is' if len(unmerged) == 1 else 'are', fix))
-    return errors

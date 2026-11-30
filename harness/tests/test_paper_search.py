@@ -144,10 +144,6 @@ def test_all_sources_unavailable_warns_and_returns_an_unavailable_answer(monkeyp
     assert 'arXiv: unavailable: empty response' in answer.note
     assert 'Crossref: unavailable: JSONDecodeError' in answer.note
     assert len(answer.tried) == 5
-    row, = ps.harness_blocks.read()
-    assert (row['gate'], row['class'], row['outcome']) == ('paper-search.unavailable', 'fail-open', 'warn')
-    assert 'All paper sources unavailable' in row['reason']
-    assert 'All paper sources unavailable' in capsys.readouterr().err
 
 
 @pytest.mark.parametrize('legacy_cache', [False, True])
