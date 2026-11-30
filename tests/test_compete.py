@@ -293,3 +293,38 @@ def test_agent_with_its_own_start_at_waits_for_it(venue, monkeypatch):
     assert cli("agent", "lts", "c1") == 0
     runs = json.loads((directory / "runs").read_text())
     assert [r[0] for r in runs] == ["claude"] and sum(waits[:-1]) >= 179
+
+
+def test_watch_and_a_waiting_agent_reread_venue_json(venue, monkeypatch):
+    """11-29 (ideas): c1's start_at moved earlier in venue.json while watch ran, and c1 never started."""
+    directory, config, runner, cli, calls = venue
+    clock = datetime(2026, 11, 30, 3, 0, tzinfo=timezone.utc)
+    config["start_at"] = "2026-11-29T04:00:00Z"
+    for agent in config["agents"]:
+        agent["start_at"] = "2026-12-02T01:10:00Z"
+    config["agents"].append({"name": "c1", "executor": "claude", "model": "claude-opus-5-5",
+                             "start_at": "2026-11-30T04:00:00Z"})
+    config["ends"] = "2026-11-30T03:20:00Z"
+    monkeypatch.setitem(runner, "utc_now", lambda: clock)
+    edited = []
+
+    def sleep(seconds):
+        nonlocal clock
+        clock += timedelta(seconds=seconds)
+        if clock >= datetime(2026, 11, 30, 3, 2, tzinfo=timezone.utc) and not edited:
+            moved = json.loads((directory / "venue.json").read_text())
+            moved["agents"][-1]["start_at"] = "2026-11-30T03:05:00Z"
+            (directory / "venue.json").write_text(json.dumps(moved))
+            edited.append(clock)
+    monkeypatch.setitem(runner, "sleep", sleep)
+    assert cli("watch", "lts") == 0
+    started = [args[3] for args in calls("tmux") if args[0] == "new-session"]
+    assert started == ["lts-c1"]
+    # a waiting agent sees the move too
+    clock = datetime(2026, 11, 30, 3, 0, tzinfo=timezone.utc)
+    (directory / "STOP").unlink()
+    edited.clear()
+    monkeypatch.setenv("FAKE_OUTPUTS", '[""]')
+    config["agents"][-1]["start_at"] = "2026-11-30T09:00:00Z"
+    assert cli("agent", "lts", "c1") == 0
+    assert clock < datetime(2026, 11, 30, 3, 10, tzinfo=timezone.utc)

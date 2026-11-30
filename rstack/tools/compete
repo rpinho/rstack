@@ -155,12 +155,20 @@ def run_agent(directory, config, name):
         clone.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["cp", "-cR", str(Path(config["repo"]).expanduser()), str(clone)], check=True)
     room = setup_room(directory, config, name)
-    if primary.get("start_at"):
+    def wait_for():
         # 11-29: an agent can start later than the rest, e.g. Claude agents after the 23:00 ET Claude reset.
-        delay = (start_time(primary["start_at"]) - utc_now()).total_seconds()
-        while delay > 0 and not (directory / "STOP").exists():
-            sleep(min(60, delay))
+        # Re-read each minute, so a start_at moved in venue.json takes effect while the agent waits.
+        nonlocal config, primary
+        while not (directory / "STOP").exists():
+            config = reload(directory, config)
+            primary = next((a for a in config["agents"] if a["name"] == name), primary)
+            if not primary.get("start_at"):
+                return
             delay = (start_time(primary["start_at"]) - utc_now()).total_seconds()
+            if delay <= 0:
+                return
+            sleep(min(60, delay))
+    wait_for()
     home = Path.home()
     path_prefix = f"{home / '.elan/bin'}:{home / 'dev/.bin'}"
     route = primary
@@ -264,12 +272,22 @@ def tell_general(line):
         print(f"compete watch: {error}", file=sys.stderr)
 
 
+def reload(directory, config):
+    """venue.json as it is now; the last good copy when the file is mid-edit or broken. 11-29 (ideas): watch read
+    it once, so a start_at moved while it ran never took effect."""
+    try:
+        return json.loads((directory / "venue.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return config
+
+
 def watch(venue, directory, config):
     stop_file = directory / "STOP"
-    deadline = utc_time(config["ends"]) if config.get("ends") else None
     next_status = utc_now()
     sent_day = None
     while True:
+        config = reload(directory, config)
+        deadline = utc_time(config["ends"]) if config.get("ends") else None
         now = utc_now()
         finished = stop_file.exists() or (deadline is not None and now >= deadline)
         if finished:
