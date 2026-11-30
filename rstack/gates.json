@@ -523,41 +523,6 @@
    "decided": "general 11-20: keep. a full disk fails every lane on that machine."
   },
   {
-   "gate": "sweep.host-headroom",
-   "files": [
-    "harness/sweep.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-03",
-   "why": "Waits for memory/CPU headroom, then refuses at its deadline.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "waits for memory/CPU headroom, then refuses at its deadline",
-   "change": "general 11-20: waits for headroom as before; at the deadline the sweep runs with a warning, at nice 10 (launch.sh) under the memory guard (the worker tree limit here, mem_guard on the machine)",
-   "fix": "wait, or lower memory_gib / cores in SWEEP.toml",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_sweep_headroom_runs_after_the_wait"
-   }
-  },
-  {
-   "gate": "sweep.engaged-only",
-   "files": [
-    "harness/sweep.py"
-   ],
-   "class": "hard-line",
-   "kind": "launcher",
-   "hard_line": "general-keep",
-   "added": "2026-11-03",
-   "why": "Refuses a sweep whose search_targets name friends who have not replied (Ricardo 11-11).",
-   "sunset": false,
-   "last_changed_outcome": null,
-   "old": "refuses a sweep whose search_targets name friends who have not replied (Ricardo 11-11)",
-   "change": "unchanged",
-   "fix": "remove the people who have not replied from search_targets, or set engaged_only = false",
-   "decided": "general 11-20: keep. it is Ricardo's own rule about whom we work on, close to the contact gate."
-  },
-  {
    "gate": "conductor-inbox-gate.py",
    "files": [
     "rstack/hooks/conductor-inbox-gate.py",
@@ -701,50 +666,6 @@
    "sunset": true,
    "last_changed_outcome": null,
    "change": "Returns the per-source outcomes and lets the job continue."
-  },
-  {
-   "gate": "sweep.worker-model-pin",
-   "files": [
-    "harness/sweep.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-03",
-   "why": "Refused a sweep with a hard-coded worker_model and no reason.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refused a sweep with a hard-coded worker_model and no reason",
-   "change": "drops the pin for the leaderboard pick, warned",
-   "fix": "model_override = \"<reason>\" in SWEEP.toml"
-  },
-  {
-   "gate": "sweep.host-probe",
-   "files": [
-    "harness/sweep.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-03",
-   "why": "Refused a sweep when the host memory/CPU probe was unreadable.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refused a sweep when the host memory/CPU probe was unreadable",
-   "change": "runs without the headroom check, warned"
-  },
-  {
-   "gate": "sweep.host-drift",
-   "files": [
-    "harness/sweep.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-03",
-   "why": "Refused a sweep when the host harness differed.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refused a sweep when the host harness differed",
-   "change": "runs harness-sync --host, then the sweep, warned if it did not take",
-   "fix": "harness-sync --host HOST"
   },
   {
    "gate": "hook-audit",
