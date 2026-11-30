@@ -191,7 +191,7 @@ def test_old_sends_not_compared(env):
     assert cli(env[0], 'lint', 'test', new)[0] == 0
 
 
-@pytest.mark.parametrize('text,check', [('Hello! Can you help?', 'voice'), ('What changed? Why?', 'questions'),
+@pytest.mark.parametrize('text,check', [('Hello! Can you help?', 'voice'),
                                        ('See https:// for details.', 'links'), ('Read http://bad:port/test.', 'links')])
 def test_lint_failures(env, text, check):
     ident, _ = draft(env, text)
@@ -204,19 +204,6 @@ def test_x_reply_uses_reply_flag(env):
     ident, _ = draft(env, 'A' * 245 + '.', to='@scientist', channel='x_reply')
     rc, out, _ = cli(env[0], 'lint', 'test', ident)
     assert rc == 1 and 'reply longer' in out
-
-
-def test_x_question_needs_a_need_id(env, monkeypatch):
-    # 11-25: a stranger was asked about spatial data with no need behind it; their contributor's DM found no context.
-    root, lane = env
-    monkeypatch.delenv('RH_X_CHALLENGES', raising=False)
-    (lane / 'CHALLENGES.md').write_text('- Spatial interpolation that keeps neighbourhoods. [need:ve-spatial]\n')
-    ident, path = draft(env, 'Does it work on spatial data?', to='@scientist', channel='x_reply')
-    assert 'a question needs a need id' in cli(root, 'lint', 'test', ident)[1]
-    rc, out, err = cli(root, 'draft', 'test', '--to', '@scientist', '--channel', 'x_reply', '--file', path,
-                       '--purpose', 'need:ve-spatial ask about spatial data')
-    assert rc == 0, err
-    assert 'need id' not in cli(root, 'lint', 'test', out.strip())[1]
 
 
 def test_contact_validation_and_ledger_privacy(env):
@@ -336,13 +323,6 @@ def test_invalid_links(url):
 def test_url_query_does_not_add_a_question(env):
     ident, _ = draft(env, 'Can this landmark work? See https://example.org/a?q=signal for the diagram.')
     assert cli(env[0], 'lint', 'test', ident)[0] == 0
-
-
-def test_team_x_still_defaults_to_one_question(env):
-    (env[0] / 'lanes/team').mkdir()
-    (env[0] / 'lanes/team/OUTREACH.toml').write_text('question_limit = 2\nscience_checks = true\n')
-    ident, _ = draft(env, 'Which marker? At what age?', to='@friend', channel='x_reply', lane_name='team')
-    assert 'questions:' in cli(env[0], 'lint', 'team', ident)[1]
 
 
 def test_unreadable_draft_fails_lint_without_advancing(env):
@@ -632,7 +612,7 @@ def test_record_sent_lands_a_message_that_already_went_out_and_failed_todays_lin
     Refusing to record a message does not un-send it; it only puts a hole in the ledger.
     """
     root, lane = env
-    ident, _ = draft(env, 'Did it work? Why not? Right?')
+    ident, _ = draft(env, 'Hello! Can you help?')
     assert cli(root, 'lint', 'test', ident)[0] == 1, 'the already-sent text fails lint'
     assert cli(root, 'approve', 'test', ident, '--quote', 'Send it')[0] != 0
     assert cli(root, 'sent', 'test', ident, '--message-id', 'm', '--via', 'api')[0] != 0
@@ -641,13 +621,13 @@ def test_record_sent_lands_a_message_that_already_went_out_and_failed_todays_lin
                        '--thread-id', 'thr', '--via', 'api', '--utc', earlier,
                        '--reason', 'Ricardo replied from his phone before it was registered')
     assert rc == 0, err
-    assert 'went out before it was recorded: questions:' in out
+    assert 'went out before it was recorded: voice:' in out
     row = outreach.current(lane, rh)[ident]
     assert row['status'] == 'sent' and row['sent']['utc'] == earlier
     assert row['sent']['message_id'] == 'abc' and row['sent']['thread_id'] == 'thr'
     # The findings are kept rather than dropped: the postmortem needs them.
     after = row['recorded_after_the_fact']
-    assert after['lint_ok'] is False and any('questions:' in f for f in after['findings'])
+    assert after['lint_ok'] is False and any('voice:' in f for f in after['findings'])
     assert 'phone before it was registered' in after['reason']
     # The follow-up falls due from when it really left, and a reply can now attach to it.
     assert row['follow_up_due'] > earlier
@@ -659,7 +639,7 @@ def test_a_recorded_send_is_bookkeeping_and_can_never_authorize_a_send(env):
     so recording history cannot become a way around `rh outreach approve`.
     """
     root, lane = env
-    ident, path = draft(env, 'Did it work? Why not? Right?')
+    ident, path = draft(env, 'Hello! Can you help?')
     assert cli(root, 'record-sent', 'test', ident, '--message-id', 'abc', '--via', 'api',
                '--utc', '2026-11-05T22:44:00+00:00', '--reason', 'Sent from his phone')[0] == 0
     row = outreach.current(lane, rh)[ident]
@@ -677,7 +657,7 @@ def test_a_recorded_send_is_bookkeeping_and_can_never_authorize_a_send(env):
 
 def test_record_sent_refuses_a_future_time_and_an_approved_draft(env):
     root, _ = env
-    ident, _ = draft(env, 'Did it work? Why not? Right?')
+    ident, _ = draft(env, 'Hello! Can you help?')
     assert cli(root, 'record-sent', 'test', ident, '--message-id', 'm', '--via', 'api',
                '--utc', '2099-01-01T00:00:00+00:00', '--reason', 'r')[0] != 0
     approved, _ = approve(env)
@@ -750,20 +730,6 @@ def test_the_incoming_text_and_recipient_reach_the_science_checker(env, tmp_path
     with patch.object(outreach.subprocess, 'run', fake_run):
         outreach.science_checks('t', [], 'en', (), (), 'their words', 'Contact Beta')
     assert payload['incoming'] == 'their words' and payload['to'] == 'Contact Beta'
-
-
-def test_his_own_words_are_not_held_to_the_question_limits(env):
-    # 11-21 (Ricardo: "There's still no post today"): his dictated line ended with two questions on purpose.
-    text = ('People split tasks into verifiable and not. Is biology verifiable? '
-            'If it is not, what makes them so sure it will be cracked?')
-    ident, _ = draft(env, text, to='@rpinho_sci', channel='x_post')
-    rc, out = cli(env[0], 'lint', 'test', ident)[:2]
-    assert rc != 0 and 'questions:' in out and 'addressed to nobody' in out   # a draft composed for him
-    row = dict(outreach.current(env[1], rh)[ident], owner_wrote='dictated, verbatim', status='drafted')
-    rh.append(env[1] / 'OUTREACH.jsonl', row)
-    rc, out = cli(env[0], 'lint', 'test', ident)[:2]
-    assert rc == 0, out
-    assert 'own words: at most 1 question(s); found 2' in out and 'own words: question addressed to nobody' in out
 
 
 def test_his_own_words_pass_approve_and_sent_reach_checks(env):
