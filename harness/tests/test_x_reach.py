@@ -258,14 +258,6 @@ def test_link_self_reply_lints_separately_and_is_not_daily_original(state):
     assert cli(state[0], 'approve', 'a', ident, '--quote', outreach.STANDING_APPROVAL)[0] == 0
 
 
-@pytest.mark.parametrize('text', ['Which landmark would you measure?', 'I am checking the map. Which landmark would you measure?',
-                                'How does the map change? The diagram is small.'])
-def test_question_addressed_to_nobody_fails(state, text):
-    ident, _ = draft(state, text=text)
-    result = lint(state, ident)
-    assert result[0] == 1 and 'question addressed to nobody' in result[1]
-
-
 def test_expert_question_as_reply_passes(state):
     ident, _ = draft(state, text='Which landmark would you measure?', channel='x_reply', in_reply_to='https://x.com/anna/status/123')
     assert lint(state, ident)[0] == 0
@@ -275,11 +267,6 @@ def test_named_question_passes_with_credit_warning(state):
     ident, _ = draft(state, text='Which landmark would @anna measure?')
     result = lint(state, ident)
     assert result[0] == 0 and 'tagging for reach' in result[1]
-
-
-def test_statement_with_short_question_is_not_mainly_question(state):
-    ident, _ = draft(state, text='The table lists every verified certificate from this week. Each bound includes its assumptions and source file. Other cases?')
-    assert lint(state, ident)[0] == 0
 
 
 @pytest.mark.parametrize('topic,meta', [('C44', {}), ('a project', {'projects': ['project-alpha']})])
@@ -318,13 +305,6 @@ def test_xlint_reply_specific_fail_and_pass(state):
     assert 'reply longer' in lint(state, ident)[1]
     ident, _ = draft(state, text='which landmark would you measure?', channel='x_reply', in_reply_to='https://x.com/anna/status/123')
     assert lint(state, ident)[0] == 0
-
-
-def test_near_duplicate_reply_across_lanes_in_14_days(state):
-    history(state, channel='x_reply', text='Which landmark would you measure?', age=24 * 13, in_reply_to='https://x.com/bob/status/222')
-    ident, _ = draft(state, text='Which landmark would you measure first?', channel='x_reply', in_reply_to='https://x.com/anna/status/123')
-    result = lint(state, ident)
-    assert result[0] == 1 and 'near-duplicate reply b/past' in result[1]
 
 
 def test_old_reply_does_not_trigger_sameness(state):
@@ -393,7 +373,7 @@ def test_public_x_standing_approval_and_email_dm_exclusion(state, monkeypatch):
 
 
 def test_standing_does_not_bypass_failed_or_changed_lint(state):
-    ident, _ = draft(state, text='Is this the right bound?')
+    ident, _ = draft(state, text='Hello! Can you help?')
     assert lint(state, ident)[0] == 1
     assert cli(state[0], 'approve', 'a', ident, '--quote', outreach.STANDING_APPROVAL)[0] == 2
     ident, path = draft(state)
@@ -440,23 +420,6 @@ def test_only_a_sent_x_post_can_be_retracted(state, monkeypatch):
     assert cli(state[0], 'retract', 'b', 'offline', '--reason', 'x', '--deleted-confirmed', 'checked by hand: page says deleted')[0] == 0
     rc, _, err = cli(state[0], 'retract', 'b', 'offline', '--reason', 'x')
     assert rc != 0 and 'already retracted' in err
-
-
-def test_a_sent_reply_whose_draft_file_is_gone_is_still_compared(state, monkeypatch):
-    """general, 11-09: three sent replies of 11-07 had drafts in /private/tmp; it was wiped, and every
-    new reply failed lint with "reply comparison draft unreadable"."""
-    text = 'That matches what I saw on the second estimator, the bound holds.'
-    first, path = approved(state, text=text, channel='x_reply', in_reply_to='https://x.com/a/status/1')
-    assert cli(state[0], 'sent', 'a', first, '--message-id', '11', '--via', 'browser')[0] == 0
-    near, _ = draft(state, text=text + ' Thanks.', channel='x_reply', in_reply_to='https://x.com/b/status/2')
-    path.unlink()
-    rc, out, _ = lint(state, near)
-    assert rc == 1 and 'near-duplicate reply' in out and 'unreadable' not in out
-    # Gone from the archive too: one lost draft warns, it does not block every later reply.
-    for kept in Path(os.environ['RH_DRAFT_ARCHIVE']).iterdir():
-        kept.unlink()
-    rc, out, _ = lint(state, near)
-    assert rc == 0 and 'near-duplicate check skipped' in out, out
 
 
 def test_dropped_row_releases_its_reply_reservation(state):

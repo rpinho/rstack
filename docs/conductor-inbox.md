@@ -6,8 +6,7 @@ it is not a prediction of savings for every deployment.
 
 A request to “message less” is easy to forget. Prefer the enforcement hierarchy:
 architecture, compiler checks, CI/lint, bot rules, then prose. This inbox moves
-the wake decision into scripts: peers file messages, a tool-boundary hook denies
-direct conductor messages, and a background watcher wakes the conductor only
+the wake decision into scripts: peers file messages, and a background watcher wakes the conductor only
 when an escalation marker appears. Routine status stays in each peer's handoff.
 
 ## Install for the current conductor
@@ -27,22 +26,17 @@ Alternatively pass the conductor's PID as the single argument. Set
 transport needs an adapter; this is not a universal agent messaging interface.
 
 Installation creates the inbox, links `tell-conductor` and the compatibility alias
-`tell-general` into `$HOME/.local/bin`, links the gate into `$HOME/.claude/hooks`,
-and merges a `SendMessage` PreToolUse hook into `$HOME/.claude/settings.json`.
-Unrelated settings/hooks are retained. Existing unrelated files at link destinations
+`tell-general` into `$HOME/.local/bin`. Existing unrelated files at link destinations
 are refused. Nothing is installed or started merely by cloning the repository.
 
 It records the socket in `conductor.addr`, writes the `conductor-inbox` watcher
-rule, establishes the watcher's baseline, and pipe-tests denial by name and address.
-The printed exports must be set in both conductor and peer shells. Installed hook
-configuration embeds the selected state directory and conductor name, so the hook
-does not depend on the peer's environment. Restart peer CLI sessions if their host
-only loads hook settings at startup. The repository must remain at its installed
+rule, and establishes the watcher's baseline.
+The printed exports must be set in both conductor and peer shells. The repository must remain at its installed
 location because the installed commands are symlinks.
 
 **Re-run the installer from the new conductor session after every restart**, or
 pass its new PID. The socket changes on restart. Reinstallation updates the
-address and existing inbox hook without duplicating it or clearing the inbox.
+address without clearing the inbox.
 Restart/re-arm the background watcher with the printed exports as well.
 
 ## Configure
@@ -50,7 +44,7 @@ Restart/re-arm the background watcher with the printed exports as well.
 | Variable | Default / meaning |
 |---|---|
 | `CONDUCTOR_INBOX_DIR` | `$XDG_STATE_HOME/conductor-inbox`, or `$HOME/.local/state/conductor-inbox`; use an absolute path shared by peers and conductor. |
-| `CONDUCTOR_NAME` | `conductor`; exact name denied by the hook, also when followed by a display annotation. |
+| `CONDUCTOR_NAME` | `conductor`; the name peers file messages for. |
 | `CONDUCTOR_HUMAN_KIND` | `human`; optional additional escalation keyword for compatibility with a local caller's terminology. The public `human` spelling always works. |
 | `CONDUCTOR_SOCKET_DIR` | `/tmp/cc-socks`; installer socket discovery only. |
 | `CONDUCTOR_QUARANTINE_TERMS` | Unset: nothing is quarantined. A file of terms, one per line (`#` comments). A message matching one is kept out of the conductor's context: the full text goes to `quarantine/` under the inbox (mode 600) and the row carries the sender's `--summary`, the path and a count of matched terms, never the terms. The kind is kept, so a wake still happens. A configured file that cannot be read quarantines every message. |
@@ -60,7 +54,7 @@ Restart/re-arm the background watcher with the printed exports as well.
 | `CLAUDE_SESSION_NAME` | Default sender; falls back to the current directory basename. Override with `--from NAME`. |
 
 Choose a unique state directory for each conductor. All participants must use the
-same settings; a single installation protects one conductor at a time.
+same settings; a single installation serves one conductor at a time.
 
 ## Peers file; the conductor batches
 
@@ -77,10 +71,7 @@ Every command appends one UTF-8 JSON row (`utc`, `from`, `kind`, `text`, plus
 with anything that might be quarantined, so the conductor can act on the pointer. `fyi` creates no wake file. `decision`, `human`, the configured
 human alias, and `break` also create a unique file under `wake/`. The first 200
 characters are copied into the marker. Scripts never send a peer message or
-connect to the socket. The gate denies the configured conductor name and recorded
-address, with or without `uds:` and with display annotations; other targets and
-other tool types pass through. Messages from the conductor to peers pass through.
-
+connect to the socket. 
 The conductor first reads its backlog, then runs this as a **background shell
 task** whose completion notification wakes the session:
 
@@ -99,9 +90,7 @@ maintenance and re-baseline before resuming.
 
 ## Limits
 
-The PreToolUse boundary enforces this policy only in a host that honors these
-hooks. A different messaging tool, an unconfigured peer or direct socket access
-can bypass it. Peers can also misclassify routine updates as escalations. Keep the
+Nothing stops a peer from messaging the conductor directly (the SendMessage hook was deleted 11-30); the CLI is the supported path. Peers can also misclassify routine updates as escalations. Keep the
 inbox local and access-controlled; it contains message text. This port does not
 add a service, automatic inbox acknowledgement, retention policy, user approvals
 or a background process. The CLI writes a durable inbox row before its marker;

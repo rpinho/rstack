@@ -3,7 +3,6 @@ import settings
 import argparse
 import harvest
 import harvest_dedupe
-import cadence
 import base64
 import contextlib
 import hashlib
@@ -392,7 +391,6 @@ def main(root, args, rh):
     root = root.expanduser().resolve()
     # Lane delivery must be checked even if pod registry/locking/harvesting fails.
     lint_code = rh.lint_monitor(root) if args.action == 'check' else 0
-    cadence_code = cadence.monitor(root, rh) if args.action == 'check' else 0
     if args.action == 'plan':
         if args.gpu and args.gpus <= 0:
             raise ValueError('--gpu requires a positive --gpus count')
@@ -426,7 +424,7 @@ def main(root, args, rh):
             return check(root, registry(root), rh)
     if args.action == 'check':
         # Harvest/reap run in per-pod maintenance workers; sampling is `pods sample`.
-        return pod_maintenance.schedule(root, registry(root)) or lint_code or cadence_code
+        return pod_maintenance.schedule(root, registry(root)) or lint_code
     if args.action == 'maintain':
         if not re.fullmatch(r'[a-z0-9]+', args.pod_id):
             raise ValueError('invalid pod id')

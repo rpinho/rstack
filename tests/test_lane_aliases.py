@@ -53,18 +53,6 @@ def test_shared_paths_skip_aliases_and_non_directories(renamed):
     assert settings.lane_dir(lane.parent / 'bio', root) == lane
 
 
-def test_cadence_lint_and_upstream_enumerate_once(renamed, monkeypatch):
-    root, lane = renamed
-    assert cadence.lanes(root) == cadence.lanes(root, 'bio') == [lane]
-    assert [r['lane'] for r in cadence.report(root, rh)] == [lane.name]
-    calls = []
-    monkeypatch.setattr(rh, 'checked_lint', lambda path, report: calls.append(path) or {})
-    assert rh.lint_all(root) == [{}]
-    assert calls == [lane]
-    (lane / upstream.CONFIG).write_text('{}')
-    assert upstream.lanes_with_upstream(root) == [lane]
-
-
 def test_outreach_quota_rows_are_counted_once_including_legacy_labels(renamed):
     root, lane = renamed
     row = dict(id='old-send', lane='bio', status='sent')

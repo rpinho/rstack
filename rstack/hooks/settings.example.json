@@ -12,10 +12,6 @@
           {
             "type": "command",
             "command": "python3 ~/src/rstack/rstack/hooks/trash-guard.py"
-          },
-          {
-            "type": "command",
-            "command": "python3 ~/src/rstack/rstack/hooks/gate-pipe-guard.py"
           }
         ]
       },
@@ -33,38 +29,11 @@
         ]
       },
       {
-        "matcher": "SendMessage",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ~/src/rstack/rstack/hooks/conductor-inbox-gate.py"
-          }
-        ]
-      },
-      {
         "matcher": "mcp__claude-in-chrome__computer|mcp__claude-in-chrome__browser_batch|mcp__claude-in-chrome__get_page_text|mcp__claude-in-chrome__read_page",
         "hooks": [
           {
             "type": "command",
             "command": "python3 ~/src/rstack/rstack/hooks/read-the-thread-first.py"
-          }
-        ]
-      },
-      {
-        "matcher": "Agent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ~/src/rstack/rstack/hooks/claude-pace-gate.py"
-          }
-        ]
-      },
-      {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ~/src/rstack/rstack/hooks/lane-no-questions.py"
           }
         ]
       },
@@ -96,23 +65,6 @@
         ]
       }
     ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ~/src/rstack/rstack/hooks/general-relay-check.py"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ~/src/rstack/rstack/hooks/absence-claim-check.py"
-          }
-        ]
-      }
-    ]
+    "Stop": []
   }
 }

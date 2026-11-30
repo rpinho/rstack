@@ -27,7 +27,6 @@ def lab(tmp_path, monkeypatch):
         (lane / 'INTAKE.toml').write_text('keywords = ["evaluation"]\n')
     (root / 'control.md').write_text('Synthetic control evidence.\n')
     monkeypatch.setattr(rh, 'taste_models', lambda: ('fixture-judge',))
-    monkeypatch.setattr(rh.cadence, 'lint', lambda *a, **kw: [])
     return root
 
 

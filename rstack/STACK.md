@@ -124,10 +124,7 @@ goes stale or a process exits, which replaced an overnight watcher that took abo
 
 **Keeping X access accountable.** A daily `x-usage-reconcile` (**here**) compares X's per-day Post
 consumption with the gated wrapper's allowed calls and returned items, alerting once per unexplained
-day. A daily `fleet-lint` (**here**) lists sessions and launchd agents across configured hosts and
-reports agent PATHs that bypass the wrapper, sessions outside the harness and installed copies that
-differ from the repo. It reports only; host configuration and scheduling remain operator steps.
-Both tools live in [`tools/`](tools/).
+day. (`fleet-lint` was deleted 11-30: it listed what nobody read.) The tool lives in [`tools/`](tools/).
 
 **Keeping rented compute bounded.** Pod checks every 15 minutes, utilisation sampling every 5, and
 result harvesting every minute before a deadline, so results reach the Mini before a pod ends

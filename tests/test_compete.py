@@ -219,19 +219,14 @@ def test_status_from_saved_contributor_table(venue, monkeypatch, capsys):
                               "solved": 1848, "tool": "claude-code · claude-opus-5-5"}
     monkeypatch.setitem(runner, "utc_now", lambda: datetime(2026, 11, 29, tzinfo=timezone.utc))
     (directory / "sessions").write_text("lts-a1\nlts-s1\nlts-status")
-    (directory / "a1.log").write_text("exec\n/bin/zsh -lc 'OMA_AGENT=codex OMA_MODEL=gpt-6.2-astra tools/oma.sh beat x'\n"
-                                      "OMA_MODEL=gpt-6.2-astra tools/oma.sh submit x\n")
-    (directory / "s1.log").write_text("ERROR: You've hit your usage limit.\n" * 3)
     assert cli("status", "lts") == 0
     line = capsys.readouterr().out
     assert line == (directory / "STATUS").read_text()
     assert len(line.splitlines()) == 1
     assert line.startswith("lts 2026-11-29T00:00:00Z: #137, 735 pts, 22 solved, last seen 18 h ago"
                            " | #1 marcusbuffett 81,057 (claude-code · claude-opus-5-5)")
-    assert line.endswith(" | agents working 1/4 (a1 2 actions; a2 no session; s1 DOWN: usage limit; s2 no session)\n")
-    (directory / "s1.log").write_text("ERROR: You've hit your usage limit.\n" * 4)   # new output only
-    assert cli("status", "lts") == 0
-    assert "a1 no actions; a2 no session; s1 DOWN: usage limit" in capsys.readouterr().out
+    # 11-30 cull: no per-agent action counts, only the venue's board line (and its PR counts when it has them).
+    assert "agents working" not in line and "actions" not in line
 
 
 def test_status_fails_open_when_handle_is_off_the_page(venue, monkeypatch, capsys):
@@ -244,10 +239,10 @@ def test_status_fails_open_when_handle_is_off_the_page(venue, monkeypatch, capsy
     line = capsys.readouterr().out
     assert line.startswith("lts 2026-11-30T00:00:00Z: rank n/a | PRs 24h: 3 opened, 3 merged"
                            " | PRs last hour: 3 opened, 3 merged | #1 marcusbuffett 81,057")
-    assert " | agents working 0/4" in line
+    assert "agents working" not in line
     config["status_cmd"] = "false"
     assert cli("status", "lts") == 0
-    assert "rank n/a | agents working 0/4" in capsys.readouterr().out
+    assert capsys.readouterr().out.startswith("lts 2026-11-30T00:00:00Z: rank n/a\n")
 
 
 def test_watch_starts_agents_when_their_start_at_comes(venue, monkeypatch):

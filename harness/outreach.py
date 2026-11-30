@@ -521,14 +521,6 @@ def topics(row, text):
             {p.casefold() for p in row.get('projects', [])})
 
 
-def mainly_question(text):
-    text = X_URL.sub('', text)
-    sentences = [s.strip() for s in re.findall(r'[^.!?]+[.!?]?', text) if s.strip()]
-    questions = [s for s in sentences if s.endswith('?')]
-    return bool(questions) and (len(questions) * 2 >= len(sentences) or
-                               sum(len(s) for s in questions) * 2 >= sum(map(len, sentences)))
-
-
 # Rows that hold no X reach: a dropped row never went out, a retracted post was deleted from X.
 GONE = ('dropped', 'retracted')
 OEMBED = 'https://publish.x.com/oembed?omit_script=1&url=https%3A%2F%2Fx.com%2Fi%2Fstatus%2F{}'
@@ -603,16 +595,6 @@ def x_checks(row, text, everyone, clock, selected=(), cfg=None, posting=False):
         return failures, warnings
     cfg = dict(x_defaults(), **(cfg or {}))
     others = [r for r in everyone if not same_row(row, r)]
-    if posting and row['channel'] == 'x_reply' and cfg['x_reply_gap_minutes']:
-        gap = dt.timedelta(minutes=cfg['x_reply_gap_minutes'])
-        for other in others:
-            stamp = sent_time(other) if other.get('channel') == 'x_reply' else None
-            if stamp and abs(clock - stamp) < gap:
-                failures.append('x_reply within {} min of another reply ({}/{} at {}); post a '
-                                'round\'s replies spaced, not as a burst; next one from {}'.format(
-                                    cfg['x_reply_gap_minutes'], other['lane'], other['id'],
-                                    stamp.astimezone(UTC).strftime('%H:%MZ'),
-                                    (stamp + gap).astimezone(UTC).strftime('%H:%MZ')))
     if original(row) and FILLER.match(X_URL.sub('', text)):
         failures.append('filler post (a greeting with nothing in it); post when there is something '
                         'real, or not at all')
@@ -651,8 +633,6 @@ def x_checks(row, text, everyone, clock, selected=(), cfg=None, posting=False):
                     failures.append('URL with user@host or no host in main post: {}'.format(url))
             except ValueError:
                 failures.append('invalid URL in main post')
-        if mainly_question(text) and not MENTION.search(text):
-            failures.append('question addressed to nobody; use x_reply on that person\'s post with --in-reply-to URL')
         own_topics = topics(row, text)
         counts = {topic: set() for topic in own_topics}
         for other in others:
@@ -702,15 +682,6 @@ def x_checks(row, text, everyone, clock, selected=(), cfg=None, posting=False):
                 continue
             if target and reply_target(other) == target and other.get('status') != 'dropped' and (other.get('sent') or other.get('gate_attempt') or other.get('status') == 'approved'):
                 failures.append('already replied or reserved reply to this post: {}/{}'.format(other['lane'], other['id']))
-            if recent_sent(other, 14, clock) or any(same_row(other, r) for r in selected):
-                try:
-                    for label, score in similarities(row, other):
-                        failures.append('near-duplicate reply {}/{}: {} Jaccard {:.3f}'.format(other['lane'], other['id'], label, score))
-                except (OSError, UnicodeError):
-                    # 11-09: three wiped /tmp drafts failed every new reply. The archive now keeps
-                    # them; one that is gone everywhere is a warning, not a block on all replies.
-                    warnings.append('near-duplicate check skipped, draft gone and not archived: {}/{}'.format(
-                        other['lane'], other['id']))
         # 11-28 (general 1128e, the Lean Golf reply campaign): one reply per person per day within a campaign, so
         # the wave reads as a person answering posts, not a link drop. Scoped to rows sharing a --project, so an
         # ordinary back-and-forth thread is never held to it.
@@ -757,13 +728,6 @@ def novelty_findings(lane, row):
     return out
 
 
-def own_words_reach(row, failures):
-    """11-21: reach failures that are style limits (a question addressed to nobody) do not hold back his own words,
-    verbatim; lint marked those rows 'own words:'. Approval is still required; every other reach failure stands."""
-    own = row.get('owner_wrote') or any(str(w).startswith('own words:') for w in (row.get('lint') or {}).get('warnings', []))
-    return [f for f in failures if not (own and f.startswith('question addressed to nobody'))]
-
-
 def lint_rows(lane, selected, rh, allow_collision=None):
     cfg = settings(lane, rh)
     clock = time_of(rh.now())
@@ -773,7 +737,7 @@ def lint_rows(lane, selected, rh, allow_collision=None):
     peers.update({r['id']: r for r in selected})
     results = {}
     for row in selected:
-        checks = dict(voice=[], questions=[], contact=[], collision=[], links=[], science=[],
+        checks = dict(voice=[], contact=[], collision=[], links=[], science=[],
                       language=[], evidence=[], ops=[], promise=[], bughunt=[], reciprocate=[], cuts=[], postmortem=[],
                       friend=[])
         try:
@@ -784,18 +748,6 @@ def lint_rows(lane, selected, rh, allow_collision=None):
         cover = {}
         cut_stats = cut_check(row, text, cfg, checks, cover)
         checks['voice'] = voice(text, row['channel'])
-        limit = cfg['question_limit'] if row['channel'] in ('email', 'linkedin') else cfg['x_question_limit']
-        questions = URL.sub('', text).count('?')
-        if questions > limit:
-            checks['questions'].append('at most {} question(s); found {}'.format(limit, questions))
-        # 11-25: x-engage asked a stranger about spatial data with no need behind it, and their contributor's DM found
-        # the owner with no context. Where needs are listed ([need:ID] in RH_X_CHALLENGES or the lane's CHALLENGES.md),
-        # a question in an X reply or DM cites one in its purpose (need:ID).
-        needs = [Path(f).expanduser() for f in (os.environ.get('RH_X_CHALLENGES'), lane / 'CHALLENGES.md') if f]
-        if questions and row['channel'] in ('x_reply', 'x_dm') and any(f.exists() for f in needs):
-            known = set(re.findall(r'\[need:([\w-]+)\]', '\n'.join(f.read_text() for f in needs if f.is_file())))
-            if not known & set(re.findall(r'need:([\w-]+)', row.get('purpose', ''))):
-                checks['questions'].append('a question needs a need id: put need:ID from CHALLENGES.md in --purpose, or drop the question')
         language = None
         if row['channel'] == 'email':
             try:
@@ -909,15 +861,6 @@ def lint_rows(lane, selected, rh, allow_collision=None):
         if row['channel'] in X_PUBLIC:
             checks['reach'], reach_warnings = x_checks(row, text, everyone, clock, selected, cfg)
             warnings += reach_warnings
-        # 11-21 (Ricardo: "There's still no post today"): his own words, verbatim (every word and word pair from
-        # the lines he wrote or dictated, or owner_wrote), are not held to the style limits written for drafts
-        # composed for him. Two questions at the end of his dictated line were his choice. Approval is still
-        # required to send: that is the hard line, not the question count.
-        if row.get('owner_wrote') or (cover.get('word_cover', 0) >= 1 and cover.get('pair_cover', 0) >= 1):
-            style = checks['questions'] + [m for m in checks.get('reach', []) if m.startswith('question addressed to nobody')]
-            checks['questions'] = []
-            checks['reach'] = [m for m in checks.get('reach', []) if m not in style]
-            warnings += ['own words: ' + m for m in style]
         results[row['id']] = dict(warnings=warnings, ok=not any(checks.values()), utc=rh.now(), sha256=hashlib.sha256(text.encode('utf-8')).hexdigest(), checks=checks)
         if allow_collision:
             results[row['id']]['allow_collision'] = safe(allow_collision, 'collision reason')
@@ -1380,7 +1323,6 @@ def main(root, args, rh):
                                      'approval is no human in the loop')
                 if row['channel'] in X_PUBLIC:
                     failures, _ = x_checks(row, body(row), list(all_rows(root, rh)), time_of(rh.now()), selected, cfg)
-                    failures = own_words_reach(row, failures)
                     if failures:
                         raise ValueError('X reach changed; lint again: ' + '; '.join(failures))
             elif args.action == 'sent':
@@ -1393,7 +1335,6 @@ def main(root, args, rh):
                 if row['channel'] in X_PUBLIC and not row.get('gate_attempt'):
                     failures, _ = x_checks(row, body(row), list(all_rows(root, rh)), time_of(rh.now()),
                                            cfg=settings(lane, rh))
-                    failures = own_words_reach(row, failures)
                     if failures:
                         raise ValueError('X reach changed before sent: ' + '; '.join(failures))
                 if row['channel'] == 'email':

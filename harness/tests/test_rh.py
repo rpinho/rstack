@@ -79,9 +79,6 @@ class HarnessTests(unittest.TestCase):
         self.assertIn('not gpt-6.1-sol', out)
     def setUp(self):
         # These tests exercise pre-cadence lint checks; bootstrap must not depend on wall time.
-        cadence_check = patch.object(rh.cadence, 'lint', return_value=[])
-        cadence_check.start()
-        self.addCleanup(cadence_check.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
@@ -601,9 +598,6 @@ class PodTests(unittest.TestCase):
         monitor = patch.object(rh, 'lint_monitor', return_value=0)
         monitor.start()
         self.addCleanup(monitor.stop)
-        cadence_monitor = patch.object(rh.cadence, 'monitor', return_value=0)
-        cadence_monitor.start()
-        self.addCleanup(cadence_monitor.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)

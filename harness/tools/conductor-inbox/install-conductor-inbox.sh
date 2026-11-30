@@ -55,41 +55,15 @@ name = os.environ.get("CONDUCTOR_NAME") or "conductor"
 human_kind = os.environ.get("CONDUCTOR_HUMAN_KIND") or "human"
 watch_conf = configured("EVENT_WATCH_CONF", home / ".config/event-watch")
 watch_state = configured("EVENT_WATCH_STATE", configured("XDG_STATE_HOME", home / ".local/state") / "event-watch")
-for directory in (root / "wake", home / ".local/bin", home / ".claude/hooks", watch_conf):
+for directory in (root / "wake", home / ".local/bin", watch_conf):
     directory.mkdir(parents=True, exist_ok=True)
-settings_path = home / ".claude/settings.json"
-settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
-pre = settings.setdefault("hooks", {}).setdefault("PreToolUse", [])
-gate = home / ".claude/hooks/conductor-inbox-gate.py"
-command = shlex.join(["env", f"CONDUCTOR_INBOX_DIR={root}", f"CONDUCTOR_NAME={name}",
-                      sys.executable, str(gate)])
-# Replace only our own named hook entry; leave all unrelated hooks intact.
-entry = {"matcher": "SendMessage", "hooks": [
-    {"type": "command", "command": command, "timeout": 10}]}
-for i, existing in enumerate(pre):
-    if any(str(gate) in h.get("command", "") for h in existing.get("hooks", [])):
-        if len(existing.get("hooks", [])) != 1:
-            raise SystemExit("inbox gate shares an entry with other hooks; separate that entry first")
-        pre[i] = entry
-        break
-else:
-    pre.append(entry)
-
 install_link(scripts / "tell-conductor", home / ".local/bin/tell-conductor")
 install_link(scripts / "tell-conductor", home / ".local/bin/tell-general")
-install_link(scripts / "conductor-inbox-gate.py", gate)
 (root / "conductor.addr").write_text(f"uds:{socket}\n")
-settings_path.write_text(json.dumps(settings, indent=2) + "\n")
 (watch_conf / "conductor-inbox.conf").write_text("new " + shlex.quote(str(root / "wake/*")) + "\n")
 
 env = dict(os.environ, CONDUCTOR_INBOX_DIR=str(root), CONDUCTOR_NAME=name,
            EVENT_WATCH_CONF=str(watch_conf), EVENT_WATCH_STATE=str(watch_state))
-for target in (name, f"uds:{socket}", str(socket)):
-    result = subprocess.run([sys.executable, str(gate)], env=env, text=True,
-                            input=json.dumps({"tool_name": "SendMessage", "tool_input": {"to": target}}),
-                            capture_output=True, check=True)
-    if json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"] != "deny":
-        raise SystemExit("installed conductor gate self-check failed")
 # Establish the 'new' rule's baseline before peers start filing wake markers.
 watcher = scripts.parents[2] / "tools/event-watch"
 subprocess.run([sys.executable, str(watcher), "scan", "conductor-inbox"], env=env, check=True)

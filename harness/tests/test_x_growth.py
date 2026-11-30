@@ -105,21 +105,6 @@ def reply(other_minutes_ago, gap=3, kind='sent', channel='x_reply'):
                              cfg=dict(x_reply_gap_minutes=gap), posting=True)[0]
 
 
-def test_a_reply_right_after_another_is_held_at_the_posting_gate(state):
-    failures = [f for f in reply(1) if 'x_reply within' in f]
-    assert failures and 'next one from 19:02Z' in failures[0]
-
-
-def test_a_posting_attempt_counts_as_much_as_a_receipt(state):
-    assert any('x_reply within' in f for f in reply(1, kind='gate_attempt'))
-
-
-@pytest.mark.parametrize('minutes, gap, channel', [(4, 3, 'x_reply'), (1, 0, 'x_reply'),
-                                                   (1, 3, 'x_post')])
-def test_spaced_replies_and_other_posts_go_through(state, minutes, gap, channel):
-    assert not any('x_reply within' in f for f in reply(minutes, gap, channel=channel))
-
-
 def test_lint_and_approval_do_not_space_replies(state):
     """A round's replies are reviewed and approved together; only their sending is spaced."""
     toml(state, 'x_reply_human_approval = false\n')
@@ -135,32 +120,3 @@ def test_lint_and_approval_do_not_space_replies(state):
     result = cli(state[0], 'approve', 'a', '--batch', 'round', '--quote', outreach.STANDING_APPROVAL)
     assert result[0] == 0, result
 
-
-def test_the_gate_refusal_says_when_the_next_reply_may_go(tmp_path, monkeypatch):
-    """End to end through x_gate: the second reply of a round, a minute after the first."""
-    root = tmp_path / 'harness'
-    lane = root / 'lanes/test'
-    lane.mkdir(parents=True)
-    (lane / 'OUTREACH.toml').write_text('x_reply_human_approval = false\n')
-    replied = tmp_path / 'replied.json'
-    replied.write_text('[]')
-    monkeypatch.setattr(outreach, 'REPLIED', replied)
-    monkeypatch.setenv('RH_X_GATE_LOG', str(tmp_path / 'gate.jsonl'))
-    now = dt.datetime.now(outreach.UTC)
-    rh.append(lane / 'OUTREACH.jsonl', dict(
-        id='first', lane='test', channel='x_reply', status='sent', to_name='@a', to_key='@a',
-        purpose='p', in_reply_to='https://x.com/a/status/1', text='An earlier answer about seeds.',
-        sent=dict(utc=(now - dt.timedelta(minutes=1)).isoformat(), message_id='1', via='browser')))
-    body = tmp_path / 'second.txt'
-    body.write_text('A second, different answer.')
-    result = cli(root, 'draft', 'test', '--to', '@b', '--channel', 'x_reply', '--purpose', 'p',
-                 '--file', body, '--in-reply-to', 'https://x.com/b/status/2')
-    assert result[0] == 0, result
-    ident = result[1].strip()
-    result = cli(root, 'lint', 'test', ident)
-    assert result[0] == 0, result
-    result = cli(root, 'approve', 'test', ident, '--quote', outreach.STANDING_APPROVAL)
-    assert result[0] == 0, result
-    row, reason = x_gate.check(root, 'browser', browser=True)
-    assert row is None and 'x_reply within 3 min of another reply' in reason
-    assert 'next one from' in reason

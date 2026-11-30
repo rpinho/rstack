@@ -31,7 +31,7 @@ cannot establish whether the declaration is true.
 
 `lint_review_item` checks the review title, note and checkbox labels, including
 an optional saved `his_only` reason. Inline tags apply to their individual
-field. Since 11-22 the `lane-no-questions.py` question hook no longer runs
+field. The `lane-no-questions.py` question hook (deleted 11-30) no longer runs
 this lint: it refused the conductor's own cards, including decisions that are
 the owner's by rule. Option descriptions are not owner instructions and are
 ignored.

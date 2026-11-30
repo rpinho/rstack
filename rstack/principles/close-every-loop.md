@@ -10,10 +10,8 @@ passing them on to the owner. Every producer was green. The owner noticed only b
 he had asked for never arrived.
 
 **Enforced by**
-- [general-inbox-relay](../hooks/general-inbox-relay.py) and
-  [general-relay-check](../hooks/general-relay-check.py): each session report is put in front of the
-  conductor on every prompt, and its turn cannot end until the reply names every report's session.
-  The report loop ends at the owner, in code.
+- [general-inbox-relay](../hooks/general-inbox-relay.py): each session report is put in front of the
+  conductor on every prompt (the Stop check that forced a reply was deleted 11-30).
 - [job-health](../tools/job-health): a required output that is missing or older than its limit
   reaches the conductor, so a producer that stops is visible.
 

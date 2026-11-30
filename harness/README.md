@@ -114,11 +114,11 @@ integration test, but does not prove authentication in an empty HOME.
 - [Prior-art receipts](../docs/prior-art.md): promotion requires structured source dispositions, a baseline and captured evidence.
 - [Verification levels L0–L3](../docs/verification.md): scoped whole-result and finite-component claims, hashed checker or Lean receipts, and opt-in close/lint checks.
 - [Outreach](../docs/outreach.md): draft, lint, approve exact bytes, then record a separate send. The harness has no send function. Lint gates a result email on an independent re-check of every claim it reports (`RECHECK_MISSING`, `RECHECK_FAILED`, `RECHECK_DROPPED`), on pod-touched evidence having been re-run after a configured host incident (`POD_EVIDENCE_STALE`), and on the two-language rule when the recipient's contact language is not English.
-- [Lane yield](../docs/lane-yield.md): each lane logs every run to its own `RESULTS.jsonl` through `log-result`. `BURNING` fails a lane that spends job-hours with nothing new, `DRY_ROUNDS` a lane that logs run after run with nothing new, `RUBBER_STAMP` a referee that passes almost everything, and `UNSURFACED` a `HOLDS` claim that reached neither an audit ledger nor a message that went out. `DRY_STREAK` fails three rounds in a row that produced nothing selective, read from a per-round ledger every paid round writes; it sends the lane to a different method family rather than stopping it, and refuses to reopen a family it has closed without new evidence.
+- [Lane yield](../docs/lane-yield.md): each lane logs every run to its own `RESULTS.jsonl` through `log-result`; `lane-yield` reports job-hours, refereed new results and the referee's pass share per lane. It fails nothing (11-30 cull). The one alarm is `harness/tools/published/published.py --alarm`.
 - [One source for the installed copy](../docs/harness-sync.md): `harness-sync` installs only committed `main`, reports drift as MISSING, BEHIND, EDITED, STRAY or REMOVED, and refuses to install while a harness job runs. The installed copy is never edited in place, and the rules every lane carries come from [LANE_RULES_COMMON.md](LANE_RULES_COMMON.md) through `lane-rules-sync`.
-- [Repo freshness](../docs/repo-freshness.md): README numbers are rendered from their sources (`readme-blocks`), `log-result` refuses a public result until the lane's README shows it (or `--private`), and a nightly `repo-freshness` lists every public repo as pushed or published, failing on any that is neither and on each kind's drift.
+- [Repo freshness](../docs/repo-freshness.md): README numbers are rendered from their sources (`readme-blocks`), `log-result` refuses a public result until the lane's README shows it (or `--private`). (The nightly `repo-freshness` check was deleted 11-30.)
 
-Three scheduled scripts enforce these rules: a lane that goes quiet gets a [resume prompt](../docs/lane-nudge.md), a lane going in circles fails [lane yield](../docs/lane-yield.md), and agents wake the conductor only through the [conductor inbox](../docs/conductor-inbox.md).
+Two scheduled scripts remain: a lane that goes quiet gets a [resume prompt](../docs/lane-nudge.md), and agents wake the conductor only through the [conductor inbox](../docs/conductor-inbox.md).
 
 The [science rules](../tools/RULES.md) are a job-spec template. They distinguish requirements enforced by code from responsibilities of the experiment owner. The [commands and modules](#commands-and-modules) lists commands and the [migration notes](MIGRATION.md) explain changes from a machine-local installation.
 
@@ -150,11 +150,10 @@ python3 harness/rh.py --root ROOT ideas add LANE --source-type internal --claim 
 python3 harness/rh.py --root ROOT ideas list LANE
 python3 harness/rh.py --root ROOT sweep LANE --dry-run
 python3 harness/rh.py --root ROOT lint --all --json
-python3 harness/rh.py --root ROOT lanes cadence --json
-python3 harness/rh.py --root ROOT lanes check
+python3 harness/rh.py --root ROOT lanes upstream --json
 ```
 
-The last command writes monitor state and alerts. A real sweep launches workers; intake defaults to dry-run but `intake LANE --live` fetches configured sources and writes receipts. Consult command help before using mutation commands.
+A real sweep launches workers; intake defaults to dry-run but `intake LANE --live` fetches configured sources and writes receipts. Consult command help before using mutation commands.
 
 | Module | Responsibility |
 |---|---|
@@ -162,7 +161,7 @@ The last command writes monitor state and alerts. A real sweep launches workers;
 | `idea_policy.py` | Frozen bars, config/result hashes, source receipts and explicit close contracts. |
 | `verification.py` | [Verification levels L0–L3](../docs/verification.md), whole/finite evidence validation and optional publication checks. |
 | `sweep.py` | Policy compiler, search/read/kill stages, resource guards and carry-over. |
-| `cadence.py`, `lane_alerts.py` | Delivery evidence and durable alerts to agents. |
+| `cadence.py`, `lane_alerts.py` | CADENCE.toml reading, `lanes upstream`; durable alerts to agents. |
 | `pods.py`, `pod/runner.py` | Registry, monitoring, ownership, capacity, claims, reaping and local pod runner. |
 | `harvest.py`, `harvest_reader.py` | Verified incremental snapshots and bounded remote reads. |
 | `outreach.py` | Private draft ledger, lint, exact-byte approval and follow-up tracking. |

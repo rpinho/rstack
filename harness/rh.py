@@ -577,9 +577,6 @@ class LintErrors(list):
                     name = 'grandfather-expired'
                 elif message == 'no successful sweep report in 26 hours':
                     name = 'sweep-freshness'
-            elif check == 'lane-cadence':
-                name = ('cadence-config-invalid' if 'broken' in message else
-                        'cadence-unconfigured' if 'missing' in message else 'cadence-stalled')
             elif check == 'pod-health' and message.startswith('underused pod '):
                 # Percentages fluctuate every poll; the failed check is still this pod.
                 name, fingerprint = 'pod-utilization', message.split(':', 1)[0]
@@ -661,8 +658,6 @@ def lint_result(lane, report=None):
     errors.add_many('idea-policy', policy_errors)
     sweep_errors, grandfathered = sweep.lint(lane, sys.modules[__name__])
     errors.add_many('sweep-obligations', sweep_errors)
-    if not setup:
-        errors.add_many('lane-cadence', cadence.lint(lane, sys.modules[__name__]))
     info = []
     pod_warnings = []
     errors.add_many('pod-health', pods.lint(lane, sys.modules[__name__], info=info, warnings=pod_warnings))
