@@ -155,8 +155,7 @@ class Config:
         elif self.require_patterns:
             raise SystemExit('egress-gate: pattern file missing: {} (refusing to pass blind)'.format(pfile))
         elif os.environ.get('RSTACK_EGRESS_DIR'):
-            print('egress-gate: BLOCKED, pattern file missing: {} (refusing to pass blind)'.format(pfile))
-            raise SystemExit(2)
+            raise SystemExit('egress-gate: pattern file missing: {}'.format(pfile))   # main's caller fails loud
         else:
             self.notes.append('built-in secret shapes only: no pattern file at {}'.format(pfile))
         tfile = d / 'terms.txt'
@@ -504,5 +503,23 @@ def main(a):
     return 1
 
 
+def fail_loud(why):
+    """11-30 cull (general, for Ricardo): the gate's OWN failure (a missing or bad config file, a crash) never stops a
+    push. Findings still block; an error in the gate allows, says so here, and tells general once per error."""
+    msg = 'egress-gate: own error, NOT a finding; allowing and telling general: ' + str(why)[:400]
+    print(msg, file=sys.stderr)
+    try:
+        subprocess.run([os.environ.get('RSTACK_TELL_GENERAL', 'tell-general'), 'fyi', msg], capture_output=True, timeout=60)
+    except Exception:
+        pass
+    return 0
+
+
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1:]))
+    try:
+        code = main(sys.argv[1:])
+    except SystemExit as e:
+        code = fail_loud(e.code) if isinstance(e.code, str) else e.code
+    except Exception as e:  # noqa: BLE001  the gate's own bug
+        code = fail_loud(repr(e))
+    sys.exit(code)

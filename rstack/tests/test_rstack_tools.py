@@ -185,12 +185,13 @@ def test_egress_gate_scan(tmp_path):
 def test_egress_gate_user_patterns_terms_and_blind_refusal(tmp_path):
     conf = tmp_path / 'egress'
     conf.mkdir()
-    env = {'RSTACK_EGRESS_DIR': str(conf)}
+    env = {'RSTACK_EGRESS_DIR': str(conf), 'RSTACK_TELL_GENERAL': 'true'}
     target = tmp_path / 'out'
     target.mkdir()
     (target / 'notes.md').write_text('deployed to build-host-07 for {}\n'.format(TERM))
     r = egress('scan', str(target), env=env)
-    assert r.returncode == 2 and 'refusing to pass blind' in r.stdout   # configured but missing
+    # 11-30 cull: the gate's own error (configured pattern file missing) allows and tells general; it never blocks
+    assert r.returncode == 0 and 'own error, NOT a finding' in r.stderr
     (conf / 'patterns.txt').write_text('hostname\t\\bbuild-host-\\d+\\b\n')
     r = egress('scan', str(target), env=env)
     assert r.returncode == 2 and '[hostname]' in r.stdout and '[term]' not in r.stdout
@@ -506,12 +507,14 @@ def test_egress_required_private_files_and_agent_samples(tmp_path):
     conf.mkdir()
     (conf / 'settings.ini').write_text('[egress]\nbuiltin_shapes=false\nrequire_patterns=true\n'
                                      'require_agent_files=true\nrequire_self_test=true\n')
-    env = {'RSTACK_EGRESS_DIR': str(conf)}
-    assert egress('check-text', input='clean', env=env).returncode == 1
+    env = {'RSTACK_EGRESS_DIR': str(conf), 'RSTACK_TELL_GENERAL': 'true'}
+    # 11-30 cull: a required file the gate cannot find is its own error: it allows, loudly, and tells general
+    r = egress('check-text', input='clean', env=env)
+    assert r.returncode == 0 and 'own error' in r.stderr
     (conf / 'patterns.txt').write_text('marker\tprivate-marker\n')
-    assert egress('self-test', env=env).returncode == 1
+    assert egress('self-test', env=env).returncode == 0
     (conf / 'self-test.txt').write_text('marker\tprivate-marker\nnone\tclean\n')
-    assert egress('pre-push', 'origin', env=env, input='').returncode == 1
+    assert egress('pre-push', 'origin', env=env, input='').returncode == 0
     (conf / 'agent-files.gitignore').write_text('NOTES*\n')
     (conf / 'agent-test.txt').write_text('true\tdocs/NOTES.md\nfalse\tsrc/app.py\n')
     assert egress('self-test', env=env).returncode == 0
