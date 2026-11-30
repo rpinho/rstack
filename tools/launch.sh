@@ -62,6 +62,7 @@ backend=${AGENT_BACKEND:-${LAUNCH_BACKEND:-codex}}
 # A Claude job is bounded by spend (LAUNCH_CLAUDE_BUDGET) and by the clock: that CLI has no
 # --max-turns. LAUNCH_TIMEOUT_SECONDS is the clock (default 90 minutes; 0 means none) and
 # LAUNCH_CLAUDE_TOOLS widens the executor's read/write/edit default for a job that runs its own code.
+timeout_explicit=${LAUNCH_TIMEOUT_SECONDS:+1}
 LAUNCH_TIMEOUT_SECONDS=${LAUNCH_TIMEOUT_SECONDS:-5400}
 [[ $LAUNCH_TIMEOUT_SECONDS == <-> ]] || { print -u2 -- 'LAUNCH_TIMEOUT_SECONDS must be whole seconds'; exit 2; }
 LAUNCH_CLAUDE_TOOLS=${LAUNCH_CLAUDE_TOOLS:-Read,Write,Edit}
@@ -162,6 +163,14 @@ else
   spec=$artifacts/$job.md
 fi
 [[ -f $spec ]] || { print -u2 -- "missing spec: $spec"; exit 2; }
+# 11-29 (ideas): a spec saying "Wall time: 3 hours" was killed by the 90-minute default (exit 124) after it
+# shipped. Unless LAUNCH_TIMEOUT_SECONDS is set, the spec's own Wall time is the clock when it is longer.
+if [[ -z $timeout_explicit ]] && wall_line=$(grep -Eio -m1 'Wall time:[[:blank:]]*[0-9]+(\.[0-9]+)?[[:blank:]]*(hours?|hrs?|h|minutes?|mins?|m)\b' "$spec"); then
+  wall_n=${${wall_line#*:}//[^0-9.]/}
+  if [[ ${wall_line:l} == *min* || ${wall_line:l} == *[0-9[:blank:]]m ]]; then wall_mult=60; else wall_mult=3600; fi
+  wall_s=$(awk -v n="$wall_n" -v m="$wall_mult" 'BEGIN{printf "%d", n * m}')
+  (( wall_s > LAUNCH_TIMEOUT_SECONDS )) && LAUNCH_TIMEOUT_SECONDS=$wall_s
+fi
 # 11-10: the m5 froze overnight. Two math jobs used up its memory and swap, the kernel suspended
 # every app until morning, and the m5 had no memory guard. So a --host job starts only where the
 # guard is live (mem_guard.py --every writes a heartbeat each pass; over 60 s old is a refusal) and

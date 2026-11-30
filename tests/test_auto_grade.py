@@ -301,3 +301,14 @@ def test_ask_passes_an_absolute_directory_to_the_executor(tmp_path, monkeypatch)
     monkeypatch.setattr(auto_grade.subprocess, 'run', fake)
     text, rc = auto_grade.ask({'model': 'gpt-6.2-astra', 'executor': 'codex'}, 'prompt', 'pairs2/a1', 'job')
     assert rc == 0 and seen['dir'] == str((tmp_path / 'pairs2/a1').resolve())
+
+
+def test_a_timeout_after_shipping_is_partial_with_the_checks_named(tmp_path):
+    """11-29 (ideas): ideas_mathnew_1129 shipped and passed its checks, then the launcher's clock fired (exit 124)."""
+    receipt, log, work, spec = returned(tmp_path, rc=124)
+    auto_grade.main(['--receipt', str(receipt), '--log', str(log), '--dir', str(work), '--spec', str(spec)])
+    row = graded(tmp_path)
+    assert row['grade'] == 'partial' and 'timed out (exit 124) after shipping; checks 1/1 pass' in row['note']
+    receipt, log, work, spec = returned(tmp_path, rc=124, report='Working on it.')
+    auto_grade.main(['--receipt', str(receipt), '--log', str(log), '--dir', str(work), '--spec', str(spec)])
+    assert graded(tmp_path)['grade'] == 'fail'                     # not shipped is still the model's

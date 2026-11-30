@@ -391,6 +391,14 @@ def grade(receipt_path, log, workdir, spec, roles_file=None, no_checks=False, ho
             # 11-27 sourmash: the executor finished (rc 0 on its host) but the launcher's link to it was stopped by a
             # signal, so no exit code reached the log. A job that shipped is not failed for the harness's lost exit.
             result, grader, reason = 'ungraded', 'harness', 'exit unknown: the launcher lost the executor; shipped'
+        elif rc == 124 and shipped:
+            # 11-29 (ideas): the launcher's clock (exit 124) stopped a job after it shipped and its checks passed.
+            # The clock is the harness's; what shipped is graded, at most partial.
+            checks = [] if no_checks else run_checks(spec_text, workdir, host)
+            ok = sum(1 for _, good in checks if good)
+            result = 'partial'
+            reason = 'timed out (exit 124) after shipping; checks {}/{} pass'.format(ok, len(checks)) if checks \
+                else 'timed out (exit 124) after shipping'
         elif rc != 0 or not shipped:
             result, reason = 'fail', 'exit {}; Shipped line {}'.format(rc, 'yes' if shipped else 'no')
         else:
