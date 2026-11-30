@@ -287,7 +287,7 @@ def test_job_health_uses_existing_alert_and_recovery(deployment, monkeypatch):
     assert jh.main(args + ['--dry']) == 1
     assert not sent.exists()
     assert jh.main(args) == 0 and jh.main(args) == 0
-    assert sent.read_text().count('release-protection') == 1
+    assert not sent.exists()   # 11-30 cull: job-health lists, it does not alert
     assert 'release-protection' in (state / 'asks-waiting/test-jobs.tsv').read_text()
     sync.sync(root, registry)
     assert jh.main(args) == 0
