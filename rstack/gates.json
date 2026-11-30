@@ -676,76 +676,6 @@
    }
   },
   {
-   "gate": "auto-grade",
-   "files": [
-    "harness/auto_grade.py"
-   ],
-   "class": "fail-open",
-   "kind": "grader",
-   "added": "2026-11-19",
-   "why": "A run the Codex wrapper refused (exit 75) was graded as fail (math_huntfree_1120).",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "graded a run the Codex wrapper refused (exit 75) as fail (math_huntfree_1120)",
-   "change": "a wrapper/launcher refusal (exit 75/78 or a REFUSED line) is ungraded with note \"harness: <reason>\"; never blocks",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_a_wrapper_refusal_is_ungraded_not_failed"
-   }
-  },
-  {
-   "gate": "selector.judgment-spec-model",
-   "files": [
-    "harness/worker_models.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-03",
-   "why": "Refused (exit 2) a judgment spec that names a model.",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refused (exit 2) a judgment spec that names a model",
-   "change": "the leaderboard pick runs, warned",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_launch_gates_warn_and_run"
-   }
-  },
-  {
-   "gate": "selector.judgment-pin",
-   "files": [
-    "harness/worker_models.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-03",
-   "why": "Refused (exit 2) a review/judge/audit --model pin whose --model-override did not start with \"Ricardo:\"; launch.sh then rerouted it to the leaderboard pick (math's Sonnet control arm).",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refused (exit 2) a review/judge/audit --model pin whose --model-override did not start with \"Ricardo:\"; launch.sh then rerouted it to the leaderboard pick (math's Sonnet control arm)",
-   "change": "general 11-20 (a9f2f45): any non-empty --model-override pins a judgment role; recorded as outcome allowed-override. A blank reason still refuses and names the pick; --made-by and the other-family rule are unchanged",
-   "fix": "--model-override REASON with --model, or name the role and let the leaderboard pick",
-   "probe": {
-    "pytest": "harness/tests/test_worker_models.py::test_review_pin_with_an_override_is_selected_and_logged"
-   }
-  },
-  {
-   "gate": "selector.explore-pool",
-   "files": [
-    "harness/worker_models.py"
-   ],
-   "class": "fail-open",
-   "kind": "launcher",
-   "added": "2026-11-03",
-   "why": "Refused (exit 2) an --explore model outside the role's pool; launch.sh then rerouted it to the leaderboard pick (math 11-20: --explore claude-sonnet-5-5 for builder).",
-   "sunset": true,
-   "last_changed_outcome": null,
-   "old": "refused (exit 2) an --explore model outside the role's pool; launch.sh then rerouted it to the leaderboard pick (math 11-20: --explore claude-sonnet-5-5 for builder)",
-   "change": "general 11-20: the explored model runs, warned; the receipt says source=explore and explore_outside_pool",
-   "fix": "add the model to the role's pool in the leaderboard, or explore one already in it",
-   "probe": {
-    "pytest": "tests/test_fail_open_gates.py::test_an_explore_outside_the_pool_runs_the_explored_model"
-   }
-  },
-  {
    "gate": "cs.banned-model",
    "files": [
     "harness/cs.py"
@@ -1051,7 +981,8 @@
   "harness/lane_setup.py": "lane declaration audit: records, never refuses",
   "rstack/tools/gates_lint.py": "this lint (exit 1 is its finding; it runs in the test suite, not in any work path)",
   "harness/claude_cap.py": "decides pacing and the ceiling; 11-29 it only moves work to an open provider and never refuses (worker_models keeps the job on Claude otherwise)",
-  "harness/tools/spec.py": "standalone lane-spec checker run by hand or on a schedule; the round gate that called it was deleted 11-30, so no work waits on it"
+  "harness/tools/spec.py": "standalone lane-spec checker run by hand or on a schedule; the round gate that called it was deleted 11-30, so no work waits on it",
+  "harness/auto_grade.py": "grader: reads launcher refusal lines out of a log to grade them ungraded; refuses nothing itself"
  },
  "private_gates": "Gates in the private KB and on the controller are classed in the private audit, not here."
 }
