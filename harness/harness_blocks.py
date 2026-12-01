@@ -67,7 +67,7 @@ FALLBACK_REFUSING = frozenset((
     'contact-gate', 'egress-gate', 'email-voice-gate.py', 'friend-reply-gate.py',
     'guard-main-tree.py', 'lan-proxy.allowlist',
     'mem-guard', 'no-laptop-shell.py', 'osascript-shim',
-    'outreach.send', 'personal-bin-guard', 'pod-create-gate.py', 'pod-deadline-gate.py', 'protected-paths', 'purchase-approval-gate.py',
+    'outreach.send', 'personal-bin-guard', 'pkill', 'pod-create-gate.py', 'pod-deadline-gate.py', 'protected-paths', 'purchase-approval-gate.py',
     'read-the-thread-first.py', 'result-gates', 'science-publish-gate.py',
     'selector.metered', 'statement-fidelity', 'sweep.disk-floor', 'launch.disk-floor', 'third_party.run',
     'trash-guard.py', 'voice-lint', 'voice-send-gate.py', 'x-api-bypass-guard',

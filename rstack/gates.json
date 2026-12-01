@@ -614,6 +614,23 @@
    "change": "new; refuses through the registry",
    "fix": "free space on the run host (venvs, clean clones and caches of finished jobs; unused colima images), or LAUNCH_DISK_FLOOR_GB=N",
    "decided": "general 11-23: keep. a full disk failed jobs, the grades mirror and ledgers overnight; refusing a new job costs less."
+  },
+  {
+   "gate": "pkill",
+   "files": [
+    "~/.local/bin/pkill"
+   ],
+   "class": "hard-line",
+   "kind": "wrapper",
+   "hard_line": "general-keep",
+   "added": "2026-12-01",
+   "why": "Exit 2 when a pkill would read an option as a pattern, signal an interactive Claude session, or signal more than 25 processes.",
+   "sunset": false,
+   "last_changed_outcome": null,
+   "old": "none (new 12-01)",
+   "change": "its own exit 2; PKILL_FORCE=1 or any error of its own runs /usr/bin/pkill unchanged",
+   "fix": "put options before the pattern; narrow the pattern (pgrep -lf shows the matches); kill PID, pkill -P $$, or tmux kill-session -t =NAME; PKILL_FORCE=1 for a kill you mean",
+   "decided": "general 12-01, 'make it impossible to repeat': at 19:52:06Z an agent's pkill -f 'q.py$' -u ricardo --newest killed all 9 interactive Claude sessions, mem-guard and open-source-watch (BSD pkill read -u, ricardo and --newest as patterns)."
   }
  ],
  "exempt": {
