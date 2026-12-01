@@ -275,3 +275,49 @@ def test_low_coverage_is_hard_on_x_and_a_warning_for_email(env, banks, tmp_path,
     assert voice_cuts.main([str(reply)]) == 1
     assert voice_cuts.main([str(reply), '--best-effort']) == 0
     assert 'WARN: VOICE_CUTS_WORDS' in capsys.readouterr().out
+
+
+def canonical_host(tmp_path, monkeypatch):
+    """A fake ssh: the 'host' keeps its banks under tmp/host, same relative layout as tmp/local."""
+    local, host = tmp_path / 'local', tmp_path / 'host'
+    for d in (local, host):
+        d.mkdir()
+        (d / 'en.jsonl').write_text(''.join(json.dumps({'text': t}) + '\n' for t in EN))
+    spec = local / 'banks.json'
+    spec.write_text(json.dumps({'dicten': {'path': str(local / 'en.jsonl'), 'lang': 'en'}}))
+    hspec = host / 'banks.json'
+    hspec.write_text(json.dumps({'dicten': {'path': str(host / 'en.jsonl'), 'lang': 'en'}}))
+    add = tmp_path / 'host-add'
+    add.write_text('#!/bin/sh\nRH_VOICE_BANK_HOST= RH_VOICE_BANKS={} exec {} {} "$@"\n'.format(
+        hspec, sys.executable, Path(voice_cuts.__file__).resolve()))
+    add.chmod(0o755)
+    ssh = tmp_path / 'fake-ssh'
+    ssh.write_text('#!/bin/sh\nwhile [ "$1" = "-o" ]; do shift 2; done\nshift\n'
+                   'exec sh -c "$(printf %s "$*" | sed "s|{}|{}|g")"\n'.format(local, host))
+    ssh.chmod(0o755)
+    monkeypatch.setenv('RH_VOICE_SSH', str(ssh))
+    monkeypatch.setenv('RH_VOICE_BANK_ADD', str(add))
+    monkeypatch.setenv('RH_VOICE_BANK_HOST', 'm4')
+    monkeypatch.setenv('RH_VOICE_BANKS', str(spec))
+    return local / 'en.jsonl', host / 'en.jsonl'
+
+
+def test_a_line_added_on_another_machine_gets_the_canonical_hosts_number(tmp_path, monkeypatch):
+    """12-01 math: the same line was dicten:210 on the M5 and dicten:212 on the M4."""
+    local, host = canonical_host(tmp_path, monkeypatch)
+    with open(host, 'a') as fh:   # the host gained a line this machine has not seen
+        fh.write(json.dumps({'text': 'a line added on the host first'}) + '\n')
+    cite = voice_cuts.add_line('dicten', 'Thanks, I think that is right.', 'chat with general 2026-12-01')
+    assert cite == 'dicten:6' and local.read_bytes() == host.read_bytes()
+    assert voice_cuts.bank_line(voice_cuts.load_banks(), 'dicten', 6)[0] == 'Thanks, I think that is right.'
+
+
+def test_a_diverged_copy_is_kept_with_a_warning_and_an_unreachable_host_fails_open(tmp_path, monkeypatch, capsys):
+    local, host = canonical_host(tmp_path, monkeypatch)
+    host.write_text(json.dumps({'text': 'a different history'}) + '\n')
+    before = local.read_bytes()
+    assert 'dicten' in voice_cuts.load_banks() and local.read_bytes() == before
+    assert 'not an append-only extension' in capsys.readouterr().err
+    monkeypatch.setenv('RH_VOICE_SSH', 'false')
+    assert 'dicten' in voice_cuts.load_banks() and local.read_bytes() == before
+    assert 'not pulled' in capsys.readouterr().err

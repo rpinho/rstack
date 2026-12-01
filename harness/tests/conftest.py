@@ -23,4 +23,5 @@ def _isolate_draft_archive(tmp_path_factory, monkeypatch):
 def _no_host_voice_banks(tmp_path_factory, monkeypatch):
     """The host's private voice banks never reach a test; tests that want banks set their own."""
     monkeypatch.delenv('RH_VOICE_BANKS', raising=False)
+    monkeypatch.delenv('RH_VOICE_BANK_HOST', raising=False)
     monkeypatch.setenv('RH_VOICE_CUTS_STATE', str(tmp_path_factory.mktemp('voice-cuts')))

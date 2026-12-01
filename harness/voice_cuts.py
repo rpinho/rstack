@@ -22,6 +22,11 @@ name to its JSONL file (one {"text": ...} per line) and its language:
 
 Relative paths are read from the JSON file's directory. With no banks configured the check is off.
 
+One bank across machines (12-01): math found the same line cited as dicten:210 on the M5 and dicten:212 on the
+M4, because each Mac appended to its own copy. With `RH_VOICE_BANK_HOST=HOST` (set on every machine but the
+canonical one), `voice-cuts add` runs on HOST, and every load first pulls any bank that grew there, keeping the
+local copy only when HOST's is not an append-only extension of it (a warning, never a block).
+
 Banks are append-only, so a line is withdrawn by retiring it, not deleting it: `voice-retired.json` next
 to the banks file (or `RH_VOICE_RETIRED`) maps BANK:LINE to why and what to cut from instead, and citing a
 retired line fails VOICE_CUTS_RETIRED:
@@ -47,6 +52,8 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
+import subprocess
 import sys
 
 import settings  # noqa: F401  (loads the host env file, where RH_VOICE_BANKS is set)
@@ -86,7 +93,47 @@ def load_banks(path=None):
     for name, entry in spec.items():
         bank = Path(entry['path']).expanduser()
         out[name] = (bank if bank.is_absolute() else path.parent / bank, entry.get('lang', 'en'))
+    pull_banks(out)
     return out
+
+
+def bank_host():
+    return os.environ.get('RH_VOICE_BANK_HOST', '').strip()
+
+
+def remote(host, command, timeout=20):
+    return subprocess.run(shlex.split(os.environ.get('RH_VOICE_SSH') or 'ssh') + ['-o', 'BatchMode=yes', host, command],
+                          capture_output=True, timeout=timeout)
+
+
+def pull_banks(banks, host=None):
+    """Bring each bank up to the canonical host's copy (same absolute paths there). Fails open: on any error
+    the local copy is used and a warning goes to stderr."""
+    host = bank_host() if host is None else host
+    if not host or not banks:
+        return
+    paths = sorted({str(p) for p, _ in banks.values()})
+    try:
+        sizes = remote(host, '; '.join('wc -c < {} 2>/dev/null || echo -1'.format(shlex.quote(p)) for p in paths))
+        if sizes.returncode:
+            raise OSError(sizes.stderr.decode(errors='replace').strip() or 'exit {}'.format(sizes.returncode))
+        for path, size in zip(paths, sizes.stdout.decode().split()):
+            local = Path(path)
+            have = local.read_bytes() if local.exists() else b''
+            if int(size) < 0 or int(size) == len(have):
+                continue
+            got = remote(host, 'cat ' + shlex.quote(path))
+            if got.returncode:
+                raise OSError('cat {} on {} failed'.format(path, host))
+            if not got.stdout.startswith(have):
+                print('WARN: voice bank {} on {} is not an append-only extension of this copy; kept this one'
+                      .format(path, host), file=sys.stderr)
+                continue
+            tmp = local.with_name(local.name + '.pull')
+            tmp.write_bytes(got.stdout)
+            tmp.replace(local)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print('WARN: voice banks not pulled from {} ({}); using this copy'.format(host, exc), file=sys.stderr)
 
 
 def retired_file(banks_path=None):
@@ -322,6 +369,17 @@ def add_line(bank, text, source, banks=None, clock=None):
     banks = load_banks() if banks is None else banks
     if bank not in banks:
         raise ValueError('no bank {} (banks: {})'.format(bank, ', '.join(sorted(banks)) or 'none configured'))
+    host = bank_host()
+    if host:
+        # 12-01: append on the canonical host only, so a citation means the same line on every machine.
+        got = remote(host, '{} add --bank {} --source {} {}'.format(
+            os.environ.get('RH_VOICE_BANK_ADD') or '~/.local/bin/voice-cuts', shlex.quote(bank), shlex.quote(source),
+            shlex.quote(text)), timeout=60)
+        out = got.stdout.decode(errors='replace').strip()
+        if got.returncode or not CUT.match(out.splitlines()[-1] if out else ''):
+            raise ValueError('add on {} failed: {}'.format(host, out or got.stderr.decode(errors='replace').strip()))
+        pull_banks(banks, host)
+        return out.splitlines()[-1]
     text, source = ' '.join(str(text).split()), ' '.join(str(source).split())
     if not text:
         raise ValueError('the line is empty')
