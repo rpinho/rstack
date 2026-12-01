@@ -17,6 +17,7 @@ X_CANARY_ERRORS (x-engage logs to quote the last error from), X_CANARY_STATE (ru
 import argparse
 import datetime as dt
 import json
+import re
 import os
 from pathlib import Path
 import shlex
@@ -75,21 +76,44 @@ def expected(ramp, hour):
     return want
 
 
+ROUND_START = re.compile(r'^=== (\S+) start\b')
+ERROR_WORDS = ('input-fail', 'refus', 'error', 'failed', 'quota')
+
+
 def last_error():
+    """The newest error-like line from the LATEST x-engage round only. 11-30: it scanned 400 lines across rounds, so an
+    'xlint failed' note from a round fixed hours earlier kept being quoted as the blocker while later rounds passed."""
     paths = os.environ.get('X_CANARY_ERRORS') or '~/.local/share/x-engage/runs.log:~/.local/share/x-engage/log.jsonl'
-    best = ''
+    since, best = '', ''
     for raw in paths.split(':'):
         path = Path(raw).expanduser()
         try:
-            lines = path.read_text(errors='replace').splitlines()[-400:]
+            lines = path.read_text(errors='replace').splitlines()[-2000:]
         except OSError:
             continue
+        starts = [i for i, line in enumerate(lines) if ROUND_START.match(line)]
+        if starts:                                  # runs.log: only the latest round's lines
+            since = since or ROUND_START.match(lines[starts[-1]]).group(1)
+            lines = lines[starts[-1]:]
+        elif since:                                 # log.jsonl: only rows written since that round started
+            kept = []
+            for line in lines:
+                try:
+                    utc = str(json.loads(line).get('utc', ''))
+                except ValueError:
+                    continue
+                if utc >= since:
+                    kept.append(line)
+            lines = kept
         for line in reversed(lines):
-            low = line.lower()
-            if any(k in low for k in ('input-fail', 'refus', 'error', 'failed', 'quota')):
+            if any(k in line.lower() for k in ERROR_WORDS):
                 best = best or line.strip()[:200]
                 break
-    return best or 'no error logged; the rounds may not have run'
+    if best:
+        return best
+    if since:
+        return 'no error in the latest round ({}): the rounds ran and drafted no reply for this campaign'.format(since)
+    return 'no error logged; the rounds may not have run'
 
 
 def run(cmd_env, default, args):

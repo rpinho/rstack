@@ -72,3 +72,23 @@ def test_before_the_start_date_only_an_unreadable_x_pages(tmp_path):
     assert done.returncode == 0 and '0 of 0' in done.stdout and not sent.exists()
     env, sent = env_for(tmp_path / 'b' if (tmp_path / 'b').mkdir() is None else tmp_path, fail=True)
     assert run(env, '--from', '2999-01-01').returncode == 1 and 'CANNOT READ X' in sent.read_text()
+
+
+def test_only_the_latest_round_names_the_blocker(tmp_path):
+    """11-30: an 'xlint failed' note from a round fixed hours earlier was quoted as the blocker while later rounds
+    passed; the real shortfall (no campaign replies) was hidden."""
+    env, _ = env_for(tmp_path, [tweet(1)])
+    runs = tmp_path / 'runs.log'
+    runs.write_text('=== 2026-11-30T15:20:00Z start\nxlint has failed every draft since 15:16Z\n'
+                    '=== 2026-11-30T15:30:00Z exit 0\n=== 2026-11-30T22:07:14Z start\n1 reply ready; xlint PASS\n'
+                    '=== 2026-11-30T22:14:06Z exit 0\n')
+    log = tmp_path / 'log.jsonl'
+    log.write_text(json.dumps({'utc': '2026-11-30T16:00:00Z', 'text': 'grok error'}) + '\n'
+                   + json.dumps({'utc': '2026-11-30T22:10:00Z', 'text': 'round ok'}) + '\n')
+    env['X_CANARY_ERRORS'] = '{}:{}'.format(runs, log)
+    done = run(env, '--ramp', '0:5')
+    assert '1 of 5 expected' in done.stdout
+    assert 'xlint' not in done.stdout and 'grok error' not in done.stdout
+    assert 'no error in the latest round (2026-11-30T22:07:14Z)' in done.stdout
+    runs.write_text(runs.read_text() + '=== 2026-11-30T23:15:05Z start\nINPUT-FAIL x-engage: bookmark_queue failed\n')
+    assert 'blocked by: INPUT-FAIL x-engage: bookmark_queue failed' in run(env, '--ramp', '0:5').stdout
