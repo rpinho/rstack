@@ -197,10 +197,13 @@ class HarnessTests(unittest.TestCase):
         idea = self.add(session='digest', source_type='internal')
         report = self.root / 'REPORT.md'
         report.write_text('Shipped: tried it, 3 chars shorter')
-        with patch.dict('os.environ', {'RH_DECIDED_BY': 'gpt-6.2-sol'}):
+        with patch.dict('os.environ', {'RH_DECIDED_BY': 'gpt-6.2-sol', 'RH_SESSION': 'claude-ideas'}):
             code, out, err = self.cli('ideas', 'result', 'test', idea, '--result-path', str(report))
             self.assertEqual(code, 0, err)
             self.assertEqual(rh.latest(self.history())[idea]['status'], 'testing')
+            # 12-01 (ideas): the result names who recorded it, so driver-days credits that session.
+            self.assertEqual((self.history()[-1]['recorded_by'], self.history()[-1]['recorded_session']),
+                             ('gpt-6.2-sol', 'claude-ideas'))
             code, out, err = self.cli('ideas', 'close', 'test', idea, '--result-path', str(report))
             self.assertEqual(code, 0, err)
         row = rh.latest(self.history())[idea]

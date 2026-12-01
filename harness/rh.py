@@ -92,6 +92,19 @@ def decider(arg):
     return (arg or os.environ.get('RH_DECIDED_BY') or session_model() or '').strip()
 
 
+def session_name():
+    """The tmux session recording this (claude-ideas, agy-math), or RH_SESSION, or ''."""
+    if os.environ.get('RH_SESSION'):
+        return os.environ['RH_SESSION'].strip()
+    if not os.environ.get('TMUX'):
+        return ''
+    try:
+        return subprocess.run(['tmux', 'display-message', '-p', '#S'], capture_output=True, text=True,
+                              timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ''
+
+
 def now():
     return dt.datetime.now(dt.timezone.utc).isoformat()
 
@@ -1040,8 +1053,12 @@ def main(argv=None):
                         raise ValueError('result requires a nonempty existing result file')
                     row.update(status='testing', result_path=str(result), result_sha256=idea_policy.file_hash(result)[1],
                                digest_result=True, testing_started=row.get('testing_started') or now())
+                    row.update(recorded_by=decider(''), recorded_session=session_name())
                 elif args.action == 'result':
                     result = args.result_path.expanduser().resolve()
+                    # 12-01 (ideas): driver-day grades credit the session that recorded a result, never the
+                    # delegated job that produced it (that job has its own grade); close already records decided_by.
+                    row.update(recorded_by=decider(''), recorded_session=session_name())
                     if row['status'] != 'testing' or not result.is_file() or not result.read_text().strip():
                         raise ValueError('result requires status=testing and a nonempty existing result file')
                     if idea_policy.enabled(lane) or row.get('policy_version') == 2:
