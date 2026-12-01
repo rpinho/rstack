@@ -856,7 +856,9 @@ class Linter:
             clean = re.sub(r'#(?=\d+\b)', 'PR ', clean)  # PR references are not hashtags.
             clean = re.sub(r'https?://\S+', '', clean)
             try:
-                result = subprocess.run([sys.executable, str(XLINT)], input=clean, capture_output=True, text=True, timeout=15)
+                # 11-30 (math): --doc skips xlint's X-only rules (receipt posts, question posts); a PR body to a math table
+                # has to name PRs and numbers.
+                result = subprocess.run([sys.executable, str(XLINT), '--doc'], input=clean, capture_output=True, text=True, timeout=15)
                 if result.returncode:
                     self.fail('voice', 'xlint: ' + (result.stdout + result.stderr).strip(), name)
                 if re.search(r'\bgood one to have on the record\b|\bload[- ]bearing\b', clean, re.I):
