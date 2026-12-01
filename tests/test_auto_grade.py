@@ -312,3 +312,21 @@ def test_a_timeout_after_shipping_is_partial_with_the_checks_named(tmp_path):
     receipt, log, work, spec = returned(tmp_path, rc=124, report='Working on it.')
     auto_grade.main(['--receipt', str(receipt), '--log', str(log), '--dir', str(work), '--spec', str(spec)])
     assert graded(tmp_path)['grade'] == 'fail'                     # not shipped is still the model's
+
+
+def test_a_verdict_line_before_shipped_still_counts(tmp_path, monkeypatch):
+    """12-01 math_c47urel1_1201: REPORT.md opened 'RESULT: yes' then 'Shipped: ...' and was graded fail."""
+    report = 'RESULT: yes\nShipped: the release package\n\nDid this job find something new? No.'
+    receipt, log, work, spec = returned(tmp_path, report=report)
+    auto_grade.main(['--receipt', str(receipt), '--log', str(log), '--dir', str(work), '--spec', str(spec)])
+    assert graded(tmp_path)['grade'] == 'pass'
+    receipt, log, work, spec = returned(tmp_path, report='RESULT: no\nDid this job find something new? No.')
+    auto_grade.main(['--receipt', str(receipt), '--log', str(log), '--dir', str(work), '--spec', str(spec)])
+    assert graded(tmp_path)['grade'] == 'fail'
+    receipt, log, work, spec = returned(tmp_path, report=report)
+    ssh = tmp_path / 'fake-ssh'
+    ssh.write_text('#!/bin/sh\nwhile [ "$1" = "-o" ]; do shift 2; done\nshift\nexec sh -c "$*"\n')
+    ssh.chmod(0o755)
+    monkeypatch.setenv('LAUNCH_SSH', str(ssh))
+    auto_grade.main(['--receipt', str(receipt), '--log', str(log), '--dir', str(work), '--spec', str(spec), '--host', 'm5'])
+    assert graded(tmp_path)['grade'] == 'pass'

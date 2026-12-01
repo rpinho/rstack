@@ -40,10 +40,15 @@ VERDICT = re.compile(r'\b(PASS|PARTIAL|FAIL)\b')
 CHECK_SECONDS = 600
 
 
+VERDICT_LINE = re.compile(r'\s*(RESULT|Verdict):')
+
+
 def first_line(path):
+    """First line that is not blank, a heading or a standalone verdict line ("RESULT: yes", which the effort floor
+    accepts): 12-01 math_c47urel1_1201 opened REPORT.md with "RESULT: yes" then "Shipped:" and was graded fail."""
     try:
         for line in Path(path).read_text(errors='replace').splitlines():
-            if line.strip() and not line.lstrip().startswith('#'):
+            if line.strip() and not line.lstrip().startswith('#') and not VERDICT_LINE.match(line):
                 return line.strip()
     except OSError:
         pass
@@ -165,7 +170,7 @@ def inspect_workdir(workdir, files, host=''):
 
     commands = [check(name) for name in files]
     for field, name in [('status', 'STATUS.md'), ('report', 'REPORT.md')]:
-        commands.append("awk -v tag='{} ' '/^[[:space:]]*($|#)/ {{next}} {{print tag $0; exit}}' "
+        commands.append("awk -v tag='{} ' '/^[[:space:]]*($|#|RESULT:|Verdict:)/ {{next}} {{print tag $0; exit}}' "
                         "{} 2>/dev/null || :".format(field, name))
     try:
         result = subprocess.run(ssh_command(host, 'cd {} && {{ {}; }}'.format(
