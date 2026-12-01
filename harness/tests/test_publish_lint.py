@@ -402,6 +402,14 @@ def test_receipt_negative_stale_or_misbound(packet, change):
     assert p.publication_errors(packet.body, target)
 
 
+def test_a_repo_level_receipt_matches_an_edit_of_a_pr_in_that_repo(packet):
+    """12-01 math: gh pr edit 501 targets teorth/optimizationproblems#501; PUBLISH.json names only the repo."""
+    packet.meta['target'] = 'teorth/optimizationproblems'
+    packet.bound().receipt()
+    assert p.publication_errors(packet.body, 'teorth/optimizationproblems#501') == []
+    assert p.publication_errors(packet.body, 'teorth/other-repo#501')
+
+
 def test_receipt_comment_changes_invalidate(packet, tmp_path):
     comment = tmp_path / 'comment.md'
     comment.write_text('I checked it.\n')

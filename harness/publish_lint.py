@@ -1266,7 +1266,10 @@ def publication_errors(body, target, now=None, science_receipt_matched=False):
             raise ValueError('publish-lint receipt expired or future-dated')
         if receipt.get('version') != VERSION or receipt.get('status') != 'PASS' or set(receipt.get('checks', {})) != set(CHECKS) or any(r.get('status') != 'PASS' or r.get('failures') for r in receipt['checks'].values()):
             raise ValueError('publish-lint needs PASS (no blocking findings) on all seven checks')
-        if receipt.get('target') != target or receipt.get('body') != str(Path(body).expanduser().resolve()):
+        # 12-01 math: editing an existing PR body (gh pr edit N) targets repo#N, while a packet's PUBLISH.json names
+        # the repo; a repo-level receipt matches any PR of that repo. A receipt for another PR number still fails.
+        if (receipt.get('target') not in (target, str(target).split('#')[0])
+                or receipt.get('body') != str(Path(body).expanduser().resolve())):
             raise ValueError('publish-lint receipt target/body mismatch')
         for name, digest in receipt['external_sha256'].items():
             if sha(Path(name).read_bytes()) != digest:
