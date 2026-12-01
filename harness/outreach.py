@@ -823,7 +823,7 @@ def lint_rows(lane, selected, rh, allow_collision=None):
                 batch_warnings.append('comparison draft unreadable: ' + other['id'])
         # The bug-hunt lane rules (docs/outreach.md, "Bug-hunt lane"). Those driven by the draft or
         # the contact always apply (a kind, a named target, a dead address, an extra-scrutiny
-        # contact); the daily limit and the required questions are on when OUTREACH.toml says so.
+        # contact); the required questions are on when OUTREACH.toml says so.
         bughunt_warnings, reciprocate_warnings = [], []
         # Reciprocate (11-08): a reply mirrors their latest message. Hard wherever we owe a reply:
         # the contact's ball is with us, or they asked for this send.
@@ -1066,7 +1066,7 @@ def arguments(sub):
                 p.add_argument('--{}-ok'.format(flag), help="the owner's words allowing {} (science_email.py)".format(what))
             p.add_argument('--short-ok', help="the owner's words allowing a reply shorter than the reciprocate floor (reciprocate.py)")
             p.add_argument('--owner-wrote', help="the owner's words that they wrote this text themselves; it is then not held to the paper-cut or friend-email checks (friend_email.py)")
-            p.add_argument('--requested', help='the recipient asked for this send, in their words; a reply, not outreach, so the daily limit does not hold it')
+            p.add_argument('--requested', help='the recipient asked for this send, in their words; a reply, not outreach, so the recent-contact check does not hold it')
             p.add_argument('--target', action='append', default=[], help='OWNER/REPO the email is about; gated on rh bughunt target-check')
             p.add_argument('--target-override', help='why an unchecked or failing target is written about anyway (the recipient asked)')
             p.add_argument('--recheck', action='append', default=[], metavar='DIR', help='a re-check directory with a verdict file; extra-scrutiny contacts need two')
@@ -1337,16 +1337,7 @@ def main(root, args, rh):
                                            cfg=settings(lane, rh))
                     if failures:
                         raise ValueError('X reach changed before sent: ' + '; '.join(failures))
-                if row['channel'] == 'email':
-                    limit = settings(lane, rh)['emails_per_contact_per_day']
-                    clock = time_of(args.utc) if args.utc else time_of(rh.now())
-                    recent = [o for o in all_rows(root, rh) if o.get('channel') == 'email'
-                              and o.get('to_key') == row.get('to_key') and o['id'] != row['id']
-                              and bughunt.sent_at(o) and o.get('status') != 'bounced'
-                              and abs(clock - bughunt.sent_at(o)) < dt.timedelta(hours=24)]
-                    if limit and len(recent) >= limit and not row.get('requested'):
-                        raise ValueError('DAILY_LIMIT: already {} email(s) to this contact within 24 h ({}); '
-                                         'batch them'.format(len(recent), ', '.join(o['id'] for o in recent)))
+                # 12-01 (Ricardo via general, "REMOVE ALL THE LIMITS"): no per-contact daily email limit at send.
                 if row['channel'] not in X_PUBLIC and collisions(row, list(all_rows(root, rh)), time_of(rh.now())) and not row.get('lint', {}).get('allow_collision') and not row.get('requested'):
                     raise ValueError('recent contact collision; lint with --allow-collision and obtain approval again')
             elif args.action == 'record-sent':

@@ -192,18 +192,19 @@ def test_every_email_says_what_it_reports(lane):
     assert 'KIND_MISSING' in lint(lane, ident)[1]
 
 
-# ---- 2. one email per person per day, batched -----------------------------------------------
+# ---- 2. no per-contact daily limit (12-01); unsent drafts to one person are batched -----------
 
-def test_a_second_email_the_same_day_refuses_at_lint_and_at_send(lane):
+def test_a_second_email_the_same_day_is_not_held_by_a_daily_limit(lane):
+    """12-01 (Ricardo via general, "REMOVE ALL THE LIMITS"): the old setting is read and ignored."""
     config(lane, 'emails_per_contact_per_day = 1\n')
     first, _ = draft(lane, text=VARIED[0])
     second, _ = draft(lane, text=VARIED[1])
-    assert lint(lane, second)[0] == 0                    # nothing sent yet
+    assert lint(lane, second)[0] == 0
     assert cli(lane[0], 'approve', 'test', second, '--quote', 'Send it')[0] == 0
     send(lane, first)
-    assert 'DAILY_LIMIT' in lint(lane, draft(lane, text=VARIED[2])[0])[1]
+    assert 'DAILY_LIMIT' not in lint(lane, draft(lane, text=VARIED[2])[0])[1]
     rc, _, err = cli(lane[0], 'sent', 'test', second, '--message-id', 'm2', '--via', 'browser')
-    assert rc != 0 and 'DAILY_LIMIT' in err
+    assert 'DAILY_LIMIT' not in err
 
 
 def test_unsent_drafts_to_one_person_are_merged_into_one(lane):
@@ -405,7 +406,7 @@ def test_a_past_send_can_be_given_its_kind_for_the_counts_but_a_draft_cannot(lan
     assert rc != 0 and 'draft an unsent one again' in err
 
 
-def test_a_hand_logged_send_is_adopted_into_the_counts_and_the_daily_limit(lane):
+def test_a_hand_logged_send_is_adopted_into_the_counts(lane):
     """11-08: fifteen sends were appended by hand (sent_at, no status) and nothing counted them."""
     config(lane, 'emails_per_contact_per_day = 1\n')
     path = lane[0] / 'hand.txt'
@@ -420,7 +421,6 @@ def test_a_hand_logged_send_is_adopted_into_the_counts_and_the_daily_limit(lane)
     row = outreach.current(lane[1], rh)['hand1']
     assert row['status'] == 'sent' and 'approval' not in row and row['approved_by'] == 'the owner'
     assert json.loads(cli(lane[0], 'stats', '--aggregate')[1])['by_kind']['code-bug']['sent'] == 1
-    assert 'DAILY_LIMIT' in lint(lane, draft(lane, text=VARIED[6])[0])[1]
     assert cli(lane[0], 'adopt', 'test', 'hand1', '--kind', 'code-bug', '--reason', 'again')[0] != 0
 
 
@@ -496,28 +496,25 @@ def test_engagement_lands_through_pending_like_every_other_contact_update(lane):
 
 
 def test_a_bounced_email_is_not_contact(lane):
-    """friends, 11-08: a bounced opener (it never reached him) held the next email on DAILY_LIMIT."""
+    """friends, 11-08: a bounced opener (it never reached him) is not recent contact."""
     config(lane, 'emails_per_contact_per_day = 1\n')
     first, _ = draft(lane, text=VARIED[0])
     send(lane, first)
     nxt, _ = draft(lane, text=VARIED[2])
-    assert 'DAILY_LIMIT:' in lint(lane, nxt)[1]
     assert cli(lane[0], 'bounce', 'test', first, '--address', 'old' + chr(64) + 'example.org')[0] == 0
     out = lint(lane, nxt)[1]
     assert 'DAILY_LIMIT:' not in out and 'collision' not in out.lower()
 
 
-def test_a_send_they_asked_for_is_a_reply_not_outreach_so_the_daily_limit_does_not_hold_it(lane):
+def test_a_send_they_asked_for_is_a_reply_not_outreach(lane):
     config(lane, 'emails_per_contact_per_day = 1\n')
     first, _ = draft(lane, text=VARIED[0])
     send(lane, first)
-    unrequested, _ = draft(lane, text=VARIED[2])
-    assert 'DAILY_LIMIT:' in lint(lane, unrequested)[1]
     theirs = lane[0] / 'their-reply.txt'
     theirs.write_text(VARIED[3])
     asked, _ = draft(lane, text=VARIED[3], requested='"just send it" (his reply today)', incoming=theirs)
     rc, out = lint(lane, asked)
-    assert rc == 0 and 'DAILY_LIMIT not applied: they asked for this' in out
+    assert rc == 0, out
     send(lane, asked)
     assert outreach.current(lane[1], rh)[asked]['status'] == 'sent'
 

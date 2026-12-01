@@ -410,24 +410,13 @@ def findings(row, text, cfg, lane, rh, everyone, clock):
             warnings.append(problem + ' (overridden: {})'.format(row['target_override']))
         elif problem:
             failures.append(problem)
-    # 2. One email per person per day, batched.
-    limit = cfg['emails_per_contact_per_day']
+    # 2. 12-01 (Ricardo via general, "REMOVE ALL THE LIMITS"): no per-contact daily email limit any more.
+    # emails_per_contact_per_day now only turns on the hint to merge unsent drafts to the same person.
+    hint = cfg['emails_per_contact_per_day']
     same = [o for o in everyone if o.get('channel') == 'email' and o.get('to_key') == row.get('to_key')
             and (o['lane'], o['id']) != (row['lane'], row['id'])]
-    # A bounced email never reached them, so it is not contact (friends, 11-08: a bounced opener held the
-    # next email to the same person on DAILY_LIMIT).
-    recent = [o for o in same if sent_at(o) and o.get('status') != 'bounced'
-              and clock - sent_at(o) < dt.timedelta(hours=24)]
-    if limit and len(recent) >= limit and row.get('requested'):
-        # 11-08: a send the recipient explicitly asked for is a reply, not outreach.
-        warnings.append('DAILY_LIMIT not applied: they asked for this ({})'.format(row['requested']))
-    elif limit and len(recent) >= limit:
-        failures.append('DAILY_LIMIT: {} email(s) to this contact in the last 24 h ({}); the next '
-                        'one may go from {}'.format(len(recent), ', '.join(o['id'] for o in recent),
-                                                    (min(sent_at(o) for o in recent) +
-                                                     dt.timedelta(hours=24)).strftime('%Y-%m-%d %H:%MZ')))
     waiting = [o for o in same if o.get('status') in ('drafted', 'linted', 'approved')]
-    if limit and waiting:
+    if hint and waiting:
         warnings.append('{} other unsent email(s) to this contact ({}); merge them with rh outreach '
                         'batch {} {!r}'.format(len(waiting), ', '.join(o['id'] for o in waiting),
                                                lane.name, row.get('to_key')))
