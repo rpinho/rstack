@@ -57,6 +57,13 @@ login machinery, and Apple's own binaries. Killing any of those costs more than 
 
 Settings (environment):
     MEM_GUARD_LIMIT_GB   footprint limit per process (default 8)
+    MEM_GUARD_PROCESS_MAX_GB  the most a process may claim for itself with MEM_GUARD_PROCESS_GB
+                         (default: the per-job cap, else the per-process limit, i.e. no raise)
+
+A process that needs more than the per-process limit, and says so, gets it (12-01: contrib-cellgemma's
+mlx_lm conversions need 15-17 GiB and were killed at 12 four times). Start it with
+MEM_GUARD_PROCESS_GB=N in its environment: its own limit is then N, up to MEM_GUARD_PROCESS_MAX_GB.
+The total and free-memory rules still apply to it, so the machine stays protected.
     MEM_GUARD_TOTAL_GB   limit on all unspared non-app processes together (default: off)
     MEM_GUARD_JOB_GB     limit on one launcher job's processes together (default: off)
     MEM_GUARD_MIN_FREE_PCT  stop the largest job while free memory is under this (default: off)
@@ -186,9 +193,10 @@ def settings():
     free = float(os.environ.get('MEM_GUARD_MIN_FREE_PCT', '') or 0)
     if not 0 <= free < 100:
         sys.exit('MEM_GUARD_MIN_FREE_PCT must be between 0 and 100')
+    claim_max = float(os.environ.get('MEM_GUARD_PROCESS_MAX_GB', '') or job or limit)
     beat = Path(os.path.expanduser(os.environ.get('MEM_GUARD_HEARTBEAT', '') or
                                    '~/.local/state/mem-guard/heartbeat'))
-    return dict(limit=int(limit * GIB), total=int(total * GIB), job=int(job * GIB), jobs=jobs,
+    return dict(limit=int(limit * GIB), claim_max=int(max(claim_max, limit) * GIB), total=int(total * GIB), job=int(job * GIB), jobs=jobs,
                 min_free=free, cooldown=float(os.environ.get('MEM_GUARD_COOLDOWN_S', '') or 20),
                 heartbeat=beat, tell=os.environ.get('MEM_GUARD_TELL', '').strip(),
                 tell_host=os.environ.get('MEM_GUARD_TELL_HOST', '').strip(),
@@ -382,6 +390,26 @@ def env_jobs(uid):
     return marks
 
 
+CLAIM_MARK = re.compile(r'(?:^| )MEM_GUARD_PROCESS_GB=([0-9]+(?:\.[0-9]+)?)(?: |$)')
+
+
+def env_claims(uid, pids):
+    """{pid: bytes} a process claimed for itself with MEM_GUARD_PROCESS_GB in its environment."""
+    if not pids:
+        return {}
+    out = subprocess.run(['ps', '-ww', '-E', '-o', 'pid=,uid=,command=', '-p', ','.join(map(str, pids))],
+                         capture_output=True, text=True, timeout=30).stdout
+    claims = {}
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) < 3 or not parts[0].isdigit() or int(parts[1]) != uid:
+            continue
+        m = CLAIM_MARK.search(parts[2])
+        if m:
+            claims[int(parts[0])] = int(float(m.group(1)) * GIB)
+    return claims
+
+
 def jobs(cfg, rows, uid=None):
     """{job name: [rows]}: each job's processes, from its environment mark and its pid file's tree."""
     uid = os.getuid() if uid is None else uid
@@ -511,7 +539,16 @@ def run_once(cfg, dry_run=False, uid=None, out=None, state=None):
     killed = (over_job_caps(rows, cfg, dry_run, out, state)
               if cfg.get('job') or cfg.get('min_free') else [])
     over = [r for r in rows if r['footprint'] > cfg['limit'] and not r.get('gone')]
+    try:
+        claims = env_claims(os.getuid() if uid is None else uid, [r['pid'] for r in over if not r['spared_by']])
+    except (OSError, subprocess.SubprocessError):
+        claims = {}
     for row in over:
+        own = min(claims.get(row['pid'], 0), cfg.get('claim_max', cfg['limit']))
+        if row['footprint'] <= own:
+            print('allowed {} pid {} at {:.1f} GiB (claimed {:.0f} GiB with MEM_GUARD_PROCESS_GB)'.format(
+                name_of(row), row['pid'], row['footprint'] / GIB, own / GIB), file=out)
+            continue
         size = row['footprint'] / GIB
         if row['spared_by']:
             print('spared {} pid {} at {:.1f} GiB ({})'.format(name_of(row), row['pid'], size,

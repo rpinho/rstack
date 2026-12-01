@@ -36,11 +36,11 @@ time.sleep(120)
 '''
 
 
-def allocator(tmp_path, mib, mode='plain'):
+def allocator(tmp_path, mib, mode='plain', env=None):
     script = tmp_path / 'allocate.py'
     script.write_text(ALLOCATE.format(size=mib * MIB))
     proc = subprocess.Popen([sys.executable, str(script), 'x', mode], stdout=subprocess.PIPE,
-                            text=True)
+                            text=True, env=dict(os.environ, **(env or {})))
     assert proc.stdout.readline().strip() == 'ready'
     return proc
 
@@ -117,6 +117,27 @@ def test_a_process_under_the_limit_is_left_alone(tmp_path, monkeypatch):
         assert not pushed.exists()
     finally:
         proc.kill()
+
+
+def test_a_process_that_claims_more_memory_keeps_it_up_to_the_host_ceiling(tmp_path, monkeypatch):
+    """12-01: contrib-cellgemma's 15-17 GiB mlx_lm conversions were killed at the 12 GiB limit."""
+    proc = allocator(tmp_path, 300, env={'MEM_GUARD_PROCESS_GB': str(400 / 1024)})
+    try:
+        only(monkeypatch, proc)
+        cfg, pushed = config(tmp_path, monkeypatch, limit_mib=150, MEM_GUARD_PROCESS_MAX_GB=str(500 / 1024))
+        assert mem_guard.run_once(cfg) == []
+        assert proc.poll() is None and not pushed.exists()
+    finally:
+        proc.kill()
+
+
+def test_a_claim_above_the_host_ceiling_is_cut_to_it(tmp_path, monkeypatch):
+    proc = allocator(tmp_path, 300, env={'MEM_GUARD_PROCESS_GB': '64'})
+    only(monkeypatch, proc)
+    cfg, _ = config(tmp_path, monkeypatch, limit_mib=150, MEM_GUARD_PROCESS_MAX_GB=str(200 / 1024))
+    killed = mem_guard.run_once(cfg)
+    wait_gone(proc)
+    assert [k['pid'] for k in killed] == [proc.pid]
 
 
 def test_a_process_that_ignores_term_gets_kill(tmp_path, monkeypatch):
