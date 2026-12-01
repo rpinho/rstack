@@ -24,8 +24,10 @@ Relative paths are read from the JSON file's directory. With no banks configured
 
 One bank across machines (12-01): math found the same line cited as dicten:210 on the M5 and dicten:212 on the
 M4, because each Mac appended to its own copy. With `RH_VOICE_BANK_HOST=HOST` (set on every machine but the
-canonical one), `voice-cuts add` runs on HOST, and every load first pulls any bank that grew there, keeping the
-local copy only when HOST's is not an append-only extension of it (a warning, never a block).
+canonical one), `voice-cuts add` runs on HOST and pulls the banks back, and a citation past the end of the local
+copy pulls once before it fails. Only HOST appends, so the local copy is always a prefix of HOST's and a citation
+inside it is already right (an ssh per check costs ~5 s). A pull that is not an append-only extension of the local
+copy is refused with a warning, and an unreachable HOST leaves the local copy in use.
 
 Banks are append-only, so a line is withdrawn by retiring it, not deleting it: `voice-retired.json` next
 to the banks file (or `RH_VOICE_RETIRED`) maps BANK:LINE to why and what to cut from instead, and citing a
@@ -93,7 +95,6 @@ def load_banks(path=None):
     for name, entry in spec.items():
         bank = Path(entry['path']).expanduser()
         out[name] = (bank if bank.is_absolute() else path.parent / bank, entry.get('lang', 'en'))
-    pull_banks(out)
     return out
 
 
@@ -238,7 +239,7 @@ def text_sha(text):
     return hashlib.sha256(' '.join(own_text(text).split()).encode('utf-8')).hexdigest()
 
 
-def bank_line(banks, name, n):
+def bank_line(banks, name, n, pulled=False):
     path = banks[name][0]
     try:
         with open(path) as fh:
@@ -250,6 +251,9 @@ def bank_line(banks, name, n):
                         return None, '{}:{} is not a JSON line'.format(name, n)
     except OSError:
         return None, 'bank {} is not readable'.format(name)
+    if not pulled and bank_host():
+        pull_banks({name: banks[name]})
+        return bank_line(banks, name, n, pulled=True)
     return None, '{}:{} is past the end of the bank'.format(name, n)
 
 

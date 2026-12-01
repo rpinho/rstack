@@ -316,8 +316,17 @@ def test_a_diverged_copy_is_kept_with_a_warning_and_an_unreachable_host_fails_op
     local, host = canonical_host(tmp_path, monkeypatch)
     host.write_text(json.dumps({'text': 'a different history'}) + '\n')
     before = local.read_bytes()
-    assert 'dicten' in voice_cuts.load_banks() and local.read_bytes() == before
+    assert 'past the end' in voice_cuts.bank_line(voice_cuts.load_banks(), 'dicten', 9)[1] and local.read_bytes() == before
     assert 'not an append-only extension' in capsys.readouterr().err
     monkeypatch.setenv('RH_VOICE_SSH', 'false')
-    assert 'dicten' in voice_cuts.load_banks() and local.read_bytes() == before
+    assert 'past the end' in voice_cuts.bank_line(voice_cuts.load_banks(), 'dicten', 9)[1] and local.read_bytes() == before
     assert 'not pulled' in capsys.readouterr().err
+
+
+def test_a_citation_past_the_local_end_pulls_from_the_host_once(tmp_path, monkeypatch):
+    local, host = canonical_host(tmp_path, monkeypatch)
+    with open(host, 'a') as fh:
+        fh.write(json.dumps({'text': 'added on the host a minute ago'}) + '\n')
+    assert voice_cuts.bank_line(voice_cuts.load_banks(), 'dicten', 2)[0] == EN[1] and local.read_bytes() != host.read_bytes()
+    assert voice_cuts.bank_line(voice_cuts.load_banks(), 'dicten', 5)[0] == 'added on the host a minute ago'
+    assert local.read_bytes() == host.read_bytes()
