@@ -424,7 +424,11 @@ def main(root, args, rh):
             return check(root, registry(root), rh)
     if args.action == 'check':
         # Harvest/reap run in per-pod maintenance workers; sampling is `pods sample`.
-        return pod_maintenance.schedule(root, registry(root)) or lint_code
+        # 11-30 cull: lane lint still runs and pushes its own alerts (lane_alerts), but its findings are not this
+        # job's exit code; a lane's open lint items made research-harness-pods a permanently 'failed' launchd job.
+        if lint_code:
+            print('rh pods check: lane lint has findings (alerted separately); not a pod failure', file=sys.stderr)
+        return pod_maintenance.schedule(root, registry(root))
     if args.action == 'maintain':
         if not re.fullmatch(r'[a-z0-9]+', args.pod_id):
             raise ValueError('invalid pod id')

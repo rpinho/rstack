@@ -232,7 +232,7 @@ class LaneHealthTests(unittest.TestCase):
         with patch.object(pods,'registry',return_value=[]), patch.object(pods,'check',return_value=0) as check,\
              patch.object(pods.harvest,'run',return_value=0) as harvest, patch.object(pods,'reap',return_value=0) as reap,\
              patch.object(pods.pod_maintenance,'schedule',return_value=0) as schedule:
-            self.assertEqual(pods.main(self.root,args,rh),1)
+            self.assertEqual(pods.main(self.root,args,rh),0)   # 11-30: lane lint alerts, it no longer fails the pod job
         schedule.assert_called_once_with(self.root.resolve(), [])
         check.assert_not_called()
         harvest.assert_not_called()
