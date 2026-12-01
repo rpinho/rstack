@@ -43,7 +43,9 @@ ROLE = re.compile(r'^[a-z][a-z-]{0,23}$|^$')
 ROLE_MAP = {'build': 'builder', 'builder': 'builder', 'session': 'builder',
             'review': 'review', 'referee': 'review', 'judge': 'review', 'audit': 'review', 'consult': 'ideation',
             'ideation': 'ideation', 'chore': 'mechanical', 'mechanical': 'mechanical', 'batch': 'batch',
-            'cheap': 'cheap', 'writing': 'writing', 'taste': 'taste', 'design': 'taste', 'biology': 'biology'}
+            'cheap': 'cheap', 'writing': 'writing', 'taste': 'taste', 'design': 'taste', 'biology': 'biology',
+            # 12-01: one row per lane per day for the model that drove it (driver_days.py).
+            'driver': 'driver'}
 
 
 def parse(text, source='feed'):
@@ -200,6 +202,9 @@ def stage(tsv_path, staging, machine='mini', to='laptop', now=None):
         'purpose: Daily model grades feed ({} rows) for the combined leaderboard'.format(machine),
         'ip_clean: yes',
         'sanitized_by: grades-feed (aggregate rows only: date, machine, model id, task class, role word, verdict, harness flag)',
+        'definition: graded tasks = delegated jobs + driver-days (one row per lane per day, role driver, for the model '
+        'that drove it, scored on outcomes - merged or answered PRs and issues, referee HOLDS or FAILS, retractions, '
+        'Ricardo corrections)',
         '---', '',
         '# Grades feed from the {} ({})'.format(machine, now.date().isoformat()), '',
         'Full snapshot of the {}\'s graded model rows, {} rows, in `{}/grades.tsv`. Columns: {}. No task text.'.format(
