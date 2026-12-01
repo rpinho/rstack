@@ -203,31 +203,35 @@ def gh(args, run=subprocess.run):
         return None
 
 
-def github_outcomes(day, repos, run=subprocess.run):
-    """[(time, lane, text)]: our PRs merged that day, and our PRs or issues someone else answered that day."""
+def github_outcomes(first, last, repos, run=subprocess.run):
+    """[(time, lane, text)] for FIRST..LAST: our PRs merged, and our PRs or issues someone else answered, by the day
+    it happened. One search over the whole span: an item found by its last update day would lose earlier answers.
+    None when GitHub could not be read (search allows ~30 calls a minute), so those days are not graded as empty."""
     out = []
-    span = '{}..{}'.format(day, day)
-    for pr in gh(['search', 'prs', '--author', LOGIN, '--merged', span, '--limit', '200',
-                  '--json', 'repository,number,closedAt'], run) or []:
-        repo = pr['repository']['nameWithOwner']
-        if repo.lower() in repos:
-            out.append((utc(pr.get('closedAt')) or utc(day + 'T12:00:00Z'), repos[repo.lower()],
-                        '{}#{} merged'.format(repo, pr['number'])))
-    merged = {t for _, _, t in out}
-    for item in gh(['search', 'issues', '--author', LOGIN, '--updated', span, '--include-prs', '--limit', '200',
-                    '--json', 'repository,number'], run) or []:
+    span = '>={}'.format(first)
+    merged = gh(['search', 'prs', '--author', LOGIN, '--merged', span, '--limit', '500',
+                 '--json', 'repository,number,closedAt'], run)
+    items = gh(['search', 'issues', '--author', LOGIN, '--updated', span, '--include-prs', '--limit', '500',
+                '--json', 'repository,number'], run)
+    if merged is None or items is None:
+        return None
+    for pr in merged:
+        repo, when = pr['repository']['nameWithOwner'], utc(pr.get('closedAt'))
+        if repo.lower() in repos and when and first <= when.date().isoformat() <= last:
+            out.append((when, repos[repo.lower()], '{}#{} merged'.format(repo, pr['number'])))
+    for item in items:
         repo = item['repository']['nameWithOwner']
-        if repo.lower() not in repos or '{}#{} merged'.format(repo, item['number']) in merged:
+        if repo.lower() not in repos:
             continue
+        days = set()
         for path in ('issues/{}/comments', 'pulls/{}/reviews'):
-            notes = gh(['api', 'repos/{}/{}'.format(repo, path.format(item['number'])), '--paginate'], run) or []
-            answers = [utc(n.get('created_at') or n.get('submitted_at')) for n in notes
-                       if (n.get('user') or {}).get('login') not in (LOGIN, None)
-                       and not BOTS.search((n.get('user') or {}).get('login', ''))]
-            answers = [t for t in answers if t and t.date().isoformat() == day]
-            if answers:
-                out.append((min(answers), repos[repo.lower()], '{}#{} answered'.format(repo, item['number'])))
-                break
+            notes = gh(['api', 'repos/{}/{}'.format(repo, path.format(item['number'])), '--paginate'], run)
+            for n in notes or []:
+                who, when = (n.get('user') or {}).get('login'), utc(n.get('created_at') or n.get('submitted_at') or '')
+                if who and who != LOGIN and not BOTS.search(who) and when and first <= when.date().isoformat() <= last:
+                    if when.date() not in days:
+                        days.add(when.date())
+                        out.append((when, repos[repo.lower()], '{}#{} answered'.format(repo, item['number'])))
     return out
 
 
@@ -297,8 +301,11 @@ def rows_for(days, run=subprocess.run):
     repos = repo_lanes(lane_sessions)
     fixes = corrections()
     rows = []
+    github = github_outcomes(days[0].isoformat(), days[-1].isoformat(), repos, run)
+    if github is None:
+        print('driver-days: GitHub could not be read; nothing graded this run', file=sys.stderr)
+        return []
     for day in days:
-        github = github_outcomes(day.isoformat(), repos, run)
         for lane in sorted(lane_sessions):
             for model, (verdict, reason) in grade(lane, day, turns.get((lane, day), []),
                                                   outcomes(lane, day, github, fixes)).items():
@@ -330,15 +337,21 @@ def main(argv=None):
     days = [first + dt.timedelta(days=i) for i in range((today - first).days)]
     if not days:
         return 0
-    rows = rows_for(days)
     if a.dry_run:
-        for run_row, g in rows:
+        for run_row, g in rows_for(days):
             print('\t'.join((g['date'], run_row['lane'], g['model'], g['grade'], g['reason'][:160])))
         return 0
     runs = run_records.runs_path()
     runs.parent.mkdir(parents=True, exist_ok=True)
     with runs.with_name('driver-days.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:   # 12-01: the hourly scorer and a backfill overlapped and graded the same days twice
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print('driver-days: another run is grading; leaving it to that one')
+            return 0
+        rows = rows_for(days)
+        if not rows:
+            return 0
         try:
             pairs, _ = table(runs)
             seen = {run['run_id']: record[0] if record else {} for run, record in pairs}

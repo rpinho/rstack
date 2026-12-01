@@ -82,8 +82,23 @@ def test_github_counts_merged_prs_and_answers_by_someone_else_only():
               'api repos/b/y/issues/2/comments': [dict(user=dict(login='maintainer'), created_at='2026-11-30T12:00:00Z')],
               'api repos/b/y/issues/3/comments': [dict(user=dict(login='rpinho'), created_at='2026-11-30T12:00:00Z'),
                                                  dict(user=dict(login='codecov[bot]'), created_at='2026-11-30T12:00:00Z')]})
-    out = dd.github_outcomes('2026-11-30', repos, run)
+    out = dd.github_outcomes('2026-11-30', '2026-11-30', repos, run)
     assert sorted(t for _, _, t in out) == ['a/X#1 merged', 'b/y#2 answered']
+
+
+def test_an_unreadable_github_grades_nothing_rather_than_empty_days():
+    """12-01: a rate-limited search read as 'no outcomes' turned two pass days into void."""
+    failed = lambda argv, **kw: type('R', (), dict(returncode=1, stdout=''))()
+    assert dd.github_outcomes('2026-11-29', '2026-11-30', {'a/x': 'math'}, failed) is None
+
+
+def test_an_earlier_answer_counts_on_its_own_day_even_after_a_later_update():
+    run = Gh({'search prs --author': [],
+              'search issues --author': [dict(repository=dict(nameWithOwner='b/y'), number=2)],
+              'api repos/b/y/issues/2/comments': [dict(user=dict(login='m'), created_at='2026-11-29T12:00:00Z'),
+                                                 dict(user=dict(login='m'), created_at='2026-12-01T12:00:00Z')]})
+    out = dd.github_outcomes('2026-11-29', '2026-11-30', {'b/y': 'math'}, run)
+    assert [(w.date().isoformat(), t) for w, _, t in out] == [('2026-11-29', 'b/y#2 answered')]
 
 
 def test_a_driver_day_reaches_the_feed_as_an_everyday_driver_row(tmp_path, monkeypatch):
