@@ -92,13 +92,17 @@ def test_an_idea_result_goes_to_the_session_that_recorded_it_not_the_jobs_produc
                    result_path='/x/ideas_1130/bioplm/REPORT.md'),
               dict(event='result', id='new', revised='2026-11-30T22:40:00Z', recorded_session='claude-ideas',
                    recorded_by='claude-opus-5-5', result_path='/x/r.md'),
-              dict(event='result', id='lane', revised='2026-11-30T23:00:00Z', session='math', result_path='/x/m.md')]
+              dict(event='result', id='lane', revised='2026-11-30T23:00:00Z', session='math', result_path='/x/m.md'),
+              # 12-01 ideas: a digest idea the lane tested itself stays the lane's
+              dict(event='result', id='ivanov', revised='2026-11-30T02:14:36Z', session='digest',
+                   result_path='/x/math_wave_1030/ivanov/REPORT.md')]
     (tmp_path / 'lanes/open-source/IDEAS.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in events))
     found = dd.outcomes(units, [DAY], [], {}, [])
     assert [t for _, _, _, t in found[('ideas', DAY)]] == ['idea result (open-source): 3b10bd8c',
                                                             'idea result (open-source): new']
     assert [m for _, _, m, _ in found[('ideas', DAY)]] == [None, OPUS]
-    assert [t for _, _, _, t in found[('open-source', DAY)]] == ['idea result (open-source): lane']
+    assert sorted(t for _, _, _, t in found[('open-source', DAY)]) == ['idea result (open-source): ivanov',
+                                                                         'idea result (open-source): lane']
 
 
 def test_a_github_item_goes_to_the_unit_whose_transcripts_mention_it(tmp_path, monkeypatch):

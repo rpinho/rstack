@@ -23,8 +23,8 @@ Outcomes, each credited to one unit and, when it says, one model (else the unit'
     (~/.config/rstack/published.json, then the lane whose files mention the repo most)
   + a RESULTS.jsonl row whose referee HOLDS (or ACCEPT/PASS/CONFIRMED): the lane's
   + an IDEAS.jsonl result event: the session that recorded it (recorded_session/recorded_by, 12-01), never the
-    delegated job that produced it (that job has its own grade). Older events name no recorder: a bookmark idea's
-    (session digest) or an ideas_* report's result was recorded by the ideas session.
+    delegated job that produced it (that job has its own grade). Older events name no recorder: a report in an
+    ideas_* folder was recorded by the ideas session, any other by the lane that owns it.
   - a RESULTS.jsonl row whose referee FAILS, a retraction or correction row: the lane's
   - a Ricardo correction (~/.local/state/corrections.jsonl on the M4): its lane, and the model it names
 Verdict: pass = a positive and no negative; partial = both; fail = a negative and no positive; void = the driver
@@ -319,13 +319,15 @@ def corrections():
 
 
 def idea_recorder(row, owner):
-    """(unit, model) that recorded an idea result: its recorded_session, else the ideas session for a bookmark
-    idea or an ideas_* report (before 12-01 results named no recorder), else (None, None)."""
+    """(unit, model) that recorded an idea result: its recorded_session, else the ideas session when the report is
+    in an ideas_* folder (before 12-01 results named no recorder), else (None, model): the lane that owns it.
+    12-01 ideas: `session: digest` only says where the idea came from; every digest idea has it, whichever lane
+    tests it (math_ivanov_1130 was the math lane's own job)."""
     session = bare(str(row.get('recorded_session') or ''))
     model = canon(row.get('recorded_by') or '') or None
     if session:
         return owner.get(session, session), model
-    if row.get('session') == 'digest' or '/ideas_' in str(row.get('result_path', '')):
+    if re.search(r'/ideas_[^/]+/', str(row.get('result_path', ''))):
         return owner.get('ideas', 'ideas'), model
     return None, model
 
