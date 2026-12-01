@@ -85,3 +85,12 @@ def test_a_bare_filename_is_evidence():
     most naturally writes."""
     assert fails('CONTROLS: ctrl.json agrees. CONTRADICTING: all rows kept, see all.csv. '
                  'LABELS: re-derived from labels.tsv and they match.') == []
+
+
+def test_math_comparisons_are_evidence_not_an_unfilled_slot():
+    """12-01 paper-audit: `<[^>]*>` read `1 <= 1 ... > 0` in a CONTROLS answer as a template slot."""
+    verdict = ('HOLDS. CONTROLS: checked 1 <= 1 and q < p, so the bound is > 0 in ctrl.json. '
+               'CONTRADICTING: read paper.pdf eq. (3). LABELS: `diff a.py b.py` shows 0 lines.')
+    assert [f for f in fails(verdict) if f.startswith('RUBRIC_UNSUPPORTED CONTROLS')] == []
+    assert any('CONTROLS' in f for f in fails('HOLDS. CONTROLS: <answer, with the file you checked> '
+                                              'CONTRADICTING: x.py LABELS: y.py'))

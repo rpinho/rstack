@@ -77,6 +77,11 @@ def codex_sandbox(mode=None):
     return mode
 
 
+def allows_shell(tools):
+    """True when an --allowed-tools list grants Bash in any form: Bash, ' Bash ', Bash(*), Bash(python3:*)."""
+    return any(t.strip() == 'Bash' or t.strip().startswith('Bash(') for t in str(tools or '').split(','))
+
+
 def command(backend, executable, model, effort, directory, output, budget='1.00',
             tools=DEFAULT_TOOLS, sandbox=None, prompt=None):
     if backend == 'agy':
@@ -92,8 +97,10 @@ def command(backend, executable, model, effort, directory, output, budget='1.00'
                 # Headless agy auto-denies what it cannot prompt for, reading files included (11-19: a
                 # referee ran 213 s and wrote nothing). Reading is always allowed, as Read is for Claude;
                 # shell commands only when the job's --allowed-tools include Bash. Session-only rules.
+                # 12-01 paper-audit: only a bare 'Bash' entry counted, so ' Bash' or a scoped 'Bash(python3:*)'
+                # left agy referees with no shell; agy has no scoped form, so any Bash entry grants command(*).
                 '--settings', json.dumps({'permissions': {'allow': ['read_file(*)'] + (
-                    ['command(*)'] if 'Bash' in str(tools).split(',') else [])}})]
+                    ['command(*)'] if allows_shell(tools) else [])}})]
     if backend == 'codex':
         mode = codex_sandbox(sandbox)
         # `bypass` is the single flag that turns off approvals AND the sandbox together; the other

@@ -39,8 +39,10 @@ PASSING = re.compile(r'^\s*(?:HOLDS|ACCEPT|PASS)', re.I)
 # have failed the most natural answer a referee writes.
 EVIDENCE = re.compile(r'(?:[\w./~-]*/[\w./~-]+)|(?:[\w-]+\.[A-Za-z]{2,6}\b)|'
                       r'(?:https?://|doi:|10\.\d{4,9}/)|\d|`[^`]+`|"[^"]+"')
-# ...but a placeholder is not evidence, so a pasted, unfilled template still fails.
-PLACEHOLDER = re.compile(r'<[^>]*>')
+# ...but a placeholder is not evidence, so a pasted, unfilled template still fails. A slot opens with a word
+# right after '<' (`<answer, with the file ...>`); 12-01 paper-audit: `<[^>]*>` read math such as
+# `1 <= 1 ... > 0` in a CONTROLS answer as a slot and failed the log.
+PLACEHOLDER = re.compile(r'<[A-Za-z][^<>=]*>')
 BARE = re.compile(r'^\s*(?:no|yes|none|n/?a|ok|fine|checked|nothing)\s*[.!]?\s*$', re.I)
 
 

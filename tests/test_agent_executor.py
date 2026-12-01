@@ -274,6 +274,12 @@ def test_agy_command_is_print_mode_with_the_prompt_as_its_argument():
     assert '--effort' not in command('agy', 'agy', 'gemini-3.8-flash-low', 'high', '/w', '/o', prompt='x')
     shell = command('agy', 'agy', 'm', 'low', '/w', '/o', tools='Read,Write,Edit,Bash', prompt='x')
     assert json.loads(shell[shell.index('--settings') + 1]) == {'permissions': {'allow': ['read_file(*)', 'command(*)']}}
+    # 12-01 paper-audit: a padded or scoped Bash entry is still Bash for an agy referee.
+    for tools in ('Read, Bash', 'Read,Bash(python3:*)', 'Bash(*),Write'):
+        cmd = command('agy', 'agy', 'm', 'low', '/w', '/o', tools=tools, prompt='x')
+        assert 'command(*)' in json.loads(cmd[cmd.index('--settings') + 1])['permissions']['allow'], tools
+    cmd = command('agy', 'agy', 'm', 'low', '/w', '/o', tools='Read,BashOutput', prompt='x')
+    assert 'command(*)' not in json.loads(cmd[cmd.index('--settings') + 1])['permissions']['allow']
 
 
 FAKE_TMUX = (
