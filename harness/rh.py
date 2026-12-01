@@ -603,25 +603,8 @@ def lint_result(lane, report=None):
     errors, n = LintErrors(), depth(history)
     errors.add_many('lane-declarations', lane_setup.audit(lane, sys.modules[__name__]))
     setup = lane_setup.in_setup(lane, sys.modules[__name__])
-    if n < 3 and not setup:
-        errors.add('queue-depth', 'queue depth(new|testing)={} < 3'.format(n))
-    recent_runs = [r for r in runs if recent(r.get('created', ''))]
-    external = any(r.get('source_type') in EXTERNAL and recent(r.get('created', '')) for r in history)
-    read = any(r.get('sources_read') for r in recent_runs)
-    if not setup and not external and not read:
-        errors.add('external-reading', 'no external source added or successfully read in last 24 h')
-    if not recent_runs and not setup:
-        errors.add('intake-freshness', 'no intake run recorded in last 24 h')
-    elif not read and not setup:
-        errors.add('intake-reading', 'intake read no external sources in last 24 h')
-    if cfg.get('depth_tags'):
-        current = latest(history)
-        need = cfg.get('depth_per_tag', 3)
-        for tag in cfg['depth_tags']:
-            statuses = tuple(cfg.get('depth_tag_status', ['new', 'testing']))
-            k = sum(1 for r in current.values() if r.get('status') in statuses and tag in r.get('data_tags', []))
-            if k < need:
-                errors.add('tag-depth', 'depth for {} = {} < {} targets in {}'.format(tag, k, need, '|'.join(statuses)))
+    # 11-30 cull (Ricardo: "So we keep getting in the way of ourselves"): the activity checks (queue depth, external
+    # reading, intake freshness/reading, per-tag depth) are deleted. The one outcome number is published.py.
     banned = banned_cs_sessions(cfg.get('claude_science_project', ''))
     if banned:
         errors.add('claude-science-model', '{} Claude Science session(s) ran on a banned model ({}): restart on {}'.format(
@@ -698,7 +681,7 @@ def print_lint(result):
         elif result.get('setup'):
             print('OK {}: setup grace (24h maximum); frozen declarations valid; no reading or results claimed'.format(lane))
         else:
-            print('OK {}: depth={}; external reading and intake fresh'.format(lane, result['depth']))
+            print('OK {}: depth={}'.format(lane, result['depth']))
 
 
 def lint(lane, report=None):

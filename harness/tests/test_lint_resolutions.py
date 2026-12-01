@@ -263,5 +263,4 @@ def test_rh_lint_keeps_other_gates_and_prints_exception_citation(lane):
     text=out.getvalue()
     assert 'WARN test: idea original:' in text and 'lint exception' in text
     assert 'FAIL test: IDEAS.jsonl row 1: external source requires source_url' in text
-    assert 'queue depth' in text
     assert 'FAIL test: idea original: result lacks' not in text

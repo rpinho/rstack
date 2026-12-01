@@ -88,13 +88,12 @@ def test_setup_grace_expires_and_work_ends_it(tmp_path, monkeypatch):
 
     monkeypatch.setattr(lane_setup.dt, 'datetime', Tomorrow)
     assert not lane_setup.in_setup(target, rh)
-    result = rh.checked_lint(target)
-    assert result['status'] == 'FAIL'
-    assert {'queue-depth', 'external-reading', 'intake-freshness'} <= {x['check'] for x in result['failures']}
+    # 11-30 cull: the activity checks (queue depth, external reading, intake freshness) are gone, so the end of the
+    # grace no longer makes an empty lane fail lint.
+    assert not {'queue-depth', 'external-reading', 'intake-freshness'} & {x['check'] for x in rh.checked_lint(target)['failures']}
     monkeypatch.setattr(lane_setup.dt, 'datetime', real_datetime)
     rh.append(target / 'IDEAS.jsonl', dict(id='DEV-1', status='new', source_type='internal', created=rh.now()))
     assert not lane_setup.in_setup(target, rh)
-    assert rh.checked_lint(target)['status'] == 'FAIL'
 
 
 def test_lane_limits_and_new_experiments_cannot_downgrade_v2(tmp_path):

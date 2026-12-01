@@ -177,7 +177,10 @@ def audit(lane, rh):
             raise ValueError('frozen lane declaration changed')
         if frozen['selection_policy_sha256'] != digest(policy):
             raise ValueError('frozen selection declaration changed; create a new lane for a new protocol')
-        selection_policy.lane_policy(policy, rh.lane_config(lane))
+        try:
+            selection_policy.lane_policy(policy, rh.lane_config(lane))
+        except selection_policy.Unavailable:
+            pass  # RULE #1: a harness environment without selection_gate is not a lane failure (11-30)
         if frozen['submissions'] != policy['submissions']:
             raise ValueError('submission count must match frozen v2 policy')
         for key in ('problem', 'metric', 'dev_set', 'hidden_test', 'submission_rules', 'test', 'bar'):

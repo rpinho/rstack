@@ -44,20 +44,6 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn('prior-art', err)
 
-    def test_depth_per_friend_tag(self):
-        (self.lane / 'INTAKE.toml').write_text('keywords = []\ndepth_tags = ["friend:alpha", "friend:beta"]\ndepth_per_tag = 2\n')
-        self.healthy()
-        for _ in range(2):
-            self.add(claim='alpha target', data_tag='friend:alpha')
-        self.add(claim='beta target', data_tag='friend:beta')
-        code, out = self.run_lint()
-        self.assertEqual(code, 1)
-        self.assertIn('friend:beta = 1 < 2', out)
-        self.assertNotIn('friend:alpha', out)
-        (self.lane / 'INTAKE.toml').write_text('keywords = []\ndepth_tags = ["friend:alpha"]\ndepth_per_tag = 1\ndepth_tag_status = ["testing"]\n')
-        code, out = self.run_lint()
-        self.assertIn('friend:alpha = 0 < 1 targets in testing', out)
-
     def test_mechanical_close_needs_result_not_taste(self):
         idea = self.add()
         result = self.root / 'fail.md'
@@ -290,34 +276,9 @@ class HarnessTests(unittest.TestCase):
             self.assertEqual(self.cli('intake', 'test', '--live')[0], 1)
         self.assertEqual(rh.rows(self.lane / 'INTAKE_RUNS.jsonl')[0]['sources_read'], [])
 
-    def test_lint_empty_has_all_missing_checks(self):
-        code, out = self.run_lint()
-        self.assertEqual(code, 1)
-        for text in ('depth(new|testing)=0 < 3', 'no external source', 'no intake run'):
-            self.assertIn(text, out)
-
     def test_lint_healthy_zero_novel_hits_passes(self):
         self.healthy()
         self.assertEqual(self.run_lint()[0], 0)
-
-    def test_lint_recent_external_idea_without_intake_fails(self):
-        for i in range(3):
-            self.add(source_type='paper', source_url='https://example.org/' + str(i))
-        code, out = self.run_lint()
-        self.assertEqual(code, 1)
-        self.assertIn('no intake run', out)
-        self.assertNotIn('no external source added', out)
-
-    def test_lint_run_without_read_fails_even_with_new_external_idea(self):
-        self.add(source_type='paper', source_url='https://example.org')
-        rh.append(self.lane / 'INTAKE_RUNS.jsonl', dict(created=rh.now(), sources_read=[]))
-        self.assertIn('intake read no external sources', self.run_lint()[1])
-
-    def test_lint_stale_and_future_read_fail(self):
-        for hours in (-25, 1):
-            stamp = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=hours)).isoformat()
-            rh.append(self.lane / 'INTAKE_RUNS.jsonl', dict(created=stamp, sources_read=['arxiv']))
-        self.assertIn('no intake run', self.run_lint()[1])
 
     def test_lint_each_stop_pattern(self):
         self.healthy()
@@ -345,16 +306,6 @@ class HarnessTests(unittest.TestCase):
         row = rh.new_idea('internal', '', 'claim', board='none', status='testing')
         rh.append(self.lane / 'IDEAS.jsonl', row)
         self.assertIn('board=none requires route', self.run_lint()[1])
-
-    def test_lint_all_closed_does_not_fail_external_read(self):
-        self.healthy()
-        for row in list(rh.latest(self.history()).values()):
-            self.cli('ideas', 'close', 'test', row['id'], '--closed-reason', 'negative', '--no-test-reason', 'source triage fixture')
-        code, out = self.run_lint()
-        self.assertEqual(code, 1)  # Explicit queue floor still applies.
-        self.assertIn('depth(new|testing)=0 < 3', out)
-        self.assertNotIn('no external', out)
-        self.assertNotIn('no intake', out)
 
     def test_answers_actual_format_tag_routing_and_dedupe(self):
         (self.lane / 'INTAKE.toml').write_text('answers_tags = ["restricted"]\n')
@@ -788,7 +739,7 @@ class PodTests(unittest.TestCase):
         for lane in ('restricted-a', 'restricted-b', 'no-pods'):
             code, out, err = self.cli('lint', lane)
             self.assertEqual(code, 0, err)
-            self.assertEqual(out, 'OK {}: outreach (0 messages)\nOK {}: depth=3; external reading and intake fresh\n'.format(lane, lane))
+            self.assertEqual(out, 'OK {}: outreach (0 messages)\nOK {}: depth=3\n'.format(lane, lane))
         self.prober.assert_not_called()
 
     def test_busy_uses_latest_fresh_sample_cpu_or_gpu_and_never_probes(self):

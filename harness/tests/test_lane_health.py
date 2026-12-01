@@ -68,7 +68,16 @@ class LaneHealthTests(unittest.TestCase):
         (lane / 'SWEEP.toml').write_text('enabled = false\nstart_date = "2026-11-01"\n')
         if healthy:
             self.healthy(lane)
+        else:
+            self.unhealthy(lane)
         return lane
+
+    def unhealthy(self, lane=None, idea_id='BAD'):
+        # 11-30 cull: an empty lane no longer fails lint (the activity checks are gone); a testing idea with no
+        # board, test or bar still does.
+        lane = lane or self.lane
+        (lane / 'IDEAS.jsonl').write_text(json.dumps(dict(id=idea_id, created=NOW.isoformat(), status='testing',
+                                                          source_type='internal', claim=SECRET)) + '\n')
 
     def healthy(self, lane=None):
         lane = lane or self.lane
@@ -151,11 +160,10 @@ class LaneHealthTests(unittest.TestCase):
         rh.lint_monitor(self.root)
         self.assertEqual(self.push.call_count,1)
         # Exchange one failure for another while preserving the number of failures.
-        self.healthy()
-        (self.lane/'INTAKE.toml').write_text('keywords = []\ndepth_tags = ["friend:alpha"]\ndepth_per_tag = 1\n')
+        self.unhealthy(idea_id='BAD2')
         rh.lint_monitor(self.root)
         self.assertEqual(self.push.call_count,2)
-        (self.lane/'INTAKE.toml').write_text('keywords = []\n')
+        self.healthy()
         self.assertEqual(rh.lint_monitor(self.root),0)
         self.assertFalse(active.exists())
         recovered = self.root/'alerts/lint-recovered-restricted-a'
@@ -203,7 +211,7 @@ class LaneHealthTests(unittest.TestCase):
         rh.lint_monitor(self.root)
         self.healthy()
         rh.lint_monitor(self.root)
-        (self.lane/'INTAKE_RUNS.jsonl').write_text('')
+        self.unhealthy()
         rh.lint_monitor(self.root)
         self.assertEqual(self.push.call_count,3)
 
@@ -249,6 +257,7 @@ class LaneHealthTests(unittest.TestCase):
         return row
 
     def test_grandfather_default_expires_from_lane_start_not_creation(self):
+        (self.lane/'IDEAS.jsonl').write_text('')
         self.grandfather_row()
         cfg=dict(enabled=False,start_date='2026-10-20',testing_max_age_days=3)
         start=cadence.stamp('2026-10-20T00:00:00Z')

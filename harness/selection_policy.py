@@ -6,6 +6,10 @@ from pathlib import Path
 import sys
 
 
+class Unavailable(ValueError):
+    """The shared selection_gate package (or numpy) is not importable here: the harness environment, not the lane."""
+
+
 def gate():
     location = Path(os.environ.get('RH_SELECTION_GATE', str(Path(__file__).resolve().parents[1]/'selection'))).expanduser()
     if str(location) not in sys.path:
@@ -13,7 +17,7 @@ def gate():
     try:
         return importlib.import_module('selection_gate')
     except ImportError as exc:
-        raise ValueError('v2 requires the shared selection_gate package and numpy; set RH_SELECTION_GATE to its root') from exc
+        raise Unavailable('v2 requires the shared selection_gate package and numpy; set RH_SELECTION_GATE to its root') from exc
 
 
 def contracts():
