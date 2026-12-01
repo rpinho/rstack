@@ -1114,8 +1114,21 @@ class Linter:
                 self.fail('replay', 'checker import audit: ' + str(exc), advisory=True)
                 dependencies.add(self.s.resolve(replay['checker']))
             checker_path = self.s.resolve(replay['checker'])
-            if dependencies != {checker_path}:
-                raise ValueError('clean-room checker imports packet code: ' + repr(sorted(dependencies - {checker_path})))
+            # 12-01 (math): a referee checker split into modules imports its own sibling files (e.g. referee/src/core.py).
+            # Those are the referee's code, not the producer's: allowed when under the checker's own folder (not the
+            # packet root) and not named as a producer by any claim. Everything else in the packet still blocks.
+            checker_dir = str(PurePosixPath(checker_path).parent)
+            producers = set()
+            for row in self.claims:
+                if isinstance(row, dict) and row.get('producer'):
+                    try:
+                        producers.add(self.s.resolve(row['producer']))
+                    except ValueError:
+                        pass
+            own = {d for d in dependencies if d != checker_path and checker_dir not in ('', '.')
+                   and str(d).startswith(checker_dir + '/') and d not in producers}
+            if dependencies - own != {checker_path}:
+                raise ValueError('clean-room checker imports packet code: ' + repr(sorted(dependencies - own - {checker_path})))
             checker = self.s.text(replay['checker'])
             if replay['checker'].endswith('.py'):
                 parsed = ast.parse(checker)

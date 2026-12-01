@@ -598,6 +598,19 @@ def test_selfref_positive_legitimate_self_context(packet, text):
     check(packet, 'selfref', True)
 
 
+def test_replay_positive_checker_imports_its_own_sibling_module(packet):
+    """12-01 (math): a referee checker split into modules imports its own sibling file, which is not producer code."""
+    packet.replay()
+    packet.write('replay/core.py', 'def value():\n    return 1\n')
+    packet.write('replay/check.py', 'from .core import value\nassert value() == 1\n')
+    packet.replay_data['checker_sha256'] = p.sha((packet.root / 'replay/check.py').read_bytes())
+    packet.obj('REPLAY.json', packet.replay_data)
+    check(packet, 'replay', True)
+    packet.claims[0]['producer'] = 'replay/core.py'      # the same sibling named as a producer still blocks
+    packet.obj('CLAIMS.json', {'claims': packet.claims})
+    assert 'imports packet code' in str(check(packet, 'replay', False))
+
+
 def test_replay_negative_cannot_import_producer(packet):
     packet.replay()
     packet.write('replay/check.py', 'from ..exact import value\n')
