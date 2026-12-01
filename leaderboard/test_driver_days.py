@@ -210,3 +210,26 @@ def test_a_regrade_voids_a_row_it_no_longer_finds(tmp_path, monkeypatch):
     grades = [json.loads(l) for l in (tmp_path / 'everyday-grades.jsonl').read_text().splitlines()]
     assert [(g['run_id'], g['grade']) for g in grades] == [('driverday-neon', 'pass'), ('driverday-opus', 'pass'),
                                                             ('driverday-neon', 'void: regraded away')]
+
+
+def test_show_prints_the_stored_rows_of_one_unit_without_regrading(tmp_path, monkeypatch, capsys):
+    """12-01 ideas: a dry run printed nothing (it takes minutes) and the ledger path was nowhere in --help."""
+    monkeypatch.setenv('RH_MODEL_RUNS_LOG', str(tmp_path / 'model-runs.jsonl'))
+    rows = []
+    for unit, ident in (('ideas', 'driverday-a'), ('math', 'driverday-b')):
+        run = dict(run_id=ident, utc='2026-11-30T23:59:00+00:00', job='driver-day/{}/2026-11-30'.format(unit),
+                   lane=unit, model=OPUS, effort='as run', role='driver', backend='driver-day', rc=None,
+                   purpose='driver-day')
+        rows.append((run, dd.run_records.grade_fields(ident, run['job'], OPUS, 'driver', 'pass', 'r ' + unit)))
+    monkeypatch.setattr(dd, 'rows_for', lambda days: rows)
+    assert dd.main(['--since', '2026-11-30']) == 0
+    capsys.readouterr()
+    monkeypatch.setattr(dd, 'rows_for', lambda days: (_ for _ in ()).throw(AssertionError('regraded')))
+    assert dd.main(['--show', 'ideas']) == 0
+    out = capsys.readouterr()
+    assert out.out == '2026-11-30\tideas\t{}\tpass\tr ideas\n'.format(OPUS) and '1 driver-day row(s) for ideas' in out.err
+    try:
+        dd.main(['--help'])
+    except SystemExit:
+        pass
+    assert str(tmp_path / 'everyday-grades.jsonl') in capsys.readouterr().out

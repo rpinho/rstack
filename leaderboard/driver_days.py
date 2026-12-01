@@ -420,11 +420,41 @@ def rows_for(days, run=subprocess.run):
     return rows
 
 
+def show(unit=None, out=None):
+    """Print the stored driver-day rows (the latest grade of each), optionally for one unit. Reads only the ledgers."""
+    out = out or sys.stdout
+    pairs, _ = table(run_records.runs_path())
+    n = 0
+    for run, record in sorted(pairs, key=lambda p: (p[0].get('job', ''), p[0].get('model', ''))):
+        if run.get('backend') != 'driver-day' or (unit and run.get('lane') != unit):
+            continue
+        g = record[0] if record else {}
+        print('\t'.join((run['job'].rsplit('/', 1)[-1], run.get('lane', ''), run.get('model', ''),
+                         str(g.get('grade', 'ungraded')), str(g.get('reason', ''))[:200])), file=out)
+        n += 1
+    print('{} driver-day row(s){}'.format(n, ' for ' + unit if unit else ''), file=sys.stderr)
+    return 0
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap = argparse.ArgumentParser(
+        description=__doc__.split('\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog='Where the rows land (12-01, ideas asked):\n'
+               '  runs    {}  (backend driver-day, job driver-day/UNIT/DAY)\n'
+               '  grades  {}  (role driver; the latest row per run_id counts)\n'
+               '  scorer  $MODEL_LEDGER, ~/.local/state/model-scorer/evaluations.jsonl on the m5 (pick_role driver),\n'
+               '          after the hourly com.ricardo.model-scorer run; grades_feed.py exports them from there.\n'
+               'Check your own rows in seconds: driver_days.py --show UNIT (e.g. --show ideas).\n'
+               'A --dry-run regrades from scratch (transcripts on both Macs, then GitHub) and takes 10-20 minutes;\n'
+               'run it in the background, not under a 2-minute command timeout.'.format(
+                   run_records.runs_path(), run_records.grades_path()))
     ap.add_argument('--since', help='first day to grade (YYYY-MM-DD); default: the last three finished days')
-    ap.add_argument('--dry-run', action='store_true', help='print the rows, write nothing')
+    ap.add_argument('--dry-run', action='store_true', help='print the rows, write nothing (10-20 minutes)')
+    ap.add_argument('--show', nargs='?', const='', metavar='UNIT',
+                    help='print the stored rows (all units, or one) from the ledgers and exit; takes seconds')
     a = ap.parse_args(argv)
+    if a.show is not None:
+        return show(a.show or None)
     today = dt.datetime.now(dt.timezone.utc).date()
     first = dt.date.fromisoformat(a.since) if a.since else today - dt.timedelta(days=3)
     # daily.sh runs every hour; the GitHub reads take minutes, so a day is graded once (a --since run always runs).
@@ -438,6 +468,9 @@ def main(argv=None):
     days = [first + dt.timedelta(days=i) for i in range((today - first).days)]
     if not days:
         return 0
+    if a.dry_run or a.since:
+        print('driver-days: regrading {}..{} from transcripts on both Macs and GitHub; this takes 10-20 minutes'
+              .format(days[0], days[-1]), file=sys.stderr)
     if a.dry_run:
         for run_row, g in rows_for(days):
             print('\t'.join((g['date'], run_row['lane'], g['model'], g['grade'], g['reason'][:160])))
