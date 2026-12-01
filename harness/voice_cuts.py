@@ -27,7 +27,7 @@ M4, because each Mac appended to its own copy. With `RH_VOICE_BANK_HOST=HOST` (s
 canonical one), `voice-cuts add` runs on HOST and pulls the banks back, and a citation past the end of the local
 copy pulls once before it fails. Only HOST appends, so the local copy is always a prefix of HOST's and a citation
 inside it is already right (an ssh per check costs ~5 s). A pull that is not an append-only extension of the local
-copy is refused with a warning, and an unreachable HOST leaves the local copy in use.
+copy is skipped with a warning, and an unreachable HOST leaves the local copy in use.
 
 Banks are append-only, so a line is withdrawn by retiring it, not deleting it: `voice-retired.json` next
 to the banks file (or `RH_VOICE_RETIRED`) maps BANK:LINE to why and what to cut from instead, and citing a

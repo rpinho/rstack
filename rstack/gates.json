@@ -582,6 +582,23 @@
    "decided": "general 11-20: keep (against my fail-open recommendation). It names an equal path, the worktree, and main-tree edits break the land flow."
   },
   {
+   "gate": "personal-bin-guard",
+   "files": [
+    "~/.local/bin/personal-bin-guard"
+   ],
+   "class": "hard-line",
+   "kind": "hook",
+   "hard_line": "general-keep",
+   "added": "2026-12-01",
+   "why": "Exit 2 on an in-place edit of a ~/.local/bin tool that ~/dev/personal-bin manages.",
+   "sunset": false,
+   "last_changed_outcome": null,
+   "old": "none (new 12-01)",
+   "change": "its own exit 2; any error of its own lets the call through",
+   "fix": "edit ~/dev/personal-bin/bin/NAME, commit and push; personal-bin-sync installs it on both Macs",
+   "decided": "general 12-01, Ricardo 'Fix this once and for all': a save-token fix made on the M4 was missing on the m5. It names an equal path, the repo, and personal-bin-sync --auto still reports any drift it misses."
+  },
+  {
    "gate": "launch.disk-floor",
    "files": [
     "tools/launch.sh"
