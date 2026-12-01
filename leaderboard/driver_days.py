@@ -386,7 +386,9 @@ def grade(turns, found):
         neg = [t for s, t in credit[model] if s < 0]
         verdict = ('partial' if pos and neg else 'pass' if pos else 'fail' if neg else
                    'void: driver-day with nothing shipped')
-        reason = '; '.join(pos + neg)[:400] or 'worked {} turns, shipped nothing'.format(len(times))
+        # Counts first: the detail is cut at 400 characters (ideas, 12-01: its PRs fell off the end of the reason).
+        reason = ('{} positive, {} negative: {}'.format(len(pos), len(neg), '; '.join(pos + neg))[:400]
+                  if pos or neg else 'worked {} turns, shipped nothing'.format(len(times)))
         out[model] = (verdict, reason)
     return out
 

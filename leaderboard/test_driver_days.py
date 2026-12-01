@@ -36,7 +36,7 @@ def test_verdicts_follow_outcomes_and_an_idle_day_is_void():
 
 
 def test_an_outcome_naming_its_model_makes_a_row_on_a_quiet_day():
-    assert dd.grade([], [(at(10), 1, OPUS, 'a/x#1 merged')]) == {OPUS: ('pass', 'a/x#1 merged')}
+    assert dd.grade([], [(at(10), 1, OPUS, 'a/x#1 merged')]) == {OPUS: ('pass', '1 positive, 0 negative: a/x#1 merged')}
 
 
 def test_two_drivers_in_a_day_each_get_their_own_outcomes():
