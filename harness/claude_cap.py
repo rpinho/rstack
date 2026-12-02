@@ -327,7 +327,12 @@ def main(argv=None):
     sub_ = p.add_subparsers(dest='cmd', required=True)
     r = sub_.add_parser('lanes', help="this week's Claude share per session or lane, one line")
     r.add_argument('--tell', action='store_true', help='send the line to general (tell-general fyi)')
+    q = sub_.add_parser('projection', help='weekly %% now and projected at the reset; exit 1 when the projection '
+                        'is at or over --limit (fallback chains ask this before starting a Claude run)')
+    q.add_argument('--limit', type=float, default=_f('RH_CLAUDE_CHAIN_LIMIT_PERCENT', 95.0))
     a = p.parse_args(argv)
+    if a.cmd == 'projection':
+        return projection_main(a.limit)
     text = lanes_text(load_allowance())
     print(text)
     if a.tell:
@@ -338,6 +343,38 @@ def main(argv=None):
         except (OSError, subprocess.SubprocessError):
             print('[claude-lanes] tell-general unavailable; the line is above', file=sys.stderr)
     return 0
+
+
+
+def projection(allowance=None, now=None):
+    """(weekly used %, projected % at the reset, hours to the reset, burn basis), or None when unreadable."""
+    now = time.time() if now is None else now
+    allowance = allowance if allowance is not None else load_allowance()
+    weekly = allowance.claude_weekly(now) if allowance else None
+    if not weekly:
+        return None
+    used = float(weekly['weekly_used_percent'])
+    resets = weekly.get('resets_at')
+    hours = max((float(resets) - now) / 3600, 0.0) if resets else WEEK_H
+    rate, basis = burn_rate(allowance, now, used, max(hours, 1.0))
+    return used, used + rate * hours, hours, basis
+
+
+def projection_main(limit):
+    """12-02 (general: Claude never 100%, ~95% at the reset): fallback chains start no Claude run while this exits 1.
+    Unreadable usage exits 0 (RULE #1): the chains try Codex and agy first either way."""
+    try:
+        got = projection()
+    except Exception as exc:  # noqa: BLE001
+        got, why = None, str(exc)
+    if got is None:
+        print('claude projection: usage unreadable; not blocking')
+        return 0
+    used, projected, hours, basis = got
+    over = projected >= limit
+    print('claude weekly {:.0f}%, projected {:.0f}% at the reset in {:.0f} h ({}); limit {:g}%: {}'.format(
+        used, projected, hours, basis, limit, 'NO new Claude starts' if over else 'Claude allowed'))
+    return 1 if over else 0
 
 
 # ---- the decision ----------------------------------------------------------------------------------------

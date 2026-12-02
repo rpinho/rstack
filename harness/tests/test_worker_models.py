@@ -1627,3 +1627,27 @@ def test_gemini_is_neon_only_and_openrouter_is_cut_by_default(tmp_path, monkeypa
     monkeypatch.delenv('RH_NEON_HIGH_ROLES')
     monkeypatch.setenv('RH_GEMINI_ONLY', '')
     assert wm.gemini_pick('proof', data, [], frozenset(), {'agy'}, lane='math') == 'gemini-4-carbon-high'
+
+
+def test_projection_tells_fallback_chains_to_skip_claude_over_95_percent(tmp_path, monkeypatch, capsys):
+    """12-02 (general): chain.sh and agent-run start no Claude run while claude_cap.py projection exits 1."""
+    import time
+    cap = wm.claude_cap
+    now = time.time()
+
+    class Fake:
+        def __init__(self, used):
+            self.used = used
+
+        def claude_weekly(self, now=None):
+            return {'weekly_used_percent': self.used, 'resets_at': now + 100 * 3600}
+
+    monkeypatch.setattr(cap, 'burn_rate', lambda allowance, now, weekly, hours: (0.7, 'test'))
+    monkeypatch.setattr(cap, 'load_allowance', lambda: Fake(62.0))
+    assert cap.main(['projection']) == 1                       # 62 + 0.7 x 100 = 132
+    assert 'NO new Claude starts' in capsys.readouterr().out
+    monkeypatch.setattr(cap, 'load_allowance', lambda: Fake(20.0))
+    assert cap.main(['projection']) == 0                       # 90
+    monkeypatch.setattr(cap, 'load_allowance', lambda: None)
+    assert cap.main(['projection']) == 0                       # unreadable never blocks (RULE #1)
+    assert 'not blocking' in capsys.readouterr().out
