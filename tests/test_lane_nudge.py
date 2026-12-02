@@ -439,7 +439,7 @@ def test_nameless_driver_status_defaults_to_agy_lane_and_wakes_it_not_claude(tmp
 
     monkeypatch.setattr(nudge.subprocess, 'run', spy)
     nudge.main()
-    assert set(seen_targets) == {'=agy-math'}
+    assert set(seen_targets) - {'=codex-math'} == {'=agy-math'}   # 12-02: a Codex driver is looked up too
     assert len(sent) == 1 and sent[0][0] == '%agy'
 
 
@@ -766,3 +766,24 @@ def test_published_alarm_runs_once_and_never_raises(tmp_path):
 
     nudge.published_alarm(a, run=broken)
     assert 'published --alarm' in log.read_text()
+
+
+def test_a_lane_moved_to_codex_is_nudged_there_and_never_wakes_claude(tmp_path, monkeypatch):
+    """12-02 (general: Claude projected 133% at the reset): a live codex-<session> drives the lane; the idle nudge
+    goes to its pane and the Claude fallback is neither woken nor started, even with agy out of quota."""
+    sent, _ = _driver_env(tmp_path, monkeypatch, 'Driver: agy-math\nStopped: agy hit quota limit, standing down.\n',
+                          status_age=7200, agy_live=False, claude_idle=120)
+    real = nudge.subprocess.run
+
+    def run(cmd, **kw):
+        if cmd[1] == 'list-panes' and cmd[3] == '=codex-math':
+            return SimpleNamespace(returncode=0, stdout='%codex\n')
+        if cmd[1] == 'display-message':
+            return SimpleNamespace(returncode=0, stdout='codex\t' + str(int(NOW - 7200)) + '\n')
+        if cmd[1] == 'capture-pane' and cmd[4] == '%codex':
+            return SimpleNamespace(returncode=0, stdout='› ')
+        return real(cmd, **kw)
+
+    monkeypatch.setattr(nudge.subprocess, 'run', run)
+    nudge.main()
+    assert [p for p, _ in sent] == ['%codex']

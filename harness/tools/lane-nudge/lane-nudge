@@ -382,6 +382,26 @@ def active_driver(lane_dir, tmux, state=None):
     return (name, pane, mtime) if pane else None
 
 
+def codex_driver(session, lane, lane_dir, tmux, state=None):
+    """12-02 (general: Claude weekly at 63% projected 133% at the reset; lane sessions were most of the burn): a lane
+    moved to Codex runs a tmux session codex-<session> (or codex-<lane>). While it is live, lane-nudge nudges that
+    pane as the lane's driver and never wakes or takes over with the Claude fallback. Activity is the later of
+    DRIVER_STATUS.md's mtime and the pane's last output. Returns (name, pane_id, last_activity) or None."""
+    for name in dict.fromkeys((f'codex-{session}', f'codex-{lane}')):
+        pane = driver_pane(tmux, name)
+        if not pane:
+            continue
+        _, mtime = read_driver_status(lane_dir, state)
+        r = subprocess.run([tmux, 'display-message', '-p', '-t', pane, '#{pane_current_command}\t#{window_activity}'],
+                           capture_output=True, text=True)
+        command, _, shown = r.stdout.strip().partition('\t')
+        if not command.startswith(('codex', 'node')):
+            continue                                # a shell left in a codex-* session is not a driver
+        act = max([t for t in (mtime, float(shown) if shown.isdigit() else None) if t is not None] or [time.time()])
+        return name, pane, act
+    return None
+
+
 def switch_state(state, name):
     try:
         return json.loads((Path(state) / f'{name}.agy-switch.json').read_text())
@@ -854,13 +874,20 @@ def main():
         if switched[lane] == 'switched':
             continue
         drv = None if switched[lane] == 'stopped' else active_driver(lane_dir, a.tmux, state)
-        paused = idled(lane_dir, state) if switched[lane] == 'stopped' else ''
+        try:
+            cdx = codex_driver(session, lane, lane_dir, a.tmux, state)
+        except Exception as exc:                    # RULE #1
+            cdx = None
+            say(a.log, f'{lane}: codex driver check failed: {exc!r}', a.dry)
+        if cdx:
+            drv = cdx                               # moved to Codex: the Claude fallback is left alone
+        paused = idled(lane_dir, state) if switched[lane] == 'stopped' and not cdx else ''
         if paused:
             # 11-27 (general, budget): a lane idled until the Claude reset (QUIET, or "idle by design" in
             # DRIVER_STATUS.md) is not handed to its Claude fallback; before, takeover started it again every 12 h.
             say(a.log, f'{lane}: agy stopped, but the lane is idled ({paused}); no Claude takeover', a.dry)
             continue
-        elif switched[lane] == 'stopped' and not a.dry:
+        elif switched[lane] == 'stopped' and not a.dry and not cdx:
             try:
                 started, handed = takeover(a, session, lane, lane_dir, pane, state)
                 pane = started or pane
