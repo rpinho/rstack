@@ -844,6 +844,12 @@ def cost_cell(values, passes):
     return '${:.4g} / ${:.4g} ({}/{})'.format(statistics.median(values), statistics.mean(values), len(values), passes)
 
 
+# 12-02 (Ricardo, twice: "it doesn't make any sense that Opus has fewer scored runs than Neon"): Claude models do most of
+# their everyday work inside Claude Code sessions (lane drivers, Agent-tool subagents), which the scorer did not read.
+# Until it does, their Runs cell says so, so the table never implies Opus did less work.
+CLAUDE_SESSIONS_COUNTED = False
+
+
 def public(data, path, observations=(), previous=None, days=30):
     """Render observed work separately from the owner's rank and the unchanged routing snapshot."""
     import run_grades
@@ -879,8 +885,11 @@ def public(data, path, observations=(), previous=None, days=30):
             cell = models[model]
             rank = str(lows.index(wilson_low(cell[2], cell[1])) + 1) if cell[1] >= 20 else 'n<20, unranked'
             summary = passed[model]
+            runs = totals[model][0]
+            if not CLAUDE_SESSIONS_COUNTED and 'claude-' in canon(model):
+                runs = '{} (Claude Code sessions not yet counted)'.format(runs)
             lines.append('| {} | {} | {} | {} | {} | {} | {} | {} | {} |'.format(
-                model, ranks.get(canon(model), '-'), totals[model][0], interval(totals[model]), role, interval(cell), rank,
+                model, ranks.get(canon(model), '-'), runs, interval(totals[model]), role, interval(cell), rank,
                 cost_cell(summary['api'], summary['n']), cost_cell(summary['plan'], summary['n'])))
     why = ', '.join('{}={}'.format(reason, n) for reason, n in sorted(dropped.items()) if n) or 'none'
     lines += ['', 'Dropped {} grade rows: {}. Ungraded runs remain in Runs; probes and bench runs are omitted.'.format(sum(dropped.values()), why), '',
