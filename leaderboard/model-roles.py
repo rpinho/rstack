@@ -847,7 +847,7 @@ def cost_cell(values, passes):
 # 12-02 (Ricardo, twice: "it doesn't make any sense that Opus has fewer scored runs than Neon"): Claude models do most of
 # their everyday work inside Claude Code sessions (lane drivers, Agent-tool subagents), which the scorer did not read.
 # Until it does, their Runs cell says so, so the table never implies Opus did less work.
-CLAUDE_SESSIONS_COUNTED = False
+CLAUDE_SESSIONS_COUNTED = True   # session_tasks.py (12-02) ingests them
 
 
 def public(data, path, observations=(), previous=None, days=30):

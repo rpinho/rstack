@@ -44,6 +44,9 @@ else
   "$PYTHON" "$HERE/driver_grades.py" || true
   # 12-01: one graded row per lane per day for the model that drove it (once per UTC day; fails open).
   "$PYTHON" "$HERE/driver_days.py" || true
+  # 12-02 (Ricardo: "it doesn't make any sense that Opus has fewer scored runs than Neon"): Agent-tool tasks inside
+  # Claude Code sessions, one graded run each (once per UTC day; fails open).
+  "$PYTHON" "$HERE/session_tasks.py" || true
   # 11-26: an owed grade is the canary's own alert (--alert), not a failed scorer job. Exiting with its code made
   # job-health flag the scorer as broken every hour a grade was owed: a second, wrong alarm.
   "$PYTHON" "$HERE/score_canary.py" --owed --alert || true
