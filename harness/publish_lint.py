@@ -41,7 +41,9 @@ VERIFIED = re.compile(r'\b(?:verified|certified|certifies|proves|rigorous)\b', r
 NUMBER = re.compile(r'(?<![\w#])[-+]?(?:\d[\d,]*\s*/\s*\d[\d,]*|(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?(?:\s*\^\s*[-+]?\d+)?)(?![\w])')
 SCRIPT = re.compile(r'(?<![\w/])(?:[\w.-]+/)*[\w.-]+\.(?:py|sage|sh|cpp|cc|c|jl|wl)\b')
 FILE = re.compile(r'(?<![\w/])(?:\.{1,2}/|[\w@+-]+/)*[\w@+.-]+\.(?:md|markdown|tex|pdf|json|jsonl|py|sage|sh|cpp|cc|c|h|hpp|jl|wl|txt|csv|tsv|gz|xz|npz|npy|pkl|yaml|yml|toml|lean|log)\b', re.I)
-EXACT_MATH = frozenset({'isqrt', 'gcd', 'lcm', 'comb', 'perm', 'factorial'})
+# 12-02 (math, C47 referee 17): ceil/floor/trunc return an exact int on int or Fraction; a float operand (a float
+# literal, int/int true division) is caught by the operand checks, not by the function name.
+EXACT_MATH = frozenset({'isqrt', 'gcd', 'lcm', 'comb', 'perm', 'factorial', 'ceil', 'floor', 'trunc'})
 
 
 def sha(data):

@@ -1112,7 +1112,12 @@ def test_initial_does_not_split_a_credit_sentence(packet):
 
 @pytest.mark.parametrize('body, exact', [('import math\nprint(math.isqrt(10), math.gcd(4, 6), math.comb(5, 2))\n', True),
                                          ('from math import isqrt\nprint(isqrt(10))\n', True),
-                                         ('import math\nprint(math.isqrt(10), math.sqrt(2))\n', False)])
+                                         ('import math\nprint(math.isqrt(10), math.sqrt(2))\n', False),
+                                         # 12-02 (math, C47): ceil of a Fraction is exact; of int/int true division it is not.
+                                         ('from fractions import Fraction as F\nfrom math import ceil, lcm\n'
+                                          'print(ceil(F(7, 2) / F(1, 3)), lcm(2, 3))\n', True),
+                                         ('from math import ceil\nprint(ceil(7 / 2))\n', False),
+                                         ('import math\nprint(math.floor(10 // 3))\n', True)])
 def test_rigor_exact_integer_math_functions_are_not_floating_point(packet, body, exact):
     # 11-27 (math, A270594 packet): a referee checker using math.isqrt was audited as floating point.
     packet.write('isqrt.py', body)
