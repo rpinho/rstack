@@ -83,6 +83,7 @@ Accepted overrides append role/model/reason/job/utc to `RH_MODEL_OVERRIDE_LOG` (
 | `RH_HARVEST_STATE` | Snapshot state override; default `<root>/.harvest-state`. |
 | `RH_ENV_FILE` | Host env file of `KEY=VALUE` lines read once at import; default `$XDG_CONFIG_HOME/research-harness/env` (else `~/.config/...`). The real environment wins. Keep host paths here, never in the repo. See [harness sync](harness-sync.md). |
 | `RH_DISK_FLOOR_BYTES` | Free bytes required before a full harvest snapshot; default 12 GB. |
+| `RH_SCRATCH_ROOT` | A big second volume that mirrors `$HOME` (e.g. `/Volumes/Scratch/home`). A local job's fresh work dir moves there and is linked back, and a new pod harvests there (`harness/scratch.py`). Unset, unplugged or unwritable: everything stays internal. `LAUNCH_NO_SCRATCH=1` keeps one job internal. |
 | `RH_OWNER_ALIASES` | Comma-separated older names for the operator, accepted as an idea `source_type` and as a lint-exception `decided_by`; empty by default. |
 | `RH_INTAKE_LANES` | Comma-separated lanes the scheduled intake runs, in order; default every lane with an `INTAKE.toml`, alphabetically. |
 | `RH_OUTREACH_ROOT` | Approval hook's ledger root; default repo `.runtime`. |

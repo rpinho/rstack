@@ -73,6 +73,13 @@ if [[ -n $LAUNCH_HOST ]] && ! [[ $LAUNCH_HOST =~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,6
 fi
 # Admission happens before registration, logs, model selection or the executor.
 [[ $dir = /* ]] || dir=${LAUNCH_WORK_ROOT:-$PWD}/$dir
+# 12-02 (owner: "Why are people not using my external drive?"): a local job's work dir that is fresh and small
+# (its spec, no repo, no build) moves to RH_SCRATCH_ROOT at the same path under $HOME and is linked back, so the
+# job's output lands on the scratch volume (harness/scratch.py; the idle-folder offload uses the same layout).
+# --host jobs keep the host's own layout. Never fatal: any doubt leaves the dir where it is (RULE #1).
+if [[ -z $LAUNCH_HOST && -z $LAUNCH_NO_SCRATCH && -d $dir && ! -L $dir ]]; then
+  python3 "$H/scratch.py" adopt "$dir" >/dev/null
+fi
 cd "$dir" || exit 1
 # Resolve aliases and hyphenated lane names before host checks or any job writes.
 lane=$(python3 "$H/lane_registry.py" \

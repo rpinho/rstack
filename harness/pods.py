@@ -9,6 +9,7 @@ import hashlib
 import inspect
 import pod_guard
 import pod_maintenance
+import scratch
 import socket
 import stat
 import threading
@@ -501,7 +502,8 @@ def main(root, args, rh):
             return 0
         candidate = dict(name=args.name, pod_id=args.pod_id, ssh_target=args.ssh_target, lane=args.lane,
                          dollars_per_hour=args.dollars_per_hour, owner_note=args.owner_note, vcpus=1, gpus=0,
-                         results=args.results, harvest_dest=args.harvest_dest)
+                         results=args.results,
+                         harvest_dest=scratch.harvest_dest(args.harvest_dest, args.name))
         candidate.update(keep=args.keep, work_queue=args.work_queue)
         candidate.update({key: getattr(args, key) for key in
                          ('progress_path', 'progress_stall_minutes', 'setup_script')
