@@ -261,6 +261,7 @@
   {
    "gate": "science-publish-gate.py",
    "files": [
+    "rstack/hooks/science-publish-gate.py",
     "~/.claude/hooks/science-publish-gate.py"
    ],
    "class": "hard-line",
