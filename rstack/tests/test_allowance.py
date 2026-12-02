@@ -260,3 +260,16 @@ def test_files_last_written_before_the_newest_snapshot_are_not_read(tmp_path, mo
 
 
 
+
+
+def test_the_home_walk_skips_privacy_folders_and_stops_on_its_budget(tmp_path, monkeypatch):
+    # 12-02 (math): a review launch sat 25+ min in model selection; a stat under ~/Documents blocked on macOS
+    # privacy control (TCC). Those folders are never walked, and the walk keeps what it found when time runs out.
+    monkeypatch.setattr(allowance.Path, 'home', lambda: tmp_path)
+    for d in ('.codex-clean/sessions', 'Documents/old/.codex/sessions', 'dev/deep/agent/sessions'):
+        (tmp_path / d).mkdir(parents=True)
+    found = set(allowance.homes())
+    assert tmp_path / '.codex-clean' in found and tmp_path / 'dev/deep/agent' in found
+    assert not any('Documents' in str(p) for p in found)
+    monkeypatch.setattr(allowance, 'WALK_BUDGET_S', -1)
+    assert set(allowance.homes()) == {tmp_path / '.codex-clean'}

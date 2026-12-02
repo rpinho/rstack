@@ -22,14 +22,22 @@ import time
 WEEK = 7 * 24 * 60
 SKIP = {'.git', '.Trash', 'Library', 'node_modules', '.venv', 'venv', 'site-packages',
         '.npm', '.cache', '.cargo', '.rustup', 'conda', 'pkgs', '__pycache__'}
+# 12-02 (math): a review launch sat in model selection 25+ min. The walk reached ~/Documents, and macOS privacy
+# control (TCC) blocks a stat there indefinitely for a process without access. These folders never hold a Codex
+# home, and the walk also stops after WALK_BUDGET_S, keeping what it found (a partial list beats a hung launch).
+TCC = {'Desktop', 'Documents', 'Downloads', 'Pictures', 'Movies', 'Music', 'Public', 'Applications'}
+WALK_BUDGET_S = float(os.environ.get('RSTACK_ALLOWANCE_WALK_S', '') or 20)
 
 
 def homes():
     roots = {Path.home() / '.codex', *Path.home().glob('.codex*')}
     for name in ('CODEX_HOME', 'CODEX_HOMES'):
         roots.update(Path(p).expanduser() for p in os.environ.get(name, '').split(os.pathsep) if p)
-    for folder, dirs, _ in os.walk(Path.home()):
-        dirs[:] = [d for d in dirs if d not in SKIP]
+    home, stop = Path.home(), time.monotonic() + WALK_BUDGET_S
+    for folder, dirs, _ in os.walk(home):
+        if time.monotonic() > stop:
+            break
+        dirs[:] = [d for d in dirs if d not in SKIP and not (folder == str(home) and d in TCC)]
         if 'sessions' in dirs:
             # Session directories are cheap to inspect; never descend into transcripts.
             roots.add(Path(folder))
