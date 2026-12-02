@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -532,6 +533,20 @@ def test_a_workspace_sandbox_may_write_the_shared_package_caches(monkeypatch):
     cmd = command('codex', 'codex', 'gpt-6.2-sol', 'high', '/w', '/w/out')
     assert 'sandbox_workspace_write.writable_roots=["/h/.cache/uv"]' in cmd
 
+
+
+def test_a_symlinked_cache_is_passed_as_its_real_path(monkeypatch, tmp_path):
+    # 12-02: Codex refused '~/.cache/uv because it is a symlink' (it links to the scratch volume on the m5).
+    real = tmp_path / 'scratch/uv'
+    real.mkdir(parents=True)
+    link = tmp_path / 'uv-link'
+    link.symlink_to(real)
+    monkeypatch.setenv('LAUNCH_CODEX_SANDBOX', 'workspace-write')
+    monkeypatch.setenv('UV_CACHE_DIR', str(link))
+    monkeypatch.delenv('PIP_CACHE_DIR', raising=False)
+    monkeypatch.delenv('npm_config_cache', raising=False)
+    cmd = command('codex', 'codex', 'gpt-6.2-sol', 'high', '/w', '/w/out')
+    assert 'sandbox_workspace_write.writable_roots=' + json.dumps([os.path.realpath(real)]) in cmd
 
 def test_agy_runs_append_to_model_runs_jsonl_across_direct_tmux_and_gui_routes(tmp_path):
     runs = tmp_path / '.local/state/model-runs.jsonl'
