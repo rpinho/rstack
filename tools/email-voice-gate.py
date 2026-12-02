@@ -101,7 +101,8 @@ def main():
     tool_input = event.get('tool_input') or {}
     text = body_of(tool_input)
     try:
-        run = subprocess.run(VOICE_COMMAND, input=text, capture_output=True, text=True, timeout=30)
+        # 12-02: --doc, an email is not an X post; xlint's X reach rules (receipt posts, question posts) stay off.
+        run = subprocess.run(VOICE_COMMAND + ['--doc'], input=text, capture_output=True, text=True, timeout=30)
         fails = [l[5:].strip() for l in run.stdout.splitlines() if l.startswith('FAIL:')]
         if run.returncode and not fails:
             fails = ['voice checker unavailable']

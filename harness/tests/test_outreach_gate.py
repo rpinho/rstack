@@ -158,3 +158,16 @@ def test_unreadable_input_is_refused_not_allowed(ledger, payload):
     env = dict(os.environ, RH_OUTREACH_ROOT=str(root), RH_ENV_FILE=os.devnull)
     run = subprocess.run([sys.executable, str(GATE)], input=payload, text=True, capture_output=True, env=env, timeout=10)
     assert run.returncode == 0 and json.loads(run.stdout)['hookSpecificOutput']['permissionDecision'] == 'deny'
+
+
+def test_the_email_gate_checks_email_as_prose_not_as_an_x_post(ledger):
+    """12-02: --doc keeps xlint's X reach rules (receipt posts, question posts) off email."""
+    root, _, draft, _ = ledger
+    seen = root / 'argv.txt'
+    script = root / 'xlint-stub.py'
+    script.write_text('import sys\nopen({!r}, "w").write(" ".join(sys.argv[1:]))\n'.format(str(seen)))
+    event = io.StringIO(json.dumps({'tool_input': {'body': draft.read_text()}}))
+    with patch.object(gate, 'VOICE_COMMAND', [sys.executable, str(script)]), patch.object(sys, 'stdin', event), \
+            contextlib.redirect_stdout(io.StringIO()):
+        gate.main()
+    assert seen.read_text() == '--doc'

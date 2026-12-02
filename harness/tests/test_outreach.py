@@ -741,3 +741,22 @@ def test_his_own_words_pass_approve_and_sent_reach_checks(env):
     assert cli(env[0], 'lint', 'test', ident)[0] == 0
     rc, out, err = cli(env[0], 'approve', 'test', ident, '--quote', outreach.STANDING_APPROVAL)
     assert rc == 0, out + err
+
+
+def reach_checker(tmp_path):
+    """A stand-in for xlint: X's reach rule (a receipt post) fires unless the caller says --doc or --reply."""
+    script = tmp_path / 'xlint-stub.py'
+    script.write_text('import sys\ntext = sys.stdin.read()\n'
+                      'if "merged" in text and not ({"--doc", "--reply"} & set(sys.argv)):\n'
+                      '    print("FAIL: receipt post")\n')
+    return [sys.executable, str(script)]
+
+
+def test_only_x_posts_get_x_reach_rules(tmp_path, monkeypatch):
+    """12-02 (general): an email gate ran xlint with no channel flag and refused 6 of 8 paper-audit author notes on
+    X's receipt-post rule. Voice rules are shared across channels; reach rules are not."""
+    monkeypatch.setattr(outreach, 'VOICE_COMMAND', reach_checker(tmp_path))
+    text = 'Your PR got merged last week. I ran the same check on the second table.'
+    assert outreach.voice(text, 'x_post') == ['FAIL: receipt post']
+    for channel in ('email', 'x_reply', 'x_dm', 'linkedin'):
+        assert outreach.voice(text, channel) == [], channel

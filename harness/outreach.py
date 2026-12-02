@@ -404,8 +404,19 @@ def cut_check(row, text, cfg, checks, cover=None):
         'best effort (Ricardo 11-28), not a block: ' + f for f in low]
 
 
+# 12-02 (general): xlint's receipt-post and top-level-question rules are X REACH rules, and an email gate that ran
+# xlint with no channel flag refused 6 of 8 paper-audit author notes on them. Voice rules are shared across
+# channels; reach rules are not. Only an X post gets X's reach rules; an X reply adds its length cap; every other
+# channel (email, DM, LinkedIn) is checked as prose (--doc).
+VOICE_FLAGS = {'x_post': [], 'x_reply': ['--reply']}
+
+
+def voice_flags(channel):
+    return list(VOICE_FLAGS.get(channel, ['--doc']))
+
+
 def voice(text, channel):
-    command = list(VOICE_COMMAND) + (['--reply'] if channel == 'x_reply' else [])
+    command = list(VOICE_COMMAND) + voice_flags(channel)
     try:
         run = subprocess.run(command, input=text, text=True, capture_output=True, timeout=30)
         fails = [l for l in run.stdout.splitlines() if l.startswith('FAIL:')]
