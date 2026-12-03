@@ -92,6 +92,17 @@ The Astra seed slot for review, judge and ideation is `gpt-6.2-astra`. This is t
   [case](https://hodge.computer/#case/four-plus-two-residual/solution),
   [merged submission](https://github.com/hodge-computer/sextics/pull/282).
 
+- Ben Kamholtz reported that a verifier in an overnight Gemini 4 Neon run
+  withheld sign-off on a cancer RNA-seq analysis and traced a fold-change sign
+  reversal to DESeq2's `lfcShrink()`. Jaret Arnold had already reported the same
+  mismatch between the counts used for fitting and shrinkage. DESeq2 first
+  documented the behavior, then added an opt-in `useReplaced` argument and a
+  sign-reversal warning on its development branch. This is an example of a
+  verifier catching an output discrepancy during a real analysis.
+  [Kamholtz's report](https://x.com/BKamholtz/status/2126638050273030367),
+  [original issue](https://github.com/thelovelab/DESeq2/issues/136),
+  [DESeq2 changelog](https://github.com/thelovelab/DESeq2/blob/b91462fc3ef3c6d93b375532cf51c994aae3887b/NEWS).
+
 ## Local scoring
 
 `model-eval.py` validates private observation ledgers: anchored scores 0..4, evidence references, finite optional costs and append-only supersession. It can print a local diagnostic including task and cost fields. That diagnostic is private; it is never used as the public Markdown export.
