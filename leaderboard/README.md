@@ -82,6 +82,16 @@ Since 2026-11-19 only subscription routes are served (`claude`, `codex`, `agy`);
 
 The Astra seed slot for review, judge and ideation is `gpt-6.2-astra`. This is the requested routing preference, not a claim of general superiority: the 11-17 v3.1 calibration has five overall winners, and GPT-6.2 Astra completed none of three ideation calls within 480 seconds. Existing Anthropic first picks remain in place.
 
+## External model evidence
+
+- On December 2, 2026, Hodge Labs reported that a 10-agent Gemini Neon swarm
+  produced 141,088 lines of Lean over three days for `four-plus-two-residual`.
+  The merged submission establishes a certificate for that instance at `q = 1`.
+  This case sits outside the scored runs and routing data.
+  [Hodge Labs announcement](https://x.com/hodgecomputer/status/2128135293739868356),
+  [case](https://hodge.computer/#case/four-plus-two-residual/solution),
+  [merged submission](https://github.com/hodge-computer/sextics/pull/282).
+
 ## Local scoring
 
 `model-eval.py` validates private observation ledgers: anchored scores 0..4, evidence references, finite optional costs and append-only supersession. It can print a local diagnostic including task and cost fields. That diagnostic is private; it is never used as the public Markdown export.
