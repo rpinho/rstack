@@ -100,6 +100,31 @@ def test_new_pods_harvest_to_the_real_scratch_path(env):
     assert scratch.harvest_dest(str(linked / 'h'), 'p2') == str(vol / 'dev' / 'offloaded' / 'h')
 
 
+def test_new_and_moved_harvests_under_the_lane_state_use_scratch(env):
+    home, vol, _ = env
+    relative = Path('.local/share/research-harness/lanes/example/results')
+    dest, external = home / relative, vol / relative
+    assert scratch.harvest_dest(str(dest), 'pod1') == str(external)
+    dest.mkdir(parents=True)
+    (external / 'pod2').mkdir(parents=True)
+    (dest / 'pod2').symlink_to(external / 'pod2')
+    assert scratch.harvest_dest(str(dest), 'pod2') == str(external)
+
+
+def test_outputs_bypass_a_scratch_mirror_that_links_back_to_the_lane(env):
+    home, vol, _ = env
+    relative = Path('.local/share/research-harness/lanes/example')
+    lane, mirror = home / relative, vol / relative
+    lane.mkdir(parents=True)
+    mirror.parent.mkdir(parents=True)
+    mirror.symlink_to(lane)
+    external = vol / 'lane-outputs' / relative
+    runs = scratch.place(lane / 'runs', output=True)
+    assert runs.resolve() == external / 'runs'
+    assert scratch.output_link(runs, runs.resolve())
+    assert scratch.harvest_dest(str(lane / 'results'), 'pod1') == str(external / 'results')
+
+
 def test_launch_sh_adopts_its_work_dir():
     src = (Path(__file__).resolve().parents[1] / 'tools' / 'launch.sh').read_text()
     adopt = src.index('scratch.py" adopt "$dir"')

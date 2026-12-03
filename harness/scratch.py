@@ -38,7 +38,7 @@ def root():
     return path if path.is_absolute() else None
 
 
-def target(path):
+def target(path, *, output=False):
     """The scratch location for PATH, or None when it does not belong there."""
     base = root()
     if base is None:
@@ -49,11 +49,17 @@ def target(path):
         rel = Path(os.path.realpath(path.parent)).relative_to(home) / path.name
     except ValueError:
         return None  # outside $HOME, or already on scratch through a linked parent
-    if not rel.parts or rel.parts[0].startswith('.') and rel.parts[0] not in ('.worktrees',):
-        return None  # $HOME itself and its config/state dot-dirs stay internal
+    if not rel.parts or (not output and rel.parts[0].startswith('.') and rel.parts[0] != '.worktrees'):
+        return None  # Only explicit output callers may place work under dot-directories.
     if not mounted(base):
         return None
-    return base / rel
+    dest = base / rel
+    if output and not dest.parent.resolve().is_relative_to(base.resolve()):
+        # A Scratch mirror can link back to an internal lane's authoritative metadata.
+        dest = base / 'lane-outputs' / rel
+        if not dest.parent.resolve().is_relative_to(base.resolve()):
+            return None
+    return dest
 
 
 def mounted(base):
@@ -71,21 +77,31 @@ def mounted(base):
         return False
 
 
-def place(path):
+def place(path, *, output=False):
     """Make a not-yet-existing PATH a symlink to a fresh scratch directory. Returns PATH."""
     path = Path(os.path.abspath(os.path.expanduser(str(path))))
     try:
         if path.exists() or path.is_symlink():
             return path
-        dest = target(path)
-        if dest is None or dest.exists():
+        dest = target(path, output=output)
+        if dest is None or (dest.exists() and (not output or not dest.is_dir() or dest.is_symlink())):
             return path
-        dest.mkdir(parents=True)
+        dest.mkdir(parents=True, exist_ok=output)
         path.parent.mkdir(parents=True, exist_ok=True)
         os.symlink(dest, path)
     except Exception as exc:  # RULE #1: the caller gets an ordinary directory instead
         print('scratch: kept {} internal ({})'.format(path, exc), file=sys.stderr)
     return path
+
+
+def output_link(path, resolved):
+    """Whether a configured output resolves to its own path under the Scratch mirror."""
+    base = root()
+    home = Path.home().resolve()
+    if base is None or not path.is_relative_to(home) or not mounted(base) or not resolved.is_relative_to(base.resolve()):
+        return False
+    rel = path.relative_to(home)
+    return any((prefix / rel).resolve() == resolved for prefix in (base, base / 'lane-outputs'))
 
 
 def small(path):
@@ -109,10 +125,10 @@ def adopt(path):
     path = Path(os.path.abspath(os.path.expanduser(str(path))))
     try:
         if path.is_symlink() or not path.is_dir():
-            return place(path)
+            return place(path, output=True)
         if (path / 'LANE.json').exists() or not small(path):
             return path  # a lane or real work: the offload job moves idle ones
-        dest = target(path)
+        dest = target(path, output=True)
         if dest is None or dest.exists() or in_use(path):
             return path
         stage = dest.with_name(dest.name + '.adopting-{}'.format(os.getpid()))
@@ -141,21 +157,27 @@ def adopt(path):
 
 
 def harvest_dest(dest, name):
-    """Where a NEW pod's harvest goes: the scratch copy of DEST, as a real path. The harvest will not follow symlinked
-    parents (harvest.local_path), so a pod records the scratch path itself, not a link to it. A pod whose
-    snapshots already exist under DEST keeps DEST."""
+    """Return a real Scratch destination for a new or already moved pod harvest."""
     try:
         base = root()
-        if not dest or base is None or not mounted(base) or (Path(dest) / name).exists():
+        if not dest or base is None or not mounted(base):
             return dest
-        real = os.path.realpath(dest)
-        if real == str(base) or real.startswith(str(base) + os.sep):
-            return real  # already on scratch through a linked parent
-        moved = target(dest)
+        canonical = base.resolve()
+        path = Path(dest)
+        real = path.resolve()
+        if real.is_relative_to(canonical):
+            return str(real)
+        pod = path / name
+        if pod.exists():
+            snapshot = pod.resolve()
+            if snapshot.name == name and snapshot.is_relative_to(canonical):
+                return str(snapshot.parent)
+            return dest  # An existing harvest stays together until it is moved.
+        moved = target(dest, output=True)
         if moved is None:
             return dest
         print('scratch: pod {} harvests to {}'.format(name, moved), file=sys.stderr)
-        return str(moved)
+        return str(moved.resolve())
     except Exception:
         return dest
 

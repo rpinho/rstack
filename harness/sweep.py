@@ -18,6 +18,7 @@ import sys
 import time
 import uuid
 import lessons
+import scratch
 import threading
 from concurrent.futures import ThreadPoolExecutor
 import idea_policy
@@ -223,6 +224,16 @@ def path_at(value, base):
     return (p if p.is_absolute() else base / p).resolve()
 
 
+def run_output_path(value, cwd):
+    declared = Path(os.path.abspath(cwd / Path(value).expanduser()))
+    resolved = declared.resolve()
+    if resolved.is_relative_to(cwd):
+        return resolved
+    if declared.is_relative_to(cwd) and scratch.output_link(declared, resolved):
+        return declared  # Preserve the spelling used by a remote worker.
+    raise ValueError('run_directory must be inside working_directory or linked to its Scratch location')
+
+
 def default_memory_floor(cfg):
     """A worker's memory_gib is its cap; it needs far less free to start. Never above 2 GiB by default."""
     return min(cfg['memory_gib'], 2)
@@ -318,9 +329,7 @@ def load(lane, rh):
     cfg['rules'].append((str(intake), intake.read_text()))
     cfg['_lesson_rows'] = lessons.for_lane(lane, rh, n=12)
     cfg['launcher_path'] = path_at(cfg['launcher'], lane)
-    cfg['run_path'] = path_at(cfg['run_directory'], cfg['cwd'])
-    if not cfg['run_path'].is_relative_to(cfg['cwd']):
-        raise ValueError('run_directory must be inside working_directory')
+    cfg['run_path'] = run_output_path(cfg['run_directory'], cfg['cwd'])
     return cfg
 
 
@@ -871,8 +880,7 @@ def disk_guard(cfg):
     STALLED" for it. So min_free_gib now applies to the machine that runs the workers, which is
     the host when LAUNCH_HOST is set, and the controller keeps a smaller floor of its own
     (controller_min_free_gib) because the specs, logs, receipts and pulled-back status files still
-    land here. The same variable that decides where the work runs decides which disk is measured;
-    two settings that could disagree about that would be worse than one wrong one.
+    land here. The workers' floor follows the sweep's run directory, including a link onto Scratch.
 
     Why (2026-11-06): the daily sweep refused every lane on this floor for a whole day and
     nothing said so. The lanes looked stopped, the cause was one line in a log nobody reads,
@@ -883,12 +891,13 @@ def disk_guard(cfg):
     fact. The marker clears the first time the floor is met, so a new episode alerts again.
     """
     host = execution_host(cfg)
-    local = shutil.disk_usage(cfg['cwd']).free
+    output = Path(cfg.get('run_path') or cfg['cwd'])
     if host:
-        remote = host_free_bytes(host, cfg['cwd'])
+        remote = host_free_bytes(host, output)
         if remote is None:
             raise ValueError('sweep refused: cannot read the disk on {} (workers run there); '
                              'not assuming it has room'.format(host))
+        local = shutil.disk_usage(cfg['cwd']).free
         needed = cfg['min_free_gib']
         floor = cfg['controller_min_free_gib']
         short = ('{} ({:.1f} GiB free, workers need {} GiB)'.format(host, remote / 1024**3, needed)
@@ -897,6 +906,9 @@ def disk_guard(cfg):
                  'pulled-back status)'.format(local / 1024**3, floor)
                  if local < floor * 1024**3 else '')
     else:
+        while not output.exists():
+            output = output.parent
+        local = shutil.disk_usage(output).free
         needed = cfg['min_free_gib']
         short = ('this machine ({:.1f} GiB free, needs {} GiB)'.format(local / 1024**3, needed)
                  if local < needed * 1024**3 else '')
@@ -1307,6 +1319,8 @@ def run_lane(lane, cfg, rh, dry=False):
         return 0
     # The supervisor owns this artifact, including clearing obsolete queries on
     # an empty configuration. Dry runs preview it without creating/changing it.
+    for parent in {path.parent for path in paths.values()}:
+        scratch.place(parent, output=True)
     (lane / 'X_QUERIES.txt').write_text(x_query_text(lane, cfg))
     # Fresh attempt paths prevent yesterday's files (or a same-day rerun) from
     # passing a failed launcher. Canonical reports are only updated on success.
@@ -1448,6 +1462,8 @@ def run_locked(lane, config, rh, cancel):
             rh.append(lane / 'SWEEP_RUNS.jsonl', start)
         result, errors = 1, ['sweep interrupted before completion']
         try:
+            if cfg.get('run_path'):
+                scratch.place(cfg['run_path'], output=True)
             guard(cfg)
             result = run_lane(lane, cfg, rh)
             errors = [] if not result else ['lane failed']

@@ -60,6 +60,27 @@ def test_without_a_host_the_controller_disk_is_the_floor(cfg, monkeypatch):
     sweep.disk_guard(cfg)
 
 
+def test_local_sweep_checks_the_linked_output_volume(cfg, tmp_path, monkeypatch):
+    home, scratch = tmp_path / 'home', tmp_path / 'scratch'
+    cwd = home / '.local' / 'lanes' / 'math'
+    cwd.mkdir(parents=True)
+    scratch.mkdir()
+    monkeypatch.setenv('HOME', str(home))
+    monkeypatch.setenv('RH_SCRATCH_ROOT', str(scratch))
+    runs = sweep.scratch.place(cwd / 'runs', output=True)
+    external = scratch / runs.relative_to(home)
+    assert runs.is_symlink() and runs.resolve() == external
+    assert sweep.run_output_path('runs', cwd) == runs
+    cfg.update(cwd=cwd, run_path=runs)
+
+    def free(path):
+        capacity = 200 if Path(path).resolve() == external else 1
+        return shutil._ntuple_diskusage(1000 * GIB, 0, capacity * GIB)
+
+    monkeypatch.setattr(sweep.shutil, 'disk_usage', free)
+    sweep.disk_guard(cfg)
+
+
 def test_with_a_host_the_hosts_disk_is_the_floor(cfg, tmp_path, monkeypatch):
     """The exact case that stalled math: 12 GiB here, hundreds there, work happens there."""
     local_free(monkeypatch, 12)
