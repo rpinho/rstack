@@ -86,13 +86,14 @@ def attempt(name, lane, workdir, backend, model, runs, log, timeout):
     prompt = prompt.replace('claude-code (claude-opus-5-5)', f'{LABEL[backend]} ({model})')
     env = dict(os.environ, RSTACK_LANE=name, RH_JOB=f'{name}-round', RH_LAUNCH_RUN_ID=run_id,
                RH_EXECUTOR_STANDALONE='1', RH_LAUNCH_DRIVER=name, RSTACK_CALL_ROLE='builder',
-               LAUNCH_CODEX_SANDBOX='bypass', LAUNCH_PROVIDER='')
+               RSTACK_UNATTENDED='1', LAUNCH_CODEX_SANDBOX='bypass', LAUNCH_PROVIDER='')
     argv = [sys.executable, str(HERE / 'agent_executor.py'), '--backend', backend, '--executable', executable,
             '--model', model, '--effort', 'medium', '--directory', str(workdir), '--output', str(output),
             '--allowed-tools', 'Read,Write,Edit,Bash,Glob,Grep', '--timeout-seconds', str(timeout)]
     say(log, f'== plain start {run_records.utc_now()} {backend} {model}')
     offset = log.seek(0, os.SEEK_END)
-    rc = bounded(argv, workdir, env, SCOPE + '\n\n' + prompt, log, timeout + 15, run_id)
+    context = f'Canonical harness lane: {name}. Use its existing result ledger for verified outcomes.'
+    rc = bounded(argv, workdir, env, SCOPE + '\n' + context + '\n\n' + prompt, log, timeout + 15, run_id)
     end = log.seek(0, os.SEEK_END)
     log.seek(max(offset, end - 32768))
     tail = log.read().decode(errors='replace')
