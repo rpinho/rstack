@@ -174,7 +174,7 @@ def fake(tmp_path, name, body):
     return str(path)
 
 
-def route(env, tmp_path, *args, grok='print("Verified: https://x.com/example_sci/status/99")',
+def route(env, tmp_path, *args, grok='print("Verified: https://x.com/example_sci/status/9999999")',
           xr='print(json.dumps({"data": {"liked": True}}))', ask='print(json.dumps([{"id": "42", "username": "someone"}]))'):
     (tmp_path / 'route.json').write_text(json.dumps(dict(
         account_id='1001', grok_post=fake(tmp_path, 'grok-post', grok), xr=fake(tmp_path, 'xr', xr),
@@ -187,11 +187,39 @@ def route(env, tmp_path, *args, grok='print("Verified: https://x.com/example_sci
 
 def test_reply_goes_through_grok_and_is_logged(env, tmp_path):
     draft = tmp_path / 'd.txt'
+    draft.write_text('Thanks.\n')
+    parent = 'https://x.com/a/status/1234567'
+    posted = 'https://x.com/example_sci/status/9999999'
+    engage = Path(env['X_ENGAGE_DIR'])
+    (engage / 'replied.json').write_text('["7654321"]')
+    (engage / 'REPLY_DRAFTS.md').write_text('## HOT example ' + parent + '\n')
+    out, rows = route(env, tmp_path, 'reply', '--rh', 'l/1', '--reply-to', parent,
+                      '--text-file', str(draft))
+    assert out.returncode == 0 and out.stdout.strip() == posted
+    assert rows[-1] == dict(rows[-1], kind='reply', target='1234567', route='grok', ok=True)
+    log = engage / 'log.jsonl'
+    receipt = json.loads(log.read_text())
+    assert receipt == dict(utc=receipt['utc'], action='reply', target_url=posted, text='Thanks.\n',
+                           in_reply_to=parent, rh='l/1', via='grok', session='x-route', source='x-hot-watch')
+    assert json.loads((engage / 'replied.json').read_text()) == ['7654321', '1234567']
+    repeated = subprocess.run([sys.executable, str(TOOLS / 'x-log'), json.dumps(receipt)],
+                              capture_output=True, text=True, env=env, timeout=10)
+    assert repeated.returncode == 0, repeated.stderr
+    assert len(log.read_text().splitlines()) == 1
+
+
+def test_confirmed_send_stays_successful_if_the_reply_index_cannot_be_updated(env, tmp_path):
+    draft = tmp_path / 'd.txt'
     draft.write_text('x')
+    engage = Path(env['X_ENGAGE_DIR'])
+    index = engage / 'replied.json'
+    index.write_text('{"invalid": true}')
     out, rows = route(env, tmp_path, 'reply', '--rh', 'l/1', '--reply-to', 'https://x.com/a/status/1234567',
                       '--text-file', str(draft))
-    assert out.returncode == 0 and 'status/99' in out.stdout
-    assert rows[-1] == dict(rows[-1], kind='reply', target='1234567', route='grok', ok=True)
+    assert out.returncode == 0 and rows[-1]['ok']
+    assert 'was sent, but engagement bookkeeping failed' in out.stderr
+    assert index.read_text() == '{"invalid": true}'
+    assert json.loads((engage / 'log.jsonl').read_text())['action'] == 'reply'
 
 
 @pytest.mark.parametrize('rc,expect', [(3, 10), (4, 10), (2, 10), (5, 5)])
@@ -202,6 +230,8 @@ def test_grok_failure_opens_the_browser_only_when_nothing_was_sent(env, tmp_path
                       '--text-file', str(draft), grok='print("grok-post: no"); sys.exit({})'.format(rc))
     assert out.returncode == expect
     assert rows[-1]['ok'] is False and bool(rows[-1].get('uncertain')) == (expect == 5)
+    assert not (Path(env['X_ENGAGE_DIR']) / 'log.jsonl').exists()
+    assert not (Path(env['X_ENGAGE_DIR']) / 'replied.json').exists()
     probe(env)
     allowed = gate(env, REPLY) is None
     assert allowed == (expect == 10)
@@ -299,7 +329,7 @@ def timeline(*tweets, more=False):
 
 OLD = dict(id='555', text='unrelated', created_at='2020-01-01T00:00:00.000Z', referenced_tweets=[])
 RECENT = dict(id='556', text='x', created_at='2099-01-01T00:00:00.000Z', referenced_tweets=[])
-OURS = dict(id='777', text='@a thanks https://t.co/x', created_at='2099-01-01T00:00:00.000Z',
+OURS = dict(id='7777777', text='@a thanks https://t.co/x', created_at='2099-01-01T00:00:00.000Z',
             referenced_tweets=[dict(type='replied_to', id='1234567')])
 
 
@@ -329,8 +359,12 @@ def test_absent_confirmed_unlocks_one_browser_retry(env, tmp_path):
 def test_a_found_reply_keeps_the_lock_and_is_not_retried(env, tmp_path):
     stuck(env, 20)
     out, rows = verify(env, tmp_path, timeline(OURS, OLD))
-    assert out.returncode == 4 and 'FOUND' in out.stdout and 'status/777' in out.stdout
-    assert rows[-1] == dict(rows[-1], ok=True, found_id='777')
+    assert out.returncode == 4 and 'FOUND' in out.stdout and 'status/7777777' in out.stdout
+    assert rows[-1] == dict(rows[-1], ok=True, found_id='7777777')
+    engage = Path(env['X_ENGAGE_DIR'])
+    receipt = json.loads((engage / 'log.jsonl').read_text())
+    assert receipt['target_url'] == 'https://x.com/i/status/7777777' and receipt['utc'] == OURS['created_at']
+    assert json.loads((engage / 'replied.json').read_text()) == ['1234567']
     probe(env)
     assert 'already done' in gate(env, REPLY)
 

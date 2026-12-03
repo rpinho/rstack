@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 from x_route import target_key
 
@@ -72,11 +73,55 @@ def log_lock(path):
         yield
 
 
-def append(path, row):
-    row = clean_row(row)
-    if row['action'] in REPLY_ACTIONS and 'source' not in row:
-        tag_hot(row, hot_ids(Path(path)))
+def already_logged(path, action, post_id, parent_id):
+    try:
+        with path.open(encoding='utf-8') as stream:
+            for line in stream:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if (isinstance(row, dict) and row.get('action') == action
+                        and target_key(action, row.get('target_url')) == post_id
+                        and (action != 'reply' or target_key('reply', row.get('in_reply_to')) == parent_id)):
+                    return True
+    except FileNotFoundError:
+        pass
+    return False
+
+
+def remember_reply(path, parent_id):
     with log_lock(path):
-        with open(path, 'a', encoding='utf-8') as stream:
-            stream.write(json.dumps(row, ensure_ascii=False) + '\n')
+        try:
+            replied = json.loads(path.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            replied = []
+        if not isinstance(replied, list):
+            raise ValueError('replied.json must contain a list of post IDs')
+        if any(target_key('reply', value) == parent_id for value in replied):
+            return
+        with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+            replacement = Path(directory) / path.name
+            replacement.write_text(json.dumps([*replied, parent_id], indent=2) + '\n', encoding='utf-8')
+            if path.exists():
+                replacement.chmod(path.stat().st_mode & 0o777)
+            os.replace(replacement, path)
+
+
+def append(path, row):
+    path = Path(path)
+    row = clean_row(row)
+    action = row['action']
+    if action in REPLY_ACTIONS and 'source' not in row:
+        tag_hot(row, hot_ids(path))
+    post_id = target_key('reply', row['target_url']) if action in ('post', 'reply') else ''
+    parent_id = target_key('reply', row.get('in_reply_to')) if action == 'reply' else ''
+    confirmed_reply = bool(post_id and parent_id and post_id != parent_id)
+    deduplicate = post_id and (action == 'post' or confirmed_reply)
+    with log_lock(path):
+        if not deduplicate or not already_logged(path, action, post_id, parent_id):
+            with path.open('a', encoding='utf-8') as stream:
+                stream.write(json.dumps(row, ensure_ascii=False) + '\n')
+        if confirmed_reply:
+            remember_reply(path.with_name('replied.json'), parent_id)
     return row
