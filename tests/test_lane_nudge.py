@@ -49,6 +49,15 @@ def test_quiet_lane_with_nothing_running_is_nudged():
     assert nudge.decide(90, False, 0, NOW) == 'quiet'
 
 
+def test_plain_driver_owns_lane_only_while_local_chain_is_live(tmp_path, monkeypatch):
+    monkeypatch.setattr(nudge, 'driver_pane', lambda tmux, session: '%1' if session == 'plain-math' else None)
+    assert not nudge.plain_driver('tmux', 'math', tmp_path)
+    (tmp_path / 'plain-math.driver').touch()
+    assert nudge.plain_driver('tmux', 'math', tmp_path)
+    monkeypatch.setattr(nudge, 'driver_pane', lambda *_: None)
+    assert not nudge.plain_driver('tmux', 'math', tmp_path)
+
+
 def test_running_work_or_recent_turn_is_left_alone():
     assert nudge.decide(500, True, 0, NOW) is None
     assert nudge.decide(59, False, 0, NOW) is None
