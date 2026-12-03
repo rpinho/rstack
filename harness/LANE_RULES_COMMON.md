@@ -74,12 +74,8 @@ dropped it, or whose pod-touched evidence was last re-checked before the configu
 `RECHECK_MISSING`, `RECHECK_FAILED`, `RECHECK_DROPPED`, `POD_EVIDENCE_STALE`. Name the claims a
 draft reports with `rh outreach draft --claim DIR`.
 
-**How this is enforced.** `lane-yield` reads that ledger on a schedule. BURNING fails a lane that
-spends job-hours with nothing new; DRY_ROUNDS fails a lane that logs run after run with nothing
-new; RUBBER_STAMP fails a referee that passes everything. A lane that stops logging reads as a lane
-that stopped reporting, and is treated as such. Process is not the task: do not add gates,
-receipts, audits or review stages unless the spec asks for them; write the suggestion in STATUS.md
-and keep doing the task.
+Add gates, receipts, audits or review stages only when the spec asks for them.
+Record other suggestions in STATUS.md and keep doing the task.
 
 **Returned jobs are graded at return, by the harness.** A delegated job is graded pass, partial or fail
 from its own checks: exit code, the `Shipped:` and `You asked:` lines, and every `Check: COMMAND` line in
