@@ -231,6 +231,16 @@ def test_confirmed_send_stays_successful_if_the_reply_index_cannot_be_updated(en
     assert json.loads((engage / 'log.jsonl').read_text())['action'] == 'reply'
 
 
+def test_original_engagement_receipt_belongs_to_the_queue_poster(env, tmp_path):
+    draft = tmp_path / 'd.txt'
+    draft.write_text('Example original.')
+    out, rows = route(env, tmp_path, 'post', '--rh', 'l/1', '--text-file', str(draft))
+    assert out.returncode == 0 and rows[-1]['ok'] and rows[-1]['kind'] == 'post'
+    engage = Path(env['X_ENGAGE_DIR'])
+    assert not (engage / 'log.jsonl').exists()
+    assert not (engage / 'replied.json').exists()
+
+
 @pytest.mark.parametrize('rc,expect', [(3, 10), (4, 10), (2, 10), (5, 5)])
 def test_grok_failure_opens_the_browser_only_when_nothing_was_sent(env, tmp_path, rc, expect):
     draft = tmp_path / 'd.txt'

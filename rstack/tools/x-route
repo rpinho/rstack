@@ -24,8 +24,8 @@ otherwise refuse the send. Exit 2: refused before a send (bad arguments, missing
 
 Config ~/.config/rstack/x-route.json (or X_ROUTE_CONFIG): {"account_id": "<numeric id of the posting
 account>", "grok_host": "local" or an ssh alias for follow's user-ID lookup}. Every attempt is a line in
-$RSTACK_STATE_DIR/x-route.jsonl (harness/x_route.py), which x-submit-gate reads. Confirmed posts also go to the
-X engagement log, and confirmed replies add their parent post IDs to replied.json.
+$RSTACK_STATE_DIR/x-route.jsonl (harness/x_route.py), which x-submit-gate reads. Confirmed replies also go to the
+X engagement log and add their parent post IDs to replied.json.
 """
 import argparse
 import datetime as dt
@@ -76,10 +76,9 @@ def run(argv, timeout):
         return 127, '', str(exc)
 
 
-def record_post(kind, url, text, rh, *, reply_to=None, utc=None):
-    row = dict(action=kind, target_url=url, text=text, rh=rh, via='grok', session='x-route', utc=utc)
-    if reply_to:
-        row['in_reply_to'] = reply_to
+def record_reply(url, text, rh, reply_to, *, utc=None):
+    row = dict(action='reply', target_url=url, text=text, rh=rh, via='grok', session='x-route', utc=utc,
+               in_reply_to=reply_to)
     try:
         path = x_engage_log.default_log()
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -95,16 +94,19 @@ def grok(kind, args, cfg):
         return WAIT
     argv = [cfg['grok_post'], '--rh', args.rh, '--text-file', str(args.text_file)]
     argv += ['--reply-to', args.reply_to] if args.reply_to else ['--post']
-    try:
-        text = args.text_file.expanduser().read_bytes().decode('utf-8')
-    except (OSError, UnicodeError):
-        text = ''  # grok-post owns validation and refuses unreadable drafts
+    text = ''
+    if kind == 'reply':
+        try:
+            text = args.text_file.expanduser().read_bytes().decode('utf-8')
+        except (OSError, UnicodeError):
+            pass  # grok-post owns validation and refuses unreadable drafts
     rc, out, err = run(argv, 420)
     said = ((out or '') + (err or '')).replace('SyntaxWarning', '')
     m = re.search(r'Verified: (https://x\.com/\S+/status/\d+)', out or '')
     if rc == 0 and m:
         x_route.log(kind, target, 'grok', True, m[1], rh=args.rh)
-        record_post(kind, m[1], text, args.rh, reply_to=args.reply_to)
+        if kind == 'reply':
+            record_reply(m[1], text, args.rh, args.reply_to)
         print(m[1])
         return 0
     if rc == WAIT:   # 11-29: grok-post saw X's posting limit before it pressed send
@@ -212,10 +214,10 @@ def verify_absent(args, cfg):
     rh = attempt.get('rh') or args.rh
     if verdict == 'found':
         x_route.log(args.action, args.target, 'grok', True, 'verify-absent: ' + detail, rh=rh, found_id=found)
-        tweet = next(t for t in tweets if str(t.get('id')) == found)
         url = 'https://x.com/i/status/' + found
-        record_post(args.action, url, tweet['text'], rh,
-                    reply_to=args.target if args.action == 'reply' else None, utc=tweet.get('created_at'))
+        if args.action == 'reply':
+            tweet = next(t for t in tweets if str(t.get('id')) == found)
+            record_reply(url, tweet['text'], rh, args.target, utc=tweet.get('created_at'))
         marked = ''
         if rh and '/' in rh:
             lane, ident = rh.split('/', 1)
