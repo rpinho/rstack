@@ -83,7 +83,7 @@ def record_post(kind, url, text, rh, *, reply_to=None, utc=None):
     try:
         path = x_engage_log.default_log()
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        x_engage_log.append(path, row)
+        x_engage_log.append(path, row, replied_path=x_engage_log.default_replied())
     except (OSError, ValueError) as exc:
         print('x-route: WARNING: {} was sent, but engagement bookkeeping failed: {}. '
               'Reconcile the local records without resending.'.format(url, exc), file=sys.stderr)

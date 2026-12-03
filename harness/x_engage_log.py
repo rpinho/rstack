@@ -9,6 +9,7 @@ import re
 import sys
 import tempfile
 
+import settings
 from x_route import target_key
 
 REPLY_ACTIONS = ('reply', 'reply_uncertain')
@@ -21,6 +22,10 @@ def engagement_dir():
 
 def default_log():
     return Path(os.environ.get('X_ENGAGE_LOG') or engagement_dir() / 'log.jsonl').expanduser()
+
+
+def default_replied():
+    return settings.path('RH_X_REPLIED', engagement_dir() / 'replied.json')
 
 
 def clean_row(row):
@@ -91,6 +96,8 @@ def already_logged(path, action, post_id, parent_id):
 
 
 def remember_reply(path, parent_id):
+    path = path.resolve()
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with log_lock(path):
         try:
             replied = json.loads(path.read_text(encoding='utf-8'))
@@ -108,7 +115,7 @@ def remember_reply(path, parent_id):
             os.replace(replacement, path)
 
 
-def append(path, row):
+def append(path, row, *, replied_path=None):
     path = Path(path)
     row = clean_row(row)
     action = row['action']
@@ -123,5 +130,5 @@ def append(path, row):
             with path.open('a', encoding='utf-8') as stream:
                 stream.write(json.dumps(row, ensure_ascii=False) + '\n')
         if confirmed_reply:
-            remember_reply(path.with_name('replied.json'), parent_id)
+            remember_reply(replied_path or path.with_name('replied.json'), parent_id)
     return row

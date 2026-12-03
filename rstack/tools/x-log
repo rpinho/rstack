@@ -13,6 +13,7 @@ which crashed every round after it. Readers expect target_url to be a string (""
                               after each round, so a row written around the helper is fixed too.
 
 HOT reply receipts get source=x-hot-watch on append or repair.
+Confirmed reply receipts index the parent post in replied.json (RH_X_REPLIED, or beside --log FILE).
 No model or network calls. Default log: $X_ENGAGE_LOG, else log.jsonl in $X_ENGAGE_DIR
 (default ~/.local/share/x-engage).
 """
@@ -26,7 +27,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'harness' if (ROOT / 'harness/x_engage_log.py').exists() else ROOT))
-from x_engage_log import append, clean_row, default_log, hot_ids, log_lock, tag_hot  # noqa: E402
+from x_engage_log import append, clean_row, default_log, default_replied, hot_ids, log_lock, tag_hot  # noqa: E402
 
 
 def repaired(line, ids):
@@ -99,7 +100,7 @@ def main(argv=None):
     if args.row is None:
         parser.error('give one JSON row, or --repair')
     try:
-        append(log, json.loads(args.row))
+        append(log, json.loads(args.row), replied_path=default_replied() if args.log is None else None)
     except ValueError as exc:
         print('x-log: refused: ' + str(exc), file=sys.stderr)
         return 2

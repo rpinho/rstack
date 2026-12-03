@@ -26,6 +26,7 @@ def env(tmp_path):
     cfg.write_text(json.dumps(dict(deny_devices=[PRIVATE_DEVICE], handle='example_sci')))
     return dict(RSTACK_STATE_DIR=str(state), X_ENGAGE_DIR=str(engage), X_HOT_STATE=str(tmp_path / 'hot'),
                 X_SUBMIT_GATE_CONFIG=str(cfg), PATH='/usr/bin:/bin',
+                RH_ENV_FILE=str(tmp_path / 'test-harness.env'),
                 X_ROUTE_CONFIG=str(tmp_path / 'route.json'))
 
 
@@ -185,23 +186,31 @@ def route(env, tmp_path, *args, grok='print("Verified: https://x.com/example_sci
     return out, rows
 
 
-def test_reply_goes_through_grok_and_is_logged(env, tmp_path):
+@pytest.mark.parametrize('custom_locations', [False, True])
+def test_reply_goes_through_grok_and_is_logged(env, tmp_path, custom_locations):
     draft = tmp_path / 'd.txt'
     draft.write_text('Thanks.\n')
     parent = 'https://x.com/a/status/1234567'
     posted = 'https://x.com/example_sci/status/9999999'
     engage = Path(env['X_ENGAGE_DIR'])
-    (engage / 'replied.json').write_text('["7654321"]')
-    (engage / 'REPLY_DRAFTS.md').write_text('## HOT example ' + parent + '\n')
+    log = engage / 'log.jsonl'
+    index = engage / 'replied.json'
+    if custom_locations:
+        log = tmp_path / 'activity/archive.jsonl'
+        index = tmp_path / 'refs/replied.json'
+        env.update(X_ENGAGE_LOG=str(log), RH_X_REPLIED=str(index))
+    log.parent.mkdir(exist_ok=True)
+    index.parent.mkdir(exist_ok=True)
+    index.write_text('["7654321"]')
+    (log.parent / 'REPLY_DRAFTS.md').write_text('## HOT example ' + parent + '\n')
     out, rows = route(env, tmp_path, 'reply', '--rh', 'l/1', '--reply-to', parent,
                       '--text-file', str(draft))
     assert out.returncode == 0 and out.stdout.strip() == posted
     assert rows[-1] == dict(rows[-1], kind='reply', target='1234567', route='grok', ok=True)
-    log = engage / 'log.jsonl'
     receipt = json.loads(log.read_text())
     assert receipt == dict(utc=receipt['utc'], action='reply', target_url=posted, text='Thanks.\n',
                            in_reply_to=parent, rh='l/1', via='grok', session='x-route', source='x-hot-watch')
-    assert json.loads((engage / 'replied.json').read_text()) == ['7654321', '1234567']
+    assert json.loads(index.read_text()) == ['7654321', '1234567']
     repeated = subprocess.run([sys.executable, str(TOOLS / 'x-log'), json.dumps(receipt)],
                               capture_output=True, text=True, env=env, timeout=10)
     assert repeated.returncode == 0, repeated.stderr

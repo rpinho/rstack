@@ -35,6 +35,7 @@ class Evidence:
     def __init__(self, engage_dir, route_path):
         self.directory = Path(engage_dir).expanduser() if engage_dir is not None else x_engage_log.engagement_dir()
         self.log = self.directory / 'log.jsonl' if engage_dir is not None else x_engage_log.default_log()
+        self.replied = self.directory / 'replied.json' if engage_dir is not None else x_engage_log.default_replied()
         self.route = Path(route_path) if route_path is not None else x_route.ledger_path()
         self.errors = []
         self.readable = False
@@ -110,7 +111,7 @@ def like_evidence(key, evidence, now):
     for row in evidence.rows(evidence.log):
         if row.get('action') in x_engage_log.REPLY_ACTIONS and x_engage_log.reply_target(row) == key:
             return 'reply receipt'
-    raw = evidence.read(evidence.directory / 'replied.json')
+    raw = evidence.read(evidence.replied)
     try:
         replied = json.loads(raw)
     except ValueError:
