@@ -808,6 +808,18 @@ def published_alarm(a, run=subprocess.run):
         say(a.log, f'published --alarm failed: {exc!r}', a.dry)
 
 
+def resume_prs(a, home):
+    if not any((home / '.local/state/rstack/pr-queue').glob('*/create.json')):
+        return
+    try:
+        res = subprocess.run([str(home / '.local/bin/gh'), 'pr', 'resume-queued',
+                              str(Path(a.lanes).expanduser())], text=True, capture_output=True, timeout=110)
+        for line in (res.stdout + res.stderr).splitlines():
+            say(a.log, line)
+    except (OSError, subprocess.SubprocessError) as exc:
+        say(a.log, f'Queued PR retry: {exc}')
+
+
 def main():
     home = Path.home()
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
@@ -853,6 +865,7 @@ def main():
     a.outputs_globs = outputs
     published_alarm(a)
     if not a.dry:
+        resume_prs(a, home)
         try:
             deliver_candidates(a, state, time.time())
         except Exception as exc:                    # RULE #1: candidate delivery never stops the idle nudges

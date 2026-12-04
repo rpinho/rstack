@@ -1,0 +1,287 @@
+#!/usr/bin/python3
+"""Keep at most five unanswered rpinho PRs open in a repository."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve()
+sys.path.insert(0, str(HERE.parents[2]))
+import harness_blocks
+import lane_registry
+
+EXEMPT = {"lefttosolve2/open-math-agents", "okidoki9903/unsolved-science"}
+MAINTAINERS = {"OWNER", "MEMBER", "COLLABORATOR"}
+AUTHOR = "rpinho"
+LIMIT = 5
+REPO_PATTERN = re.compile(r"(?:(?P<host>[a-zA-Z0-9.-]+)/)?(?P<repo>[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)\Z")
+LONG_VALUES = ('assignee', 'base', 'body', 'body-file', 'head', 'label', 'milestone',
+               'project', 'recover', 'repo', 'reviewer', 'template', 'title')
+SHORT_VALUES = {'a': 'assignee', 'B': 'base', 'b': 'body', 'F': 'body-file', 'H': 'head',
+                'l': 'label', 'm': 'milestone', 'p': 'project', 'R': 'repo',
+                'r': 'reviewer', 'T': 'template', 't': 'title'}
+
+
+def flags(args):
+    """Read create flags without interpreting title or body contents as options."""
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == '--':
+            return
+        if arg.startswith('--'):
+            name, equals, value = arg[2:].partition('=')
+        elif arg.startswith('-') and len(arg) > 1:
+            tail = arg[1:]
+            while tail and tail[0] not in SHORT_VALUES:
+                yield tail[0], None, index, index + 1
+                tail = tail[1:]
+            if not tail:
+                index += 1
+                continue
+            name, equals, value = SHORT_VALUES[tail[0]], tail[1:], tail[1:].removeprefix('=')
+        else:
+            index += 1
+            continue
+        end = index + 1
+        if name in LONG_VALUES and not equals:
+            if end == len(args):
+                raise ValueError(f'--{name} needs a value')
+            value = args[end]
+            end += 1
+        yield name, value, index, end
+        index = end
+
+
+def gh_output(gh, *args):
+    call = subprocess.run([gh, *args], text=True, capture_output=True, timeout=30)
+    if call.returncode:
+        raise ValueError(call.stderr.strip().splitlines()[0] if call.stderr.strip()
+                         else f'GitHub CLI lookup exited {call.returncode}')
+    return call.stdout
+
+
+def repo_parts(value):
+    if value.startswith('https://'):
+        value = value[len('https://'):].rstrip('/')
+    match = REPO_PATTERN.fullmatch(value)
+    if not match:
+        raise ValueError('specify the PR destination with --repo OWNER/REPO')
+    return (match['host'] or os.environ.get('GH_HOST') or 'github.com').lower(), match['repo']
+
+
+def destination(gh, options):
+    configured = options.get('repo') or os.environ.get('GH_REPO')
+    if not configured:
+        try:
+            configured = gh_output(gh, 'repo', 'set-default', '--view').strip()
+        except ValueError:
+            configured = json.loads(gh_output(gh, 'repo', 'view', '--json', 'url'))['url']
+    host, repo = repo_parts(configured)
+    if not exempt(host, repo):
+        # Resolve redirected repositories before taking the per-repository lock.
+        repo = api(gh, host, f'repos/{repo}')['full_name']
+    return host, repo
+
+
+def exempt(host, repo):
+    return host == 'github.com' and repo.casefold() in EXEMPT
+
+
+def api(gh, host, endpoint, paginated=False):
+    extra = ['--paginate', '--slurp'] if paginated else []
+    data = json.loads(gh_output(gh, 'api', '--hostname', host, *extra, endpoint))
+    if paginated:
+        if not isinstance(data, list) or not all(isinstance(page, list) for page in data):
+            raise ValueError('incomplete GitHub pagination')
+        return [row for page in data for row in page]
+    return data
+
+
+def maintainer(row):
+    user = row.get('user') or {}
+    return (user.get('type') == 'User'
+            and user.get('login', '').casefold() != AUTHOR
+            and row.get('author_association') in MAINTAINERS)
+
+
+def unanswered(gh, host, repo):
+    base = f'repos/{repo}'
+    opens = api(gh, host, base + '/pulls?state=open&per_page=100', paginated=True)
+    count = 0
+    seen = set()
+    for pr in opens:
+        if (pr['user'] or {}).get('login', '').casefold() != AUTHOR or pr['state'] != 'open':
+            continue
+        number = pr['number']
+        if number in seen:
+            continue
+        seen.add(number)
+        responses = (
+            (f'pulls/{number}/reviews', lambda row: row.get('state') != 'PENDING'),
+            (f'issues/{number}/comments', lambda row: True),
+            (f'pulls/{number}/comments', lambda row: True),
+        )
+        if any(maintainer(row) and visible(row) for route, visible in responses
+               for row in api(gh, host, f'{base}/{route}?per_page=100', paginated=True)):
+            continue
+        count += 1
+        if count >= LIMIT:
+            break
+    return count
+
+
+def git_head():
+    state = subprocess.run(['git', 'rev-parse', 'HEAD', '--abbrev-ref', 'HEAD'],
+                           text=True, capture_output=True, timeout=10)
+    return state.stdout.splitlines() if state.returncode == 0 else []
+
+
+def queue(directory, host, repo, args, parsed):
+    """Keep the exact create arguments and any PR text supplied through a file."""
+    files = {}
+    for name, value, start, end in parsed:
+        if name in ('body-file', 'template', 'recover'):
+            data = sys.stdin.buffer.read() if value == '-' else Path(value).read_bytes()
+            flag = args[start]
+            if end > start + 1:
+                index, prefix = start + 1, ''
+            elif flag.startswith('--'):
+                index, prefix = start, flag.partition('=')[0] + '='
+            else:
+                key = next(letter for letter, long in SHORT_VALUES.items() if long == name)
+                index, prefix = start, flag[:flag.index(key) + 1]
+            files[index] = (prefix, name, data)
+    stable = args[:]
+    for index, (prefix, name, _) in files.items():
+        stable[index] = f'{prefix}@{name}-{index}'
+    record = {'repo': f'{host}/{repo}', 'cwd': os.getcwd(), 'head': git_head(), 'args': stable,
+              'lane': os.environ.get('RSTACK_LANE', '')}
+    digest = hashlib.sha256(json.dumps(record, sort_keys=True).encode())
+    for index, (_, name, data) in sorted(files.items()):
+        digest.update(f'{name}-{index}:{len(data)}:'.encode())
+        digest.update(data)
+    pending = directory / digest.hexdigest()[:24]
+    pending.mkdir(mode=0o700, exist_ok=True)
+    for index, (prefix, name, data) in files.items():
+        path = pending / f'{name}-{index}'
+        path.write_bytes(data)
+        path.chmod(0o600)
+        stable[index] = prefix + str(path)
+    intent = pending / 'create.json'
+    staged = pending / 'create.json.new'
+    staged.write_text(json.dumps(record, indent=2) + '\n')
+    staged.chmod(0o600)
+    staged.replace(intent)
+    return intent
+
+
+def retry(gh, intent, state, scheduled=False):
+    path = Path(intent).resolve()
+    if path.parent.parent != state or path.name != 'create.json':
+        raise ValueError('choose a queued create.json from the PR queue')
+    record = json.loads(path.read_text())
+    cwd = Path.cwd()
+    try:
+        os.chdir(record['cwd'])
+        if git_head() != record['head']:
+            raise ValueError('restore the queued commit in its worktree, then retry')
+        return create(gh, record['args'], state, intent=path, scheduled=scheduled)
+    finally:
+        os.chdir(cwd)
+
+
+def resume_queued(gh, state, lanes):
+    registry = lane_registry.load(lanes)
+    repos = set()
+    for intent in sorted(state.glob('*/create.json'), key=lambda path: path.stat().st_mtime):
+        try:
+            record = json.loads(intent.read_text())
+            lane = record['lane']
+            repo = record['repo'].casefold()
+            if (repo in repos or lane not in registry.lanes or registry.status(lane) != 'active'
+                    or (lanes / lane / 'HOLD').exists() or (Path(record['cwd']) / 'STOP.md').exists()):
+                continue
+            options = {name for name, _, _, _ in flags(record['args'])}
+            if (options & {'web', 'w', 'editor', 'e', 'recover'} or not (
+                    options & {'fill', 'fill-first', 'fill-verbose', 'f'} or
+                    'title' in options and options & {'body', 'body-file'})):
+                continue
+            result = retry(gh, intent, state, scheduled=True)
+            if result in (0, harness_blocks.REFUSE):
+                repos.add(repo)
+        except (ValueError, OSError, KeyError, subprocess.SubprocessError) as exc:
+            print(f'PR queued at {intent}: {exc}', file=sys.stderr)
+    return 0
+
+
+def create(gh, args, state, intent=None, scheduled=False):
+    parsed = list(flags(args))
+    options = {name: value for name, value, _, _ in parsed}
+    if any(flag in options and options[flag] in (None, 'true') for flag in ('help', 'h', 'dry-run')):
+        return subprocess.call([gh, 'pr', 'create', *args])
+    host, repo = destination(gh, options)
+    # Bind inferred and GH_REPO destinations explicitly. Preserve caller flags when already explicit.
+    forwarded = args if 'repo' in options else ['--repo', f'{host}/{repo}', *args]
+    command = [gh, 'pr', 'create', *forwarded]
+    if exempt(host, repo):
+        return subprocess.call(command)
+    state.mkdir(parents=True, exist_ok=True, mode=0o700)
+    lock_name = (host + '/' + repo).casefold().replace('/', '_')
+    with (state / (lock_name + '.lock')).open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if intent and not intent.is_file():
+            return 0
+        if unanswered(gh, host, repo) >= LIMIT:
+            if scheduled:
+                return harness_blocks.REFUSE
+            intent = intent or queue(state, host, repo, forwarded, list(flags(forwarded)))
+            fix = f'Queued locally at {intent}. Retry with gh pr retry {intent} as reviews clear.'
+            if harness_blocks.gate('gh.pr-unreviewed', f'{repo} has at least {LIMIT} unanswered open PRs by {AUTHOR}.', fix):
+                return harness_blocks.REFUSE
+        kwargs = {'stdin': subprocess.DEVNULL, 'timeout': 45} if scheduled else {}
+        # Keep the lock held by gh itself if the caller is interrupted during the send.
+        rc = subprocess.call(command, pass_fds=(lock.fileno(),), **kwargs)
+        if rc == 0 and intent:
+            intent.rename(intent.with_name('submitted.json'))
+        return rc
+
+
+def pr_arguments(args):
+    """Accept the inherited -R/--repo before pr, before create, or after create."""
+    prefix = []
+    rest = list(args)
+    for command in ('pr', None):
+        while rest and (rest[0] in ('-R', '--repo') or rest[0].startswith(('-R', '--repo='))):
+            count = 2 if rest[0] in ('-R', '--repo') else 1
+            prefix.extend(rest[:count])
+            del rest[:count]
+        if command == 'pr' and rest[:1] != ['pr']:
+            return None, []
+        if command == 'pr':
+            rest.pop(0)
+    return (rest[0], prefix + rest[1:]) if rest else (None, [])
+
+
+def main(gh, state, args):
+    try:
+        operation, options = pr_arguments(args)
+        if operation == 'retry' and len(options) == 1:
+            return retry(gh, options[0], state)
+        if operation == 'resume-queued' and len(options) == 1:
+            return resume_queued(gh, state, Path(options[0]))
+        if operation in ('create', 'new'):
+            return create(gh, options, state)
+    except (ValueError, OSError, KeyError, subprocess.SubprocessError) as exc:
+        harness_blocks.gate('gh.pr-unreviewed', f'Could not check GitHub PR capacity: {exc}',
+                            'Keep the local branch and rerun gh pr create when the GitHub lookup works.')
+        return harness_blocks.REFUSE
+    return subprocess.call([gh, *args])
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1], Path(sys.argv[2]).resolve(), sys.argv[3:]))

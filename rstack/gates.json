@@ -4,6 +4,22 @@
  "principle": "rstack/principles/harness-never-in-the-way.md",
  "gates": [
   {
+   "gate": "gh.pr-unreviewed",
+   "files": [
+    "harness/tools/pr-create/pr-create",
+    "~/dev/personal-bin/bin/gh"
+   ],
+   "class": "hard-line",
+   "kind": "tool",
+   "hard_line": "general-keep",
+   "added": "2026-12-03",
+   "why": "Ricardo capped open PRs awaiting a maintainer response at five per repository. Left to Solve and Unsolved Science are submission-board exceptions.",
+   "sunset": false,
+   "last_changed_outcome": null,
+   "fix": "Queued locally. Retry as reviews clear.",
+   "decided": "Ricardo, 2026-12-03: cap at five unreviewed open PRs per repository."
+  },
+  {
    "gate": "purchase-approval-gate.py",
    "files": [
     "rstack/hooks/purchase-approval-gate.py"

@@ -64,7 +64,7 @@ LEDGER = 'harness-blocks.jsonl'
 # open. tests/test_gates_registry.py keeps this equal to the registry's refusing gates.
 FALLBACK_REFUSING = frozenset((
     'bug-claims-check',
-    'contact-gate', 'egress-gate', 'email-voice-gate.py', 'friend-reply-gate.py',
+    'contact-gate', 'egress-gate', 'email-voice-gate.py', 'friend-reply-gate.py', 'gh.pr-unreviewed',
     'guard-main-tree.py', 'lan-proxy.allowlist',
     'mem-guard', 'no-laptop-shell.py', 'osascript-shim',
     'outreach.send', 'personal-bin-guard', 'pkill', 'pod-create-gate.py', 'pod-deadline-gate.py', 'protected-paths', 'purchase-approval-gate.py',
