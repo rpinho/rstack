@@ -35,6 +35,8 @@ def flags(args):
             return
         if arg.startswith('--'):
             name, equals, value = arg[2:].partition('=')
+            if not equals:
+                value = None
         elif arg.startswith('-') and len(arg) > 1:
             tail = arg[1:]
             while tail and tail[0] not in SHORT_VALUES:
@@ -80,6 +82,8 @@ def destination(gh, options):
         try:
             configured = gh_output(gh, 'repo', 'set-default', '--view').strip()
         except ValueError:
+            configured = ''
+        if not configured:
             configured = json.loads(gh_output(gh, 'repo', 'view', '--json', 'url'))['url']
     host, repo = repo_parts(configured)
     if not exempt(host, repo):
@@ -104,9 +108,11 @@ def api(gh, host, endpoint, paginated=False):
 
 def maintainer(row):
     user = row.get('user') or {}
-    return (user.get('type') == 'User'
-            and user.get('login', '').casefold() != AUTHOR
-            and row.get('author_association') in MAINTAINERS)
+    return other_user(user) and row.get('author_association') in MAINTAINERS
+
+
+def other_user(user):
+    return user.get('type') == 'User' and user.get('login', '').casefold() != AUTHOR
 
 
 def unanswered(gh, host, repo):
@@ -128,6 +134,12 @@ def unanswered(gh, host, repo):
         )
         if any(maintainer(row) and visible(row) for route, visible in responses
                for row in api(gh, host, f'{base}/{route}?per_page=100', paginated=True)):
+            continue
+        # A currently open PR may have been closed and reopened. GitHub requires
+        # repository permissions to close another author's pull request.
+        events = api(gh, host, f'{base}/issues/{number}/events?per_page=100', paginated=True)
+        if any(event['event'] in ('closed', 'merged') and other_user(event.get('actor') or {})
+               for event in events):
             continue
         count += 1
         if count >= LIMIT:

@@ -27,14 +27,17 @@ def answer(login, association='COLLABORATOR', kind='User', state='COMMENTED'):
 
 def test_only_maintainer_responses_free_slots(monkeypatch):
     responses = {
-        'pulls?state=open&per_page=100': [pr(n) for n in range(1, 9)] + [
-            pr(9, 'other'), pr(10, state='closed'), pr(1)],
+        'pulls?state=open&per_page=100': [pr(n) for n in range(1, 11)] + [
+            pr(11, 'other'), pr(12, state='closed'), pr(1)],
         'pulls/1/reviews': [answer('maintainer')],
         'issues/2/comments': [answer('maintainer', 'OWNER')],
         'pulls/3/comments': [answer('maintainer', 'MEMBER')],
         'pulls/4/reviews': [answer('maintainer', state='PENDING')],
         'issues/5/comments': [answer('rpinho', 'OWNER'), answer('stranger', 'CONTRIBUTOR')],
         'issues/6/comments': [answer('app[bot]', 'MEMBER', 'Bot')],
+        'issues/8/events': [{'event': 'closed', 'actor': person('rpinho')}],
+        'issues/9/events': [{'event': 'closed', 'actor': person('maintainer')}],
+        'issues/10/events': [{'event': 'merged', 'actor': person('maintainer')}],
     }
 
     def api(_gh, _host, endpoint, paginated):
@@ -94,6 +97,21 @@ def test_unknown_capacity_refuses_before_create(tmp_path, monkeypatch):
     monkeypatch.setattr(gate.harness_blocks, 'gate', lambda *args: True)
     monkeypatch.setattr(gate.subprocess, 'call', lambda *_: pytest.fail('must not attempt a create'))
     assert gate.main('gh', tmp_path, ['pr', 'create', '--repo=o/r', '--dry-run=false']) == 3
+
+
+@pytest.mark.parametrize('args', [['pr', 'create', '--help'], ['pr', 'create', '--dry-run'], ['pr', 'list']])
+def test_non_creating_commands_pass_through(tmp_path, monkeypatch, args):
+    monkeypatch.setattr(gate, 'api', lambda *_: pytest.fail('no capacity lookup expected'))
+    monkeypatch.setattr(gate.subprocess, 'call', lambda command: command)
+    assert gate.main('gh', tmp_path, args) == ['gh', *args]
+
+
+def test_unconfigured_repo_uses_current_gh_repository(monkeypatch):
+    monkeypatch.delenv('GH_REPO', raising=False)
+    monkeypatch.setattr(gate, 'gh_output', lambda gh, cmd, sub, *args:
+                        '' if sub == 'set-default' else '{"url":"https://github.com/o/r"}')
+    monkeypatch.setattr(gate, 'api', lambda gh, host, endpoint: {'full_name': 'o/r'})
+    assert gate.destination('gh', {}) == ('github.com', 'o/r')
 
 
 def test_scheduled_retry_requires_active_lane_and_the_queued_head(tmp_path, monkeypatch):
