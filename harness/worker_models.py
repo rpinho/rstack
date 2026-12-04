@@ -1053,6 +1053,8 @@ def main(argv=None):
     parser.add_argument('--roles-file', type=Path, default=ROLES_FILE)
     parser.add_argument('--log', type=Path)
     parser.add_argument('--receipt', type=Path)
+    parser.add_argument('--attempt-receipt', type=Path,
+                        help='where to write a launch selection before the launcher publishes its latest receipt')
     parser.add_argument('--record-ungraded', action='store_true',
                         help='at return: record a delegated job with no grade as "ungraded" and list it for the morning')
     parser.add_argument('--sweep-ungraded', type=Path, metavar='RECEIPTS_DIR',
@@ -1171,7 +1173,7 @@ def main(argv=None):
                          spec_pin(args.spec.read_text()) if args.spec and args.spec.is_file() else '',
                          args.workdir, args.lane_dir, follows_route=args.print_route,
                          gate=spec_gate(args.spec.read_text()) if args.spec and args.spec.is_file() else '')
-        args.receipt.write_text(json.dumps(receipt, sort_keys=True) + '\n')
+        (args.attempt_receipt or args.receipt).write_text(json.dumps(receipt, sort_keys=True) + '\n')
         log_record(args.log, 'MODEL_SELECTION', receipt)
         if receipt.get('trial') and str(args.receipt).endswith('.log.selection.json'):
             log_record(trial_ledger(), '', dict(trial=receipt['trial'], job=args.job, lane=args.lane,

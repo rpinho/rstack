@@ -236,7 +236,7 @@ prepare_attempt() {
   [[ ${LAUNCH_PROVIDER:-} == (openrouter|gemini) && $backend == codex ]] && sel_exec=$LAUNCH_PROVIDER
   # This launcher runs all three executors, so a delegate may be on any of them. A host without one of
   # the CLIs names the ones it has in RH_LAUNCHER_EXECUTORS.
-  selection=$(RH_LAUNCHER_EXECUTORS=${RH_LAUNCHER_EXECUTORS:-codex,claude,agy} python3 "$selector" --role "$LAUNCH_ROLE" --executor "$sel_exec" --model "$LAUNCH_MODEL" --explore "$LAUNCH_EXPLORE" --model-override "$LAUNCH_MODEL_OVERRIDE" --made-by "$LAUNCH_MADE_BY" --job "$job" --lane "$lane" --workdir "$dir" --lane-dir "$lane_dir" --spec "$spec" --print-route --log "$log" --receipt "$log.selection.json")
+  selection=$(RH_LAUNCHER_EXECUTORS=${RH_LAUNCHER_EXECUTORS:-codex,claude,agy} python3 "$selector" --role "$LAUNCH_ROLE" --executor "$sel_exec" --model "$LAUNCH_MODEL" --explore "$LAUNCH_EXPLORE" --model-override "$LAUNCH_MODEL_OVERRIDE" --made-by "$LAUNCH_MADE_BY" --job "$job" --lane "$lane" --workdir "$dir" --lane-dir "$lane_dir" --spec "$spec" --print-route --log "$log" --receipt "$log.selection.json" --attempt-receipt "$receipt")
   sel_rc=$?
   # RULE #1: the selector refusing a pinned model, an explore pick or a missing --made-by is rerouted to the
   # leaderboard's own pick for the role, with a warning. Exit 4 is its one hard line (a pay-as-you-go route:
@@ -244,14 +244,14 @@ prepare_attempt() {
   if (( sel_rc != 0 && sel_rc != 4 )) && [[ -n $LAUNCH_MODEL$LAUNCH_EXPLORE$LAUNCH_MADE_BY ]]; then
     print -- "model selection rerouted to the leaderboard pick (exit $sel_rc on the pinned route) $(date)" >> "$log"
     LAUNCH_MODEL=; LAUNCH_EXPLORE=; LAUNCH_MODEL_OVERRIDE=
-    selection=$(RH_LAUNCHER_EXECUTORS=${RH_LAUNCHER_EXECUTORS:-codex,claude,agy} python3 "$selector" --role "$LAUNCH_ROLE" --executor "$sel_exec" --model "" --explore "" --model-override "" --made-by "$LAUNCH_MADE_BY" --job "$job" --lane "$lane" --workdir "$dir" --lane-dir "$lane_dir" --spec "$spec" --print-route --log "$log" --receipt "$log.selection.json")
+    selection=$(RH_LAUNCHER_EXECUTORS=${RH_LAUNCHER_EXECUTORS:-codex,claude,agy} python3 "$selector" --role "$LAUNCH_ROLE" --executor "$sel_exec" --model "" --explore "" --model-override "" --made-by "$LAUNCH_MADE_BY" --job "$job" --lane "$lane" --workdir "$dir" --lane-dir "$lane_dir" --spec "$spec" --print-route --log "$log" --receipt "$log.selection.json" --attempt-receipt "$receipt")
     sel_rc=$?
   fi
   (( sel_rc == 0 )) || { print -- "exit 2 model-selection-refused $(date)" >> "$log"; exit 2; }
   selected_route=("${(@f)selection}")
   m=$selected_route[1]; backend=$selected_route[2]
   RSTACK_CALL_ROLE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("call_role", ""))' \
-    "$log.selection.json" 2>/dev/null)
+    "$receipt" 2>/dev/null)
   export RSTACK_CALL_ROLE
   # 11-20 (bio): a Codex referee that reruns a claim through third_party.py run died with exit 71,
   # because sandbox-exec cannot nest inside Codex's own sandbox. third_party.py is the sandbox there
@@ -265,7 +265,7 @@ prepare_attempt() {
     print -- "codex sandbox danger-full-access: the spec says Third-party: run (third_party.py sandboxes that code) $(date)" >> "$log"
     python3 -c 'import json,sys
 p=sys.argv[1]; d=json.load(open(p)); d["codex_sandbox"]={"mode":"danger-full-access","why":"spec line Third-party: run"}
-json.dump(d, open(p, "w"), indent=2)' "$log.selection.json" 2>/dev/null || true
+json.dump(d, open(p, "w"), indent=2)' "$receipt" 2>/dev/null || true
   fi
   unset RH_CODEX_CLOSED RH_AGY_CLOSED   # the selection's input only; the job's own children choose for themselves
   case $backend in
@@ -305,41 +305,54 @@ json.dump(d, open(p, "w"), indent=2)' "$log.selection.json" 2>/dev/null || true
     cat "$spec"; (( i > 1 )) && resume_prompt "$i"; } > "$log.prompt"
 }
 record_outcome() {
-  python3 "$selector" --log "$log" --receipt "$log.selection.json" --outcome "$rc" "$@" || true
+  python3 "$selector" --log "$log" --receipt "$receipt" --outcome "$rc" "$@" || true
 }
 grade_attempt() {
-  python3 "$H/auto_grade.py" --receipt "$log.selection.json" --log "$log" --dir "$dir" \
+  python3 "$H/auto_grade.py" --receipt "$receipt" --log "$log" --dir "$dir" \
     --spec "$spec" ${LAUNCH_HOST:+--host} ${LAUNCH_HOST:+$LAUNCH_HOST} "$@" >> "$log" 2>&1 || true
-  python3 "$selector" --record-ungraded --receipt "$log.selection.json" --log "$log" >/dev/null 2>&1 || true
+  python3 "$selector" --record-ungraded --receipt "$receipt" --log "$log" >/dev/null 2>&1 || true
   pending_grade=
 }
 driver=${RH_LAUNCH_DRIVER:-}
 launch_group=$(python3 -c 'import uuid; print(uuid.uuid4().hex)')
 grade_ledger=${log:A:h}/everyday-grades.jsonl
 attempt_timeout=$LAUNCH_TIMEOUT_SECONDS
+attempt_number=0
 for (( i = start; i <= 5; i++ )); do
+  # Quota reroutes can reuse i. Give every attempt its own receipt beside the grade ledger.
+  (( ++attempt_number ))
+  receipt="$log.$launch_group.$attempt_number.receipt.json"
   prepare_attempt
   attempt_budget=${LAUNCH_CLAUDE_BUDGET:-1.00}
   run_id=$(python3 -c 'import json, sys, uuid
 from pathlib import Path
 receipt, log = map(Path, sys.argv[1:3])
+group, driver, workdir, harness, effort = sys.argv[3:]
 row = json.loads(receipt.read_text())
 row["run_id"] = uuid.uuid4().hex if row.get("run_id") else row["selection_id"]
-row.update(launch_group=sys.argv[3], driver=sys.argv[4], workdir=sys.argv[5])
-receipt.write_text(json.dumps(row) + "\n")
+row.update(launch_group=group, driver=driver, workdir=workdir)
+encoded = json.dumps(row) + "\n"
+receipt.write_text(encoded)
 with log.open("a") as stream:
-    stream.write("MODEL_ATTEMPT " + json.dumps(row) + "\n")
+    stream.write("MODEL_ATTEMPT " + encoded)
 try:
-    sys.path.insert(0, sys.argv[6])
+    # Publish the discovery copy atomically. Return paths always use the attempt receipt.
+    tmp = receipt.with_suffix(".tmp")
+    tmp.write_text(encoded)
+    tmp.replace(str(log) + ".selection.json")
+except OSError as exc:
+    print("latest launch receipt: " + str(exc), file=sys.stderr)
+try:
+    sys.path.insert(0, harness)
     import run_records
     run_records.open_run(dict(run_id=row["run_id"], utc=run_records.utc_now(), job=row.get("job"),
-        model=row.get("route_model") or row["model"], effort=sys.argv[7],
-        backend=row.get("executor"), role=row.get("role"), workdir=sys.argv[5],
+        model=row.get("route_model") or row["model"], effort=effort,
+        backend=row.get("executor"), role=row.get("role"), workdir=workdir,
         grade_ledger=str(receipt.with_name("everyday-grades.jsonl")),
-        driver=sys.argv[4], launch_group=sys.argv[3]))
+        driver=driver, launch_group=group))
 except (OSError, ValueError) as exc:
     print("run records: " + str(exc), file=sys.stderr)
-print(row["run_id"])' "$log.selection.json" "$log" "$launch_group" "$driver" "$dir" "$H" "$LAUNCH_EFFORT") || run_id=
+print(row["run_id"])' "$receipt" "$log" "$launch_group" "$driver" "$dir" "$H" "$LAUNCH_EFFORT") || run_id=
   pending_grade=$run_id
   print -- "=== attempt $i model $m${LAUNCH_HOST:+ host $LAUNCH_HOST} $(date)" >> "$log"
   attempt_log="$log.attempt-$i"
@@ -497,7 +510,7 @@ exec env RH_JOB=${(q)${job:t}} RH_LAUNCH_RUN_ID=${(q)run_id} RH_LAUNCH_GRADE_LED
     print -- "exit $rc $(date)" >> "$log"
   fi
   record_outcome
-  print -r -- "GRADE ON RETURN: python3 ${selector:A} --grade pass|partial|fail --note WHY --receipt ${log:A}.selection.json --log ${log:A}" >> "$log"
+  print -r -- "GRADE ON RETURN: python3 ${(q)${selector:A}} --grade pass|partial|fail --note WHY --receipt ${(q)${receipt:A}} --log ${(q)${log:A}}" >> "$log"
   # 11-24 (general): Codex enforces its own limits. A Codex job that failed on quota or a rate limit is rerun
   # with Codex left out (RH_CODEX_CLOSED, set in prepare_attempt): the selector gives agy's Gemini for the
   # role, else Claude. An agy run that hit its quota goes the other way (RH_AGY_CLOSED): Codex, else Claude.

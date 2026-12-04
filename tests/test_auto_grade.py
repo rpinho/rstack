@@ -2,8 +2,10 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'harness'))
 import auto_grade  # noqa: E402
@@ -102,6 +104,91 @@ def test_the_launcher_grades_a_returned_delegated_job_by_itself(tmp_path):
     assert receipt['source'] == 'delegate' and receipt['model'] == 'gpt-6.2-sol'
     row = json.loads((jobs / 'everyday-grades.jsonl').read_text().splitlines()[-1])
     assert (row['grade'], row['grader'], row['producer']) == ('pass', 'checks', 'openai/gpt-6.2-sol')
+
+
+def test_overlapping_launches_grade_their_own_attempts(tmp_path):
+    jobs = tmp_path / 'jobs'
+    jobs.mkdir()
+    (jobs / 'fixture.md').write_text('Write the report.\nCheck: test -s REPORT.md\n')
+    roles = tmp_path / 'roles.json'
+    roles.write_text(json.dumps({'roles': {'batch': ['gpt-6.2-sol']},
+                                 'routes': {'gpt-6.2-sol': {'cli': 'codex', 'canonical': 'openai/gpt-6.2-sol'}}}))
+    fake = tmp_path / 'fake-codex'
+    fake.write_text('#!' + sys.executable + '\n' + '''from pathlib import Path
+import sys
+import time
+
+Path("STATUS.md").write_text("You asked: a report. I will: write it.\\n")
+Path("REPORT.md").write_text("Shipped: fixture report\\n")
+Path("ready").touch()
+deadline = time.monotonic() + 20
+while not Path("release").exists():
+    if time.monotonic() >= deadline:
+        raise SystemExit("fixture release timed out")
+    time.sleep(0.02)
+Path(sys.argv[sys.argv.index("-o") + 1]).write_text("done")
+''')
+    fake.chmod(0o755)
+    first, second = tmp_path / 'first', tmp_path / 'second'
+    first.mkdir()
+    second.mkdir()
+    runs = tmp_path / 'model-runs.jsonl'
+    env = dict(HOME=str(tmp_path), PATH=os.environ['PATH'], AGENT_BACKEND='codex',
+               LAUNCH_CODEX=str(fake), LAUNCH_ARTIFACT_DIR=str(jobs), LAUNCH_NO_SCRATCH='1',
+               LAUNCH_STATE=str(tmp_path / 'registry'), LAUNCH_DISK_FLOOR_GB='0', LAUNCH_TIMEOUT_SECONDS='25',
+               RH_ROLES_FILE=str(roles), RH_MODEL_RUNS_LOG=str(runs), RH_LAUNCHER_EXECUTORS='codex',
+               RSTACK_STATE_DIR=str(tmp_path / 'state'), RH_HEADROOM_ROUTING='0')
+
+    def launch(work):
+        return subprocess.Popen(['zsh', str(REPO / 'tools/launch.sh'), 'fixture', str(work)],
+                                env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    procs = []
+    try:
+        for work in (first, second):
+            proc = launch(work)
+            procs.append(proc)
+            deadline = time.monotonic() + 10
+            while not (work / 'ready').exists():
+                assert proc.poll() is None, proc.communicate()
+                assert time.monotonic() < deadline, f'{work.name} attempt did not reach the executor'
+                time.sleep(0.02)
+        # Both receipts have been written. Return the first executor while the second is still blocked.
+        for work, proc in zip((first, second), procs):
+            (work / 'release').touch()
+            stdout, stderr = proc.communicate(timeout=10)
+            assert proc.returncode == 0, stdout + stderr
+    finally:
+        for work, proc in zip((first, second), procs):
+            (work / 'release').touch()
+            if proc.poll() is None:
+                proc.communicate(timeout=30)
+
+    log = (jobs / 'fixture.log').read_text().splitlines()
+
+    def events(name):
+        return [json.loads(line.split(' ', 1)[1]) for line in log if line.startswith(name + ' ')]
+
+    attempts = events('MODEL_ATTEMPT')
+    assert len(attempts) == 2
+    assert len({row['launch_group'] for row in attempts}) == 2
+    ids = [row['run_id'] for row in attempts]
+    assert len(set(ids)) == 2
+    assert [row['workdir'] for row in attempts] == [str(first), str(second)]
+    assert [(row['run_id'], row['selection_id'], row['launch_group'], row['exit_code'])
+            for row in events('MODEL_OUTCOME')] == [
+                (row['run_id'], row['selection_id'], row['launch_group'], 0) for row in attempts]
+    grades = events('MODEL_GRADE')
+    assert [(row['run_id'], row['grade_dir'], row['grade']) for row in grades] == [
+        (run_id, str(work), 'pass') for run_id, work in zip(ids, (first, second))]
+    assert list(auto_grade.run_records.read_jsonl(jobs / 'everyday-grades.jsonl')) == grades
+    closed = [row for row in auto_grade.run_records.read_jsonl(runs) if row['closed_at']]
+    assert [(row['run_id'], row['rc']) for row in closed] == [(run_id, 0) for run_id in ids]
+    grade_commands = [shlex.split(line) for line in log if line.startswith('GRADE ON RETURN:')]
+    receipts = [Path(cmd[cmd.index('--receipt') + 1]) for cmd in grade_commands]
+    assert [json.loads(path.read_text()) for path in receipts] == attempts
+    latest = json.loads((jobs / 'fixture.log.selection.json').read_text())
+    assert latest == attempts[-1]
 
 
 def test_the_launcher_grades_an_interrupted_no_lease_codex_run(tmp_path):
