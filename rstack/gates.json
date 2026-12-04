@@ -216,6 +216,7 @@
    "gate": "x-policy",
    "files": [
     "harness/x_gate.py",
+    "harness/x_route.py",
     "rstack/tools/xurl-policy",
     "rstack/tools/x-route",
     "rstack/tools/x-reply-review",

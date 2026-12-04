@@ -54,6 +54,7 @@ def local(tmp_path, monkeypatch):
     monkeypatch.setenv('RH_OUTREACH_ROOT', str(root))
     monkeypatch.setenv('RH_X_GATE_LOG', str(tmp_path / 'x-gate.jsonl'))
     monkeypatch.setenv('RSTACK_STATE_DIR', str(tmp_path / 'state'))
+    monkeypatch.setenv('X_ENGAGE_LOG', str(tmp_path / 'log.jsonl'))
     monkeypatch.delenv('RH_X_GROK_POST', raising=False)
     monkeypatch.delenv('X_ROUTE_NO_GROK', raising=False)
     monkeypatch.delenv('RH_X_GATE', raising=False)
@@ -578,6 +579,17 @@ def test_xr_sends_a_text_reply_through_grok_first(local, tmp_path, monkeypatch):
     assert [(r['route'], r['ok']) for r in route_rows(tmp_path)] == [('grok', True)]
 
 
+def test_xr_holds_a_recent_reply_without_claiming_approval(local, tmp_path, monkeypatch):
+    row = approve(local)
+    grok = grok_stub(tmp_path, monkeypatch, 0)
+    x_route.log('reply', '54321', 'grok', True)
+    run = xr_pipe(local, payload(), 'enforce')
+    assert run.returncode == 11 and 'three minutes between X replies' in run.stderr
+    assert not grok.exists() and not Path(os.environ['XURL_TEST_RECORD']).exists()
+    after = outreach.current(local / 'lanes/test', rh)[row['id']]
+    assert after['status'] == 'approved' and not after.get('gate_attempt')
+
+
 def test_xr_falls_back_to_the_api_only_when_grok_sent_nothing(local, tmp_path, monkeypatch):
     approve(local)
     grok_stub(tmp_path, monkeypatch, 3, 'grok-post: timeout')
@@ -658,8 +670,11 @@ def test_the_daily_budget_waits_before_xurl_and_leaves_the_approval_unused(local
     """11-29: at the budget xr prints WAIT and exits 11 before grok-post or the API; no gate_attempt, the same
     approved row posts once the window has room."""
     monkeypatch.setenv('RH_X_DAILY_WRITES', '2')
-    for target in ('1', '2'):
-        x_route.log('reply', target, 'grok', True, 'done')
+    stamp = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=4)).isoformat()
+    ledger = x_route.ledger_path()
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    for target in ('11111', '22222'):
+        rh.append(ledger, dict(utc=stamp, kind='reply', target=target, route='grok', ok=True))
     row = approve(local)
     run = xr_pipe(local, payload())
     assert run.returncode == 11 and 'WAIT until' in run.stderr and '2/2' in run.stderr

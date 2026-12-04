@@ -281,10 +281,12 @@ def main(argv=None):
     except (OSError, ValueError) as exc:
         print('x-route: unreadable config: ' + str(exc), file=sys.stderr)
         return REFUSED
-    if args.kind in ('reply', 'post'):
-        if args.kind == 'post':
-            args.reply_to = None
-        return grok(args.kind, args, cfg)
+    if args.kind == 'reply':
+        with x_route.reply_send(args.reply_to, rh=args.rh) as wait:
+            return wait if wait is not None else grok('reply', args, cfg)
+    if args.kind == 'post':
+        args.reply_to = None
+        return grok('post', args, cfg)
     if args.kind not in x_route.ROUTES:
         # 11-27: no API step for likes and follows; the browser (Chrome) is their route, so say so and stop.
         print('BROWSER ALLOWED: {} goes through the browser (the X API answers 403 to likes and follows for this '

@@ -45,7 +45,7 @@ See the [example config](../examples/friends-lane/OUTREACH.toml) and [test_bughu
 
 Reply with something substantive under larger accounts at 0–500 followers. Above that, post a strong original with a figure for each real result. Keep playful replies short and propose on-camera recordings to the owner. [Bier's growth strategy, 2022-03-03](https://x.com/nikitabier/status/1499452301185929216), [short replies, 2026-02-05](https://x.com/nikitabier/status/2019346324173537337), [video, 2026-04-12](https://x.com/nikitabier/status/2043404323485589763).
 
-- `x_original_gap_minutes` (120 or legacy `RH_X_MIN_GAP_MINUTES`) spaces originals across lanes. Replies are not spaced or compared for near-duplicates, and questions are not counted (11-30 cull). Filler-only originals fail lint.
+- `x_original_gap_minutes` (120 or legacy `RH_X_MIN_GAP_MINUTES`) spaces originals across lanes. On December 4 the three-minute reply gap returned at the X routing boundary. `x-route` and `xr` return WAIT before claiming approval, and a browser fallback checks the same gap. The 11-30 cull removed near-duplicate and question-count lints. Filler-only originals fail lint.
 - `x_reply_human_approval = true` by default. Get a person's approval in their own words for each round of replies. Only the owner may change this setting in `OUTREACH.toml`.
 - `rh outreach retract LANE ID --reason TEXT [--replaced-by URL]` records a post already deleted. If public oEmbed is unavailable, use `--deleted-confirmed` with the verification. The retained record releases the posting slot.
 

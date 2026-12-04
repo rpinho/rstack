@@ -12,12 +12,14 @@ Every attempt, success or failure, is one JSON line in the route ledger. A brows
 allowed only for a kind with no first route, or after a failed first-route attempt for the same
 target in the last BROWSER_WINDOW minutes (x-submit-gate reads this). No network here.
 """
+from contextlib import contextmanager
 import datetime as dt
 import fcntl
 import json
 import os
 from pathlib import Path
 import re
+import sys
 
 # 11-27 (Ricardo: "we are getting in the way of ourselves"): the API answers 403 to likes and follows for this account
 # (403, unsupported authentication), so they go straight to the browser; X_ROUTE_API_ENGAGE=1 restores the API first.
@@ -26,6 +28,8 @@ if os.environ.get('X_ROUTE_API_ENGAGE') == '1':
     ROUTES.update(like=('api',), follow=('api',))
 BROWSER_WINDOW = 15
 ABSENT_AFTER = 10   # minutes an uncertain attempt must age before verify-absent may read
+REPLY_GAP = dt.timedelta(minutes=3)
+WAIT = 11
 
 
 def ledger_path():
@@ -70,14 +74,95 @@ def rows(path=None):
     return out
 
 
+def reply_ready_at(now=None, path=None):
+    """Use recent route attempts and engagement receipts, including browser replies."""
+    import x_engage_log
+
+    now = now or dt.datetime.now(dt.timezone.utc)
+    deadlines = []
+    sources = (
+        (path or ledger_path(), lambda row: row.get('kind') == 'reply'
+         and (row.get('ok') or row.get('uncertain')) and not row.get('found_id')),
+        (x_engage_log.default_log(), lambda row: row.get('action') in x_engage_log.REPLY_ACTIONS),
+    )
+    for source, is_reply in sources:
+        try:
+            for row in rows(source):
+                if not is_reply(row):
+                    continue
+                try:
+                    stamp = dt.datetime.fromisoformat(str(row['utc']).replace('Z', '+00:00'))
+                    if stamp.tzinfo and now - REPLY_GAP < stamp <= now:
+                        deadlines.append(stamp + REPLY_GAP)
+                except (KeyError, ValueError):
+                    continue
+        except (OSError, UnicodeError) as exc:
+            print('x-route: WARNING: could not read {} for reply spacing ({})'.format(source.name, type(exc).__name__),
+                  file=sys.stderr)
+    return max(deadlines, default=None)
+
+
+@contextmanager
+def reply_lock(path=None):
+    """Serialize sends that run through x-route or xr until their receipt is written."""
+    path = path or ledger_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        lock = path.with_name(path.name + '.reply.lock').open('a')
+    except OSError as exc:
+        print('x-route: WARNING: reply lock unavailable ({})'.format(type(exc).__name__), file=sys.stderr)
+        yield True
+        return
+    with lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        except OSError as exc:
+            print('x-route: WARNING: reply lock unavailable ({})'.format(type(exc).__name__), file=sys.stderr)
+            yield True
+        else:
+            yield True
+
+
+def reply_spacing_message(available, now=None, path=None):
+    if not available:
+        return 'WAIT: another reply is in progress. Retry after it returns.', None
+    ready = reply_ready_at(now, path)
+    if ready is None:
+        return None, None
+    until = ready.isoformat().replace('+00:00', 'Z')
+    return 'WAIT until {}: three minutes between X replies. Leave this reply ready and retry then.'.format(until), until
+
+
+@contextmanager
+def reply_send(target, *, rh=None, stream=None):
+    """Report a pacing wait before claiming approval, or hold the slot through the send."""
+    with reply_lock() as available:
+        message, until = reply_spacing_message(available)
+        if message:
+            print(message, file=stream or sys.stdout)
+            try:
+                log('reply', target, 'spacing', False, message, rh=rh, wait=True, wait_until=until)
+            except OSError as exc:
+                print('x-route: WARNING: could not record reply wait ({})'.format(type(exc).__name__), file=sys.stderr)
+        yield WAIT if message else None
+
+
 def browser_allowed(kind, target, now=None, path=None):
-    """Check engagement eligibility before deciding whether Chrome is an available route."""
+    """Check engagement eligibility, route order and reply spacing for Chrome."""
     import x_engage_policy
     if kind in x_engage_policy.REASONS:
         allowed, reason = x_engage_policy.admit(kind, target, now=now, route_path=path)
         if not allowed:
             return False, reason
-    return browser_route_allowed(kind, target, now, path)
+    allowed, reason = browser_route_allowed(kind, target, now, path)
+    if allowed and kind == 'reply':
+        with reply_lock(path) as available:
+            message, _ = reply_spacing_message(available, now, path)
+        if message:
+            return False, message
+    return allowed, reason
 
 
 def browser_route_allowed(kind, target, now=None, path=None):

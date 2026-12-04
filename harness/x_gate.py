@@ -4,6 +4,7 @@
 Only xr's wrapper entry point launches xurl after checking. Hook parsing never
 runs commands. Tests replace xurl with a local executable in an isolated PATH.
 """
+from contextlib import ExitStack
 import datetime as dt
 import hashlib
 import json
@@ -17,6 +18,7 @@ from urllib.parse import urlsplit
 import outreach
 import settings
 import x_engage_policy
+import x_route
 
 ROOT = Path(__file__).resolve().parent
 HELP = ('Run: rh outreach draft LANE --to @HANDLE --channel CHANNEL '
@@ -322,10 +324,9 @@ def hook_decision(event, segments):
 
 def route_log(payload, route, ok, detail, **extra):
     try:
-        import x_route
         target = (payload.get('reply') or {}).get('in_reply_to_tweet_id')
         x_route.log('reply' if target else 'post', target or 'post', route, ok, detail, **extra)
-    except (ImportError, OSError, TypeError, AttributeError):
+    except (OSError, TypeError, AttributeError):
         print('xr: could not write the route ledger', file=sys.stderr)
 
 
@@ -376,6 +377,11 @@ def grok_first(payload):
 
 def wrapper(words):
     """Preserve xr account pinning and existing forbidden-operation policy."""
+    with ExitStack() as guards:
+        return _wrapper(words, guards)
+
+
+def _wrapper(words, guards):
     command = ' '.join(words)
     if any(s in command for s in ('/blocking', '/muting', '/lists', 'delete', '/bookmarks')) or any(w in ('block', 'mute') for w in words) or any(m.upper() == 'DELETE' for m in option(words, '-X', '--request', '--method')):
         print('xr: blocked command', file=sys.stderr)
@@ -396,6 +402,10 @@ def wrapper(words):
                 piped = sys.stdin.read()
             payload = payload_of(words, Path.cwd(), stdin=piped)
             target = (payload.get('reply') or {}).get('in_reply_to_tweet_id')
+            if target:
+                wait = guards.enter_context(x_route.reply_send(target, stream=sys.stderr))
+                if wait is not None:
+                    return wait
             import x_budget   # 11-29: one daily write budget, before grok-post or the API; claims nothing
             done = x_budget.gate('reply' if target else 'post', target or 'post', sys.stderr)
             if done is not None:
