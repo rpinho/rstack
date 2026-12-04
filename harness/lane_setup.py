@@ -10,7 +10,7 @@ import idea_policy
 import selection_policy
 import lessons
 
-REPO = Path(__file__).resolve().parents[1]
+HARNESS = Path(__file__).resolve().parent
 UTC = dt.timezone.utc
 
 
@@ -103,6 +103,25 @@ def create(root, args, rh):
         selection_board='independent-sealed-selector', worker_sealed_access=False,
         public_board_selection=False, selection_policy_sha256=digest(policy))
     record = dict(schema=1, created=now.isoformat(), frozen=payload, frozen_sha256=digest(payload))
+    repo = HARNESS.parent
+    checkout = HARNESS.name == 'harness' and (repo / 'scripts/bootstrap.sh').is_file()
+    asset_root = repo if checkout else HARNESS
+    launcher = asset_root / ('tools/launch.sh' if checkout else 'launcher/launch.sh')
+    template = asset_root / 'examples/toy-lane/SWEEP.toml'
+    fix = 'restore the checkout assets' if checkout else 'sync the installed harness from an updated ref'
+    try:
+        sweep = template.read_text()
+    except (OSError, UnicodeError) as exc:
+        raise ValueError(f'cannot read lane sweep template {template}: {exc}; {fix}') from exc
+    if not launcher.is_file() or not os.access(launcher, os.X_OK):
+        raise ValueError(f'lane launcher missing or not executable: {launcher}; {fix}')
+    sweep = sweep.replace('enabled = true', 'enabled = true\nworkers_enabled = false', 1)
+    sweep = sweep.replace('start_date = "2026-11-03"', 'start_date = ' + json.dumps(now.isoformat()))
+    sweep = sweep.replace('search_targets = ["toy sequence generation"]', 'search_targets = [' + json.dumps(args.problem) + ']')
+    sweep = sweep.replace('sources = ["https://example.org/synthetic-reference"]', 'sources = [' + json.dumps('operator-provided development data: ' + args.dev_set) + ']')
+    sweep = sweep.replace('launcher = "../../tools/launch.sh"', 'launcher = ' + json.dumps(str(launcher)))
+    sweep = sweep.replace('boards = ["TOY"]', 'boards = ["DEV"]')
+    sweep = sweep.replace('allowed_tests = ["enumerate a finite synthetic integer sequence"]', 'allowed_tests = [' + json.dumps(args.test) + ']')
     lane = root.expanduser().resolve() / 'lanes' / args.name
     lane.mkdir(parents=True, exist_ok=False)
     (lane / 'LANE.json').write_text(json.dumps(record, indent=2) + '\n')
@@ -121,14 +140,6 @@ selection_sealed_budget = %d
 selection_submissions = %d
 ''' % (json.dumps(args.problem), args.sealed_budget, args.submissions)
     (lane / 'INTAKE.toml').write_text(intake)
-    sweep = (REPO / 'examples/toy-lane/SWEEP.toml').read_text()
-    sweep = sweep.replace('enabled = true', 'enabled = true\nworkers_enabled = false', 1)
-    sweep = sweep.replace('start_date = "2026-11-03"', 'start_date = ' + json.dumps(now.isoformat()))
-    sweep = sweep.replace('search_targets = ["toy sequence generation"]', 'search_targets = [' + json.dumps(args.problem) + ']')
-    sweep = sweep.replace('sources = ["https://example.org/synthetic-reference"]', 'sources = [' + json.dumps('operator-provided development data: ' + args.dev_set) + ']')
-    sweep = sweep.replace('launcher = "../../tools/launch.sh"', 'launcher = ' + json.dumps(str(REPO / 'tools/launch.sh')))
-    sweep = sweep.replace('boards = ["TOY"]', 'boards = ["DEV"]')
-    sweep = sweep.replace('allowed_tests = ["enumerate a finite synthetic integer sequence"]', 'allowed_tests = [' + json.dumps(args.test) + ']')
     (lane / 'SWEEP.toml').write_text(sweep)
     (lane / 'CADENCE.toml').write_text('''deliverable = "verified development result"
 every_hours = 24

@@ -11,7 +11,7 @@ Use an isolated writable root with `python3 harness/rh.py --root PATH ...`. It c
 | `MEM_GUARD_TOTAL_GB` | Cap on all unspared processes outside app bundles together; over it, the largest is killed until they fit. Unset: off. |
 | `HOST_WATCH_NOTIFY` | `harness/tools/host_watch.py` (launchd, every 5 min): push critical memory pressure with the largest processes, resume apps the kernel suspended for swap exhaustion once pressure eases, and report a browser renderer above 90% CPU for an hour with the session that started it. Also `HOST_WATCH_SWAP_GB` (default 16), `HOST_WATCH_SPIN_CPU`, `HOST_WATCH_SPIN_S`. |
 | `RH_POD_LANES` | Comma-separated eligible pod lane names; empty by default. |
-| `RH_SELECTION_GATE` | Optional selection package root; defaults to bundled `selection/` beside `harness/`. `~` expands. V2 requires NumPy. |
+| `RH_SELECTION_GATE` | Optional selection package root. The default is `selection/` beside `harness/` in a checkout or under the harness install root. `~` expands. V2 requires NumPy from the bootstrap environment. |
 | `RH_POLICY_EXCLUDED` | Explicit legacy evidence-policy exemptions; empty by default. New deployments should keep it empty. The capacity hook also recognizes these exemptions. |
 | `RH_REAP_EXCLUDED` | Comma-separated protected pod names or lane names; empty by default. |
 | `RH_ROLES_FILE` | Local generated roles/routes JSON; default `.runtime/roles.json`. |

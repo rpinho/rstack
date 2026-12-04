@@ -193,3 +193,19 @@ def test_the_job_launcher_ships_to_launcher_and_finds_the_installed_harness(env)
     assert out == str(root)
     assert 'if [[ -d ${self:h:h}/harness ]]; then H=${self:h:h}/harness; else H=${self:h:h}; fi' in \
         (root / 'launcher/launch.sh').read_text()
+
+
+def test_installed_lane_setup_ships_the_tracked_template_and_selection_gate(env):
+    repo, root, _, _, run = env
+    paths = {'examples/toy-lane/SWEEP.toml': 'enabled = true\n',
+             'selection/selection_gate/__init__.py': '# shared gate\n'}
+    for name, data in paths.items():
+        source = repo / name
+        source.parent.mkdir(parents=True)
+        source.write_text(data)
+    git(repo, 'add', 'examples', 'selection')
+    git(repo, 'commit', '-qm', 'lane setup assets')
+    assert run() == 0
+    for name, data in paths.items():
+        assert (root / name).read_text() == data
+    assert run('--check') == 0

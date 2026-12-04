@@ -11,7 +11,11 @@ class Unavailable(ValueError):
 
 
 def gate():
-    location = Path(os.environ.get('RH_SELECTION_GATE', str(Path(__file__).resolve().parents[1]/'selection'))).expanduser()
+    here = Path(__file__).resolve().parent
+    bundled = here / 'selection'
+    if not (bundled / 'selection_gate').is_dir():
+        bundled = here.parent / 'selection'
+    location = Path(os.environ.get('RH_SELECTION_GATE', str(bundled))).expanduser()
     if str(location) not in sys.path:
         sys.path.insert(0, str(location))
     try:

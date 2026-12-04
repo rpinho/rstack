@@ -45,7 +45,9 @@ RSTACK_TOOLS = ('codex', 'allowance', 'job-health', 'claude-usage', 'x-reply-rev
                 'egress-gate')
 # The job launcher, installed at <root>/launcher/ so the lanes run committed launcher code (11-20: their
 # per-host _codex/launch.sh is now a thin exec into it). It finds the harness as the root it sits in.
-LAUNCHER = {'tools/launch.sh': 'launcher/launch.sh', 'tools/RULES.md': 'launcher/RULES.md',
+EXTRA_FILES = {'tools/launch.sh': 'launcher/launch.sh', 'tools/RULES.md': 'launcher/RULES.md',
+            # Lane creation and the toy demo share this tracked template.
+            'examples/toy-lane/SWEEP.toml': 'examples/toy-lane/SWEEP.toml',
             # RULE #1 (11-20): the gate registry every gate reads its class from at run time.
             'rstack/gates.json': 'rstack/gates.json',
             # 11-22: the grades feed between the owner's machines runs on the Mac that holds ~/handoff.
@@ -68,15 +70,16 @@ def blob_id(data):
 
 def manifest(repo, ref):
     """Tracked harness files and selected spend tools, from a committed ref only."""
-    out = git(repo, 'ls-tree', '-r', '-z', '--full-tree', ref, 'harness/', *('rstack/tools/' + name for name in RSTACK_TOOLS),
-              *LAUNCHER)
+    out = git(repo, 'ls-tree', '-r', '-z', '--full-tree', ref, 'harness/', 'selection/selection_gate/',
+              *('rstack/tools/' + name for name in RSTACK_TOOLS),
+              *EXTRA_FILES)
     files = {}
     for entry in filter(None, out.split(b'\0')):
         meta, path = entry.split(b'\t', 1)
         mode, kind, oid = meta.decode().split()
         if kind == 'blob' and mode != '120000':
             rel = path.decode()
-            rel = LAUNCHER.get(rel, rel)
+            rel = EXTRA_FILES.get(rel, rel)
             files[rel[len('harness/'):] if rel.startswith('harness/') else rel] = (mode, oid)
     return files
 

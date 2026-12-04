@@ -1,6 +1,7 @@
 """New-lane safety boundaries without fabricated reading, trials or results."""
 import datetime as dt
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -36,8 +37,43 @@ def test_create_is_honest_frozen_and_lint_clean(tmp_path):
     assert record['frozen']['worker_sealed_access'] is False
     assert record['frozen']['public_board_selection'] is False
     assert not list(target.glob('*.jsonl'))
+    cfg = rh.config(target / 'SWEEP.toml')
+    launcher = Path(cfg['launcher'])
+    assert cfg['workers_enabled'] is False
+    assert launcher == lane_setup.HARNESS.parent / 'tools/launch.sh'
+    assert os.access(launcher, os.X_OK)
     assert rh.main(['--root', str(tmp_path), 'lint', 'sequence']) == 0
     assert create(tmp_path) == 2  # refuse overwriting the frozen lane
+
+
+def test_installed_assets_are_checked_before_creation(tmp_path, monkeypatch, capsys):
+    installed = tmp_path / 'installed'
+    runtime = tmp_path / 'runtime'
+    template_rel = 'examples/toy-lane/SWEEP.toml'
+    source = lane_setup.HARNESS.parent / template_rel
+    monkeypatch.setattr(lane_setup, 'HARNESS', installed)
+
+    assert create(runtime) == 2
+    template = installed / template_rel
+    assert str(template) in capsys.readouterr().err
+    assert not runtime.exists()
+    template.parent.mkdir(parents=True)
+    template.write_bytes(source.read_bytes())
+
+    launcher = installed / 'launcher/launch.sh'
+    launcher.parent.mkdir()
+    launcher.write_text('#!/bin/sh\n')
+    launcher.chmod(0o644)
+    assert create(runtime) == 2
+    assert str(launcher) in capsys.readouterr().err
+    assert not runtime.exists()
+
+    launcher.chmod(0o755)
+    assert create(runtime) == 0
+    cfg = rh.config(lane(runtime) / 'SWEEP.toml')
+    assert cfg['workers_enabled'] is False
+    assert cfg['launcher'] == str(launcher)
+    assert rh.main(['--root', str(runtime), 'lint', 'sequence']) == 0
 
 
 def test_random_requires_affirmative_shared_unit_statement(tmp_path):
