@@ -3,7 +3,8 @@
 way of ourselves"). It replaces the activity checks (cadence, lane-yield, liveness, process counts).
 
 Published = PRs opened or merged by us in the lane's repos, results recorded (RESULTS.jsonl rows, IDEAS result or
-close events with a result file), and X replies and posts (lane "x"). One line per lane, e.g.
+close events with a result file), and X replies and posts (lane "x"). A PR with a result receipt counts once in the
+lane that recorded it when ownership is clear. One line per lane, e.g.
   math 3 (results 2, PRs 1) · lts 6 (PRs 6) · x 4 (replies 4) · lean-golf 0
 
 --alarm: a lane that did work in the last 6 h (model runs logged for it) and published nothing in those 6 h gets ONE
@@ -16,6 +17,7 @@ import datetime as dt
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -29,6 +31,7 @@ CONFIG = Path(os.path.expanduser(os.environ.get('RSTACK_PUBLISHED_CONFIG', '~/.c
 X_LOG = Path(os.path.expanduser(os.environ.get('RH_X_LOG', '~/.local/share/x-engage/log.jsonl')))
 RUNS = Path(os.path.expanduser(os.environ.get('RH_MODEL_RUNS_LOG', '~/.local/state/model-runs.jsonl')))
 STATE = Path(os.path.expanduser(os.environ.get('RSTACK_STATE_DIR', '~/.local/state/rstack'))) / 'published-alarm.json'
+PR_URL = re.compile(r'https?://github\.com/([\w.-]+/[\w.-]+)/pull/([1-9][0-9]*)/?', re.IGNORECASE)
 
 
 def when(value):
@@ -55,29 +58,41 @@ def rows(path):
     return out
 
 
-def results(lane, since):
-    n = sum(1 for r in rows(lane / 'RESULTS.jsonl') if (when(r.get('utc')) or since) > since)
+def results(lane, since, receipts):
+    """Count other results and record PR receipt owners with their in-window status."""
+    n = 0
+    for r in rows(lane / 'RESULTS.jsonl'):
+        timestamp = when(r.get('utc'))
+        if timestamp is None:
+            continue
+        recent = timestamp > since
+        link = r.get('link')
+        match = PR_URL.fullmatch(link.strip()) if isinstance(link, str) else None
+        if match:
+            pr = (match[1].lower(), int(match[2]))
+            owners = receipts.setdefault(pr, {})
+            owners[lane.name] = owners.get(lane.name, False) or recent
+        elif recent:
+            n += 1
     n += sum(1 for r in rows(lane / 'IDEAS.jsonl')
              if r.get('event') in ('result', 'close') and r.get('result_path') and (when(r.get('revised')) or since) > since)
     return n
 
 
-def prs(login, repos, since, run=subprocess.run):
-    """{repo: count} of our PRs opened or merged since; {} when gh is unavailable (fail-open)."""
+def prs(login, since, run=subprocess.run):
+    """Identity set of our PRs opened or merged since, empty when gh is unavailable."""
     day = since.strftime('%Y-%m-%dT%H:%M:%SZ')
-    counts = {}
+    identities = set()
     for field in ('created', 'merged'):
         try:
             out = run(['gh', 'search', 'prs', '--author', login, f'--{field}', f'>={day}', '--limit', '200',
                        '--json', 'repository,number'], capture_output=True, text=True, timeout=60)
             found = json.loads(out.stdout or '[]') if out.returncode == 0 else []
         except (OSError, ValueError, subprocess.SubprocessError):
-            return {}
+            return set()
         for pr in found:
-            repo = pr['repository']['nameWithOwner']
-            if repo in repos:
-                counts[repo] = counts.get(repo, 0) + 1
-    return counts
+            identities.add((pr['repository']['nameWithOwner'].lower(), pr['number']))
+    return identities
 
 
 def x_posts(since):
@@ -95,19 +110,29 @@ def tally(hours, run=subprocess.run, now=None):
         cfg = json.loads(CONFIG.read_text())
     except (OSError, ValueError):
         cfg = {}
-    repo_lanes = {repo: lane for lane, repos in (cfg.get('repos') or {}).items() for repo in repos}
-    out = {}
+    repo_lanes = {repo.lower(): lane for lane, repos in (cfg.get('repos') or {}).items() for repo in repos}
     registry = lane_registry.load(ROOT / 'lanes')
+    out = {}
+    receipts = {}
     for lane in lane_dirs(ROOT):
         if registry.status(registry.lane_of_session(lane.name)) in ('retired', 'ended', 'held'):
             continue
-        n = results(lane, since)
-        if n:
-            out.setdefault(lane.name, {})['results'] = n
-        out.setdefault(lane.name, {})
-    for repo, n in prs(cfg.get('login', 'rpinho'), repo_lanes, since, run).items():
-        out.setdefault(repo_lanes[repo], {})
-        out[repo_lanes[repo]]['PRs'] = out[repo_lanes[repo]].get('PRs', 0) + n
+        n = results(lane, since, receipts)
+        out[lane.name] = {'results': n} if n else {}
+
+    github_prs = prs(cfg.get('login', 'rpinho'), since, run)
+    for pr, owners in receipts.items():
+        for lane, recent in owners.items():
+            if recent:
+                counts = out[lane]
+                counts['results'] = counts.get('results', 0) + 1
+                github_prs.discard(pr)
+    for pr in sorted(github_prs):
+        owners = receipts.get(pr, {})
+        lane = next(iter(owners)) if len(owners) == 1 else repo_lanes.get(pr[0])
+        if lane:
+            counts = out.setdefault(lane, {})
+            counts['PRs'] = counts.get('PRs', 0) + 1
     x = x_posts(since)
     out['x'] = {k: v for k, v in x.items() if v}
     return out
