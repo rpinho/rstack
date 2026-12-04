@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from urllib.parse import quote
 
 HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[2]))
@@ -24,6 +25,10 @@ LONG_VALUES = ('assignee', 'base', 'body', 'body-file', 'head', 'label', 'milest
 SHORT_VALUES = {'a': 'assignee', 'B': 'base', 'b': 'body', 'F': 'body-file', 'H': 'head',
                 'l': 'label', 'm': 'milestone', 'p': 'project', 'R': 'repo',
                 'r': 'reviewer', 'T': 'template', 't': 'title'}
+
+
+class QueuedHeadError(ValueError):
+    pass
 
 
 def flags(args):
@@ -153,7 +158,41 @@ def git_head():
     return state.stdout.splitlines() if state.returncode == 0 else []
 
 
-def queue(directory, host, repo, args, parsed):
+def explicit_head_sha(gh, host, repo, head):
+    base_owner, name = repo.split('/')
+    owner, separator, branch = head.partition(':')
+    if not separator:
+        owner, branch = base_owner, head
+    if not branch or not re.fullmatch(r'[a-zA-Z0-9_-]+', owner):
+        raise ValueError('use a branch name or OWNER:BRANCH')
+    if '..' in branch or any(part in ('', '.') for part in branch.split('/')):
+        raise ValueError('specify a valid branch name')
+    head_repo = repo
+    if owner.casefold() != base_owner.casefold():
+        # Resolve a same-named fork without listing the repository network.
+        head_repo = f'{owner}/{name}'
+        fork = api(gh, host, f'repos/{head_repo}')
+        if (fork['full_name'].casefold() != head_repo.casefold()
+                or not any((fork.get(key) or {}).get('full_name', '').casefold() == repo.casefold()
+                           for key in ('parent', 'source'))):
+            raise ValueError(f'{head_repo} is not a same-named fork of {repo}')
+    data = api(gh, host, f'repos/{head_repo}/git/ref/heads/{quote(branch)}')
+    target = data['object']
+    sha = target['sha']
+    ref = f'refs/heads/{branch}'
+    if data['ref'] != ref or target['type'] != 'commit' or not re.fullmatch(r'[0-9a-f]{40}', sha):
+        raise ValueError(f'GitHub did not return the commit for {ref}')
+    return sha
+
+
+def read_explicit_head(gh, host, repo, head, action):
+    try:
+        return explicit_head_sha(gh, host, repo, head)
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
+        raise QueuedHeadError(f'Could not resolve explicit head {head} for {repo}: {exc}. {action}') from exc
+
+
+def queue(directory, host, repo, args, parsed, head_sha):
     """Keep the exact create arguments and any PR text supplied through a file."""
     files = {}
     for name, value, start, end in parsed:
@@ -171,8 +210,12 @@ def queue(directory, host, repo, args, parsed):
     stable = args[:]
     for index, (prefix, name, _) in files.items():
         stable[index] = f'{prefix}@{name}-{index}'
-    record = {'repo': f'{host}/{repo}', 'cwd': os.getcwd(), 'head': git_head(), 'args': stable,
+    record = {'repo': f'{host}/{repo}', 'cwd': os.getcwd(), 'args': stable,
               'lane': os.environ.get('RSTACK_LANE', '')}
+    if head_sha:
+        record['head_sha'] = head_sha
+    else:
+        record['head'] = git_head()
     digest = hashlib.sha256(json.dumps(record, sort_keys=True).encode())
     for index, (_, name, data) in sorted(files.items()):
         digest.update(f'{name}-{index}:{len(data)}:'.encode())
@@ -200,9 +243,7 @@ def retry(gh, intent, state, scheduled=False):
     cwd = Path.cwd()
     try:
         os.chdir(record['cwd'])
-        if git_head() != record['head']:
-            raise ValueError('restore the queued commit in its worktree, then retry')
-        return create(gh, record['args'], state, intent=path, scheduled=scheduled)
+        return create(gh, record['args'], state, intent=path, scheduled=scheduled, record=record)
     finally:
         os.chdir(cwd)
 
@@ -231,12 +272,22 @@ def resume_queued(gh, state, lanes):
     return 0
 
 
-def create(gh, args, state, intent=None, scheduled=False):
+def create(gh, args, state, intent=None, scheduled=False, record=None):
     parsed = list(flags(args))
     options = {name: value for name, value, _, _ in parsed}
+    head = options.get('head')
     if any(flag in options and options[flag] in (None, 'true') for flag in ('help', 'h', 'dry-run')):
         return subprocess.call([gh, 'pr', 'create', *args])
+    if record is not None:
+        if head and not record.get('head_sha'):
+            raise QueuedHeadError(f'Queued explicit head {head} has no historical commit pin. '
+                                  'Confirm the intended commit and queue a fresh proposal.')
+        if not head and git_head() != record['head']:
+            raise ValueError('restore the queued commit in its worktree, then retry')
     host, repo = destination(gh, options)
+    if record is not None and head and f'{host}/{repo}'.casefold() != record['repo'].casefold():
+        raise QueuedHeadError(f'Queued explicit head {head} belongs to {record["repo"]}. '
+                              'Restore that PR destination, then retry.')
     # Bind inferred and GH_REPO destinations explicitly. Preserve caller flags when already explicit.
     forwarded = args if 'repo' in options else ['--repo', f'{host}/{repo}', *args]
     command = [gh, 'pr', 'create', *forwarded]
@@ -251,10 +302,26 @@ def create(gh, args, state, intent=None, scheduled=False):
         if unanswered(gh, host, repo) >= LIMIT:
             if scheduled:
                 return harness_blocks.REFUSE
-            intent = intent or queue(state, host, repo, forwarded, list(flags(forwarded)))
-            fix = f'Queued locally at {intent}. Retry with gh pr retry {intent} as reviews clear.'
+            head_error = None
+            if intent is None:
+                head_sha = None
+                if head:
+                    try:
+                        head_sha = read_explicit_head(gh, host, repo, head,
+                                                      'Check the branch and rerun gh pr create to pin it.')
+                    except QueuedHeadError as exc:
+                        head_error = str(exc)
+                intent = queue(state, host, repo, forwarded, list(flags(forwarded)), head_sha)
+            fix = (f'Queued locally at {intent}. {head_error}' if head_error else
+                   f'Queued locally at {intent}. Retry with gh pr retry {intent} as reviews clear.')
             if harness_blocks.gate('gh.pr-unreviewed', f'{repo} has at least {LIMIT} unanswered open PRs by {AUTHOR}.', fix):
                 return harness_blocks.REFUSE
+        if record is not None and head:
+            expected = record['head_sha']
+            current = read_explicit_head(gh, host, repo, head, 'Restore access to the queued branch, then retry.')
+            if current != expected:
+                raise QueuedHeadError(f'Queued explicit head {head} moved from {expected} to {current}. '
+                                      'Restore the queued tip to retry, or queue a fresh proposal for the new tip.')
         kwargs = {'stdin': subprocess.DEVNULL, 'timeout': 45} if scheduled else {}
         # Keep the lock held by gh itself if the caller is interrupted during the send.
         rc = subprocess.call(command, pass_fds=(lock.fileno(),), **kwargs)
@@ -288,6 +355,10 @@ def main(gh, state, args):
             return resume_queued(gh, state, Path(options[0]))
         if operation in ('create', 'new'):
             return create(gh, options, state)
+    except QueuedHeadError as exc:
+        context = f'PR queued at {options[0]}' if operation == 'retry' else 'PR could not be queued'
+        print(f'{context}: {exc}', file=sys.stderr)
+        return harness_blocks.REFUSE
     except (ValueError, OSError, KeyError, subprocess.SubprocessError) as exc:
         harness_blocks.gate('gh.pr-unreviewed', f'Could not check GitHub PR capacity: {exc}',
                             'Keep the local branch and rerun gh pr create when the GitHub lookup works.')
