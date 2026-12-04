@@ -1326,7 +1326,7 @@ def run_lane(lane, cfg, rh, dry=False):
     # passing a failed launcher. Canonical reports are only updated on success.
     attempt = cfg['run_path'] / (dt.datetime.now(UTC).strftime('%Y%m%dT%H%M%S') + '-' + uuid.uuid4().hex[:8])
     attempt.mkdir(parents=True)
-    scratch = {stage: attempt / (stage + '.report.md') for stage in paths}
+    attempt_reports = {stage: attempt / (stage + '.report.md') for stage in paths}
     # Lane's canonical report directories may be outside its working directory.
     # They are explicit config writes, as in the original lane chain.
     errors = []
@@ -1341,7 +1341,7 @@ def run_lane(lane, cfg, rh, dry=False):
                 if stage == 'read':
                     due = stage_due
                 spec = attempt / ('{}-{}.md'.format(pass_number, stage))
-                spec.write_text(generate(stage, lane, cfg, scratch, day, stage_due, errors))
+                spec.write_text(generate(stage, lane, cfg, attempt_reports, day, stage_due, errors))
                 cfg['_lesson_ids_shown'] = [row['id'] for row in cfg['_lesson_rows']]
                 try:
                     rc = run_worker(spec, cfg)
@@ -1352,7 +1352,7 @@ def run_lane(lane, cfg, rh, dry=False):
                 if stage == 'search':
                     # Store any X query the worker asked for, before the receipts are checked, so
                     # X_QUERIES.txt carries the ask on this same run rather than the next one.
-                    for idea, query in record_x_requests(lane, scratch['search'], rh):
+                    for idea, query in record_x_requests(lane, attempt_reports['search'], rh):
                         print('X query asked for idea {}: {}'.format(idea or 'unknown', query))
             # Freeze required reads at READ admission, but recognize genuine rows
             # arriving during any worker. Unjudged late arrivals wait for next run.
@@ -1360,26 +1360,26 @@ def run_lane(lane, cfg, rh, dry=False):
             # Rewritten here as well as before the workers: a request filed by this run's search
             # worker belongs in the handoff now, not after the next sweep.
             (lane / 'X_QUERIES.txt').write_text(x_query_text(lane, cfg))
-            errors = worker_errors + check(scratch, due, cfg, queue, lane)
+            errors = worker_errors + check(attempt_reports, due, cfg, queue, lane)
             if not errors:
                 break
         if not errors:
             # Copy into immutable evidence before updating date-based reports.
             for stage, dest in paths.items():
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text(scratch[stage].read_text())
-            judged = re.findall(r'^READ (' + ID_PATTERN + r'):[ \t]*\S[^\n]+$', scratch['read'].read_text(), re.M)
+                dest.write_text(attempt_reports[stage].read_text())
+            judged = re.findall(r'^READ (' + ID_PATTERN + r'):[ \t]*\S[^\n]+$', attempt_reports['read'].read_text(), re.M)
             for key in dict.fromkeys(judged):
-                mark_read(lane, key, scratch['read'], rh)
+                mark_read(lane, key, attempt_reports['read'], rh)
     except (OSError, ValueError, KeyError) as e:
         errors.append(str(e))
-    carried = carry_over(lane, scratch, rh, started, preserve_all=bool(errors),
+    carried = carry_over(lane, attempt_reports, rh, started, preserve_all=bool(errors),
                          x_pending=cfg.get('_x_pending', ()))
     if carried:
         print('{}: re-queued unsettled ideas {}'.format(lane.name, ','.join(carried)))
     prior_receipts = {}
     if cfg.get('evidence_policy'):
-        for idea_id in re.findall(r'^IDEA (' + ID_PATTERN + r'):', scratch['search'].read_text() if scratch['search'].is_file() else '', re.M):
+        for idea_id in re.findall(r'^IDEA (' + ID_PATTERN + r'):', attempt_reports['search'].read_text() if attempt_reports['search'].is_file() else '', re.M):
             try:
                 prior_receipts[idea_id] = idea_policy.prior_art(attempt / ('prior-art-' + idea_id + '.json'))
             except (OSError, ValueError, TypeError):
@@ -1390,10 +1390,10 @@ def run_lane(lane, cfg, rh, dry=False):
                evidence_policy=cfg.get('evidence_policy', False), prior_art_receipts=prior_receipts,
                lesson_ids=cfg['_lesson_ids_shown'], lessons_sha256=lessons.snapshot(cfg['_lesson_rows']),
                lessons_command='rh lessons for {} -n 12'.format(lane.name),
-               reports={k: str(v) for k, v in scratch.items()}, errors=errors, carried=carried,
+               reports={k: str(v) for k, v in attempt_reports.items()}, errors=errors, carried=carried,
                x_pending=list(cfg.get('_x_pending', ())),
                rules_sha256={name: hashlib.sha256(text.encode()).hexdigest() for name, text in cfg['rules']},
-               report_sha256={k: hashlib.sha256(v.read_bytes()).hexdigest() for k, v in scratch.items() if v.is_file()})
+               report_sha256={k: hashlib.sha256(v.read_bytes()).hexdigest() for k, v in attempt_reports.items() if v.is_file()})
     with rh.locked(lane):
         rh.append(lane / 'SWEEP_RUNS.jsonl', run)
     cfg['_receipt_finished'] = True
