@@ -623,7 +623,8 @@ def beat(cfg, killed, passes=0):
     cfg['heartbeat'].parent.mkdir(parents=True, exist_ok=True)
     tmp = cfg['heartbeat'].with_name('.' + cfg['heartbeat'].name + '.tmp')
     tmp.write_text(json.dumps(dict(time=time.strftime('%Y-%m-%dT%H:%M:%S%z'), pid=os.getpid(),
-                                   passes=passes, killed=len(killed))) + '\n')
+                                   passes=passes, killed=len(killed),
+                                   job_cap_bytes=cfg['job'], total_cap_bytes=cfg['total'])) + '\n')
     os.replace(tmp, cfg['heartbeat'])
 
 
@@ -649,10 +650,11 @@ def loop(cfg, every):
             killed = run_once(cfg, state=state)
         except Exception as e:
             print('{} pass failed: {!r}'.format(time.strftime('%F %T'), e), file=sys.stderr)
-        try:
-            beat(cfg, killed, passes)
-        except OSError:
-            pass
+        else:
+            try:
+                beat(cfg, killed, passes)
+            except OSError:
+                pass
         if killed or t0 - last_watch >= 60:
             host_watch_pass()
             last_watch = t0

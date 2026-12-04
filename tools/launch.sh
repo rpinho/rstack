@@ -171,6 +171,19 @@ if [[ ${LAUNCH_DETACH:-} == tmux && -z ${LAUNCH_DETACHED:-} ]]; then
 fi
 reg=${LAUNCH_STATE:-$PWD/.runtime/job-registry}
 mkdir -p "$reg"
+# Reserve memory through the job registry after tmux detach. Explicit hosts and resumes
+# keep their placement.
+placement_fd= placement_bytes=
+if [[ -z $LAUNCH_HOST && -z ${LAUNCH_RESUME:-} ]]; then
+  placement=( "${(@f)$(python3 "$H/launch_placement.py" pick "$dir" "$spec")}" )
+  if [[ -n $placement[1] ]] && zmodload zsh/system && \
+     : >> "$reg/.fallback.lock" && zsystem flock -t 1 -f placement_fd "$reg/.fallback.lock" && \
+     python3 "$H/launch_placement.py" fits "$reg" "$placement[1]" "$placement[2]" "$placement[3]"; then
+    LAUNCH_HOST=$placement[1]
+    placement_bytes=$placement[2]
+    print -r -- "launch placement: local five-minute load exceeds available cores, using $LAUNCH_HOST $(date)" >> "$log"
+  fi
+fi
 registry_name=${job//[^A-Za-z0-9_.-]/_}
 # job-watchdog resumes a registered JOB by name, from its log beside the specs. A job given as a path (a
 # sweep worker) has no such log, so it registers one level down, where the watchdog does not look (the
@@ -181,7 +194,8 @@ if [[ $job == */* ]]; then registry_name=paths/$registry_name; mkdir -p "$reg/pa
 # "exit stopped", while codex kept running on the host as an orphan nobody was watching.
 remote_marks=${LAUNCH_REMOTE_JOBS:-.local/state/research-harness/remote-jobs}
 # restarts= is job-watchdog's per-job restart cap and path= the PATH it resumes with.
-print -l "dir=$dir" "pid=$$" "restarts=${LAUNCH_RESTARTS:-0}" "path=$PATH" ${LAUNCH_HOST:+"host=$LAUNCH_HOST"} ${LAUNCH_HOST:+"remote_marks=$remote_marks"} > "$reg/$registry_name.job"
+print -l "dir=$dir" "pid=$$" "restarts=${LAUNCH_RESTARTS:-0}" "path=$PATH" ${LAUNCH_HOST:+"host=$LAUNCH_HOST"} ${LAUNCH_HOST:+"remote_marks=$remote_marks"} ${placement_bytes:+"placement_bytes=$placement_bytes"} > "$reg/$registry_name.job"
+[[ -z $placement_fd ]] || zsystem flock -u $placement_fd
 pending_grade=
 finished() {
   # A signal can end a local executor pipeline before record_outcome or the normal grade.
@@ -327,10 +341,12 @@ for (( i = start; i <= 5; i++ )); do
   run_id=$(python3 -c 'import json, sys, uuid
 from pathlib import Path
 receipt, log = map(Path, sys.argv[1:3])
-group, driver, workdir, harness, effort = sys.argv[3:]
+group, driver, workdir, harness, effort, host = sys.argv[3:]
 row = json.loads(receipt.read_text())
 row["run_id"] = uuid.uuid4().hex if row.get("run_id") else row["selection_id"]
 row.update(launch_group=group, driver=driver, workdir=workdir)
+if host:
+    row["host"] = host
 encoded = json.dumps(row) + "\n"
 receipt.write_text(encoded)
 with log.open("a") as stream:
@@ -349,10 +365,10 @@ try:
         model=row.get("route_model") or row["model"], effort=effort,
         backend=row.get("executor"), role=row.get("role"), workdir=workdir,
         grade_ledger=str(receipt.with_name("everyday-grades.jsonl")),
-        driver=driver, launch_group=group))
+        driver=driver, launch_group=group, **({"host": host} if host else {})))
 except (OSError, ValueError) as exc:
     print("run records: " + str(exc), file=sys.stderr)
-print(row["run_id"])' "$receipt" "$log" "$launch_group" "$driver" "$dir" "$H" "$LAUNCH_EFFORT") || run_id=
+print(row["run_id"])' "$receipt" "$log" "$launch_group" "$driver" "$dir" "$H" "$LAUNCH_EFFORT" "$LAUNCH_HOST") || run_id=
   pending_grade=$run_id
   print -- "=== attempt $i model $m${LAUNCH_HOST:+ host $LAUNCH_HOST} $(date)" >> "$log"
   attempt_log="$log.attempt-$i"
