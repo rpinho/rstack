@@ -104,6 +104,9 @@ def attempt(name, lane, workdir, backend, model, runs, log, timeout):
     prompt = prompt.replace('OMA_AGENT=claude-code OMA_MODEL=claude-opus-5-5',
                             f'OMA_AGENT={LABEL[backend]} OMA_MODEL={model}')
     prompt = prompt.replace('claude-code (claude-opus-5-5)', f'{LABEL[backend]} ({model})')
+    if backend == 'codex':
+        prompt = prompt.replace('🤖 Generated with [Claude Code](https://claude.com/claude-code)',
+                                'Generated with OpenAI Codex')
     env = dict(os.environ, RSTACK_LANE=name, RH_JOB=f'{name}-round', RH_LAUNCH_RUN_ID=run_id,
                RH_EXECUTOR_STANDALONE='1', RH_LAUNCH_DRIVER=name, RSTACK_CALL_ROLE='builder',
                RSTACK_UNATTENDED='1', LAUNCH_CODEX_SANDBOX='bypass', LAUNCH_PROVIDER='')
@@ -122,7 +125,7 @@ def attempt(name, lane, workdir, backend, model, runs, log, timeout):
     say(log, f'== plain exit {rc} {run_records.utc_now()} {backend}')
     quota = rc != 0 and f'EXECUTOR_QUOTA {run_id}' in tail.splitlines()
     if quota:
-        say(log, f'== plain quota {backend}, next in chain {run_records.utc_now()}')
+        say(log, f'== plain quota {backend} {run_records.utc_now()}')
     result = output.read_text(errors='replace') if output.is_file() else ''
     if backend != 'codex' and result:
         try:
