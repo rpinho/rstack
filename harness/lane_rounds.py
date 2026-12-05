@@ -1,5 +1,6 @@
 """Run a canonical lane's recurring prompt through the shared executor."""
 import argparse
+from datetime import datetime, timezone
 import fcntl
 import json
 import os
@@ -27,15 +28,34 @@ SCOPE = (
     'Use public information and the existing lane approvals for submissions and contact. '
     'Keep private data local. Work within benign research, maintenance and defensive review. '
     'Skip vulnerability exploitation or reproduction, attack development, hazardous biological '
-    'or chemical work, and synthesis screening evasion.'
+    'or chemical work, and synthesis screening evasion. Keep item, venue and task-level holds. '
+    'External submissions and contact require the applicable standing or exact approval and normal egress gates.'
 )
+
+
+def quiet(lane):
+    try:
+        with (lane / 'QUIET').open(encoding='utf-8') as marker:
+            line = marker.readline().strip()
+    except FileNotFoundError:
+        return False
+    except (OSError, UnicodeError):
+        return True
+    match = re.fullmatch(r'until (\S+) by .+: .+', line)
+    try:
+        expires = datetime.fromisoformat(match[1].replace('Z', '+00:00')) if match else None
+    except ValueError:
+        expires = None
+    return expires is None or expires.tzinfo != timezone.utc or expires > datetime.now(timezone.utc)
 
 
 def active(root, name, workdir):
     lanes = root / 'lanes'
+    lane = lanes / name
     registry = lane_registry.load(lanes)
     return (name in registry.lanes and registry.status(name) == 'active'
-            and not (lanes / name / 'HOLD').exists() and not (workdir / 'STOP.md').exists())
+            and not (lane / 'HOLD').exists() and not (workdir / 'STOP.md').exists()
+            and not quiet(lane))
 
 
 def say(log, text):
@@ -92,7 +112,9 @@ def attempt(name, lane, workdir, backend, model, runs, log, timeout):
             '--allowed-tools', 'Read,Write,Edit,Bash,Glob,Grep', '--timeout-seconds', str(timeout)]
     say(log, f'== plain start {run_records.utc_now()} {backend} {model}')
     offset = log.seek(0, os.SEEK_END)
-    context = f'Canonical harness lane: {name}. Use its existing result ledger for verified outcomes.'
+    context = (f'Canonical harness lane: {name}. Use its existing result ledger for verified outcomes. '
+               'Keep reports local or use tell-general fyi for the existing conductor inbox. '
+               f'This round uses {LABEL[backend]}; no additional model calls or alternate providers.')
     rc = bounded(argv, workdir, env, SCOPE + '\n' + context + '\n\n' + prompt, log, timeout + 15, run_id)
     end = log.seek(0, os.SEEK_END)
     log.seek(max(offset, end - 32768))
@@ -110,7 +132,7 @@ def attempt(name, lane, workdir, backend, model, runs, log, timeout):
     return quota, bool(IDLE.search(result))
 
 
-def run(root, name):
+def run(root, name, *, backend_only=None, once=False):
     lane = root / 'lanes' / resolve_lane(root, name)
     name = lane.name
     workdir = (lane / 'worktree').resolve(strict=True)
@@ -119,6 +141,10 @@ def run(root, name):
     delay, cap, timeout = (int(config[k]) for k in ('seconds', 'idle_max', 'timeout'))
     if not routes or min(delay, cap, timeout) <= 0 or any(b not in LABEL or not model for b, model in routes):
         raise ValueError('invalid lane round settings')
+    if backend_only:
+        routes = [route for route in routes if route[0] == backend_only]
+        if not routes:
+            raise ValueError(f'no {backend_only} route for {name}')
     if not active(root, name, workdir):
         return
     runs = scratch.place(lane / 'runs', output=True)
@@ -129,6 +155,8 @@ def run(root, name):
         while active(root, name, workdir):
             idle_round = True
             for backend, model in routes:
+                if not active(root, name, workdir):
+                    return
                 if backend == 'agy' and agy_quota.blocked_until(model):
                     continue
                 if backend == 'claude' and claude_cap.projection_main(95):
@@ -136,6 +164,8 @@ def run(root, name):
                 fallback, idle_round = attempt(name, lane, workdir, backend, model, runs, log, timeout)
                 if not fallback:
                     break
+            if once:
+                return
             idle = min(idle + 1, 6) if idle_round else 0
             time.sleep(min(cap, delay * (1 << idle)))
 
@@ -145,8 +175,10 @@ def main():
     parser.add_argument('lane')
     parser.add_argument('--root', type=Path, default=Path(os.environ.get(
         'RH_ROOT', Path.home() / '.local/share/research-harness')))
+    parser.add_argument('--backend-only', choices=LABEL, help='use only this lane-configured backend')
+    parser.add_argument('--once', action='store_true', help='run one round and return')
     args = parser.parse_args()
-    run(args.root.expanduser(), args.lane)
+    run(args.root.expanduser(), args.lane, backend_only=args.backend_only, once=args.once)
 
 
 if __name__ == '__main__':

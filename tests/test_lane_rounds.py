@@ -45,3 +45,42 @@ def test_round_uses_canonical_executor_ledger(tmp_path, monkeypatch):
     published = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(published)
     assert published.worked(lane.name, dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1))
+
+
+def test_round_honors_future_quiet_and_expired_marker(tmp_path, monkeypatch):
+    lane = tmp_path / 'lanes' / 'example'
+    lane.mkdir(parents=True)
+    worktree = tmp_path / 'worktree'
+    worktree.mkdir()
+    registry = lane_rounds.lane_registry.LaneRegistry({'lanes': {'example': {'status': 'active'}}})
+    monkeypatch.setattr(lane_rounds.lane_registry, 'load', lambda _path: registry)
+    marker = lane / 'QUIET'
+    marker.write_text('until 2099-01-01T00:00:00Z by general: maintenance\n')
+    assert not lane_rounds.active(tmp_path, 'example', worktree)
+    marker.write_text('until 2000-01-01T00:00:00Z by general: finished\n')
+    assert lane_rounds.active(tmp_path, 'example', worktree)
+    (lane / 'HOLD').touch()
+    assert not lane_rounds.active(tmp_path, 'example', worktree)
+
+
+def test_codex_round_has_no_provider_fallback(tmp_path, monkeypatch):
+    lane = tmp_path / 'lanes' / 'example'
+    lane.mkdir(parents=True)
+    worktree = tmp_path / 'worktree'
+    worktree.mkdir()
+    (lane / 'worktree').symlink_to(worktree, target_is_directory=True)
+    (lane / 'ROUNDS.json').write_text(
+        '{"chain":["agy:fast","codex:plain","claude:last"],"seconds":1,"idle_max":1,"timeout":1}'
+    )
+    monkeypatch.setattr(lane_rounds, 'resolve_lane', lambda *_: 'example')
+    monkeypatch.setattr(lane_rounds, 'active', lambda *_: True)
+    monkeypatch.setattr(lane_rounds.scratch, 'place', lambda path, **_: path)
+    attempts = []
+
+    def quota(_name, _lane, _workdir, backend, model, *_):
+        attempts.append((backend, model))
+        return True, False
+
+    monkeypatch.setattr(lane_rounds, 'attempt', quota)
+    lane_rounds.run(tmp_path, 'example', backend_only='codex', once=True)
+    assert attempts == [('codex', 'plain')]
