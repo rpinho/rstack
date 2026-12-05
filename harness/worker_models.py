@@ -33,6 +33,9 @@ class MeteredRefusal(ValueError):
     reroutes every other selector refusal to the leaderboard pick instead of stopping (RULE #1)."""
 
 
+class QuotaUnavailable(ValueError):
+    """Every compatible subscription route is unavailable after a quota failure."""
+
 
 ROLES_FILE = settings.path('RH_ROLES_FILE', Path('.runtime/roles.json'))
 JUDGMENT = frozenset(('review', 'judge', 'audit', 'taste', 'design', 'ideation'))
@@ -372,10 +375,8 @@ def runnable(executor, follows_route=True):
     return run - {'codex'} if codex_quota.closed() else run
 
 
-def codex_closed_pick(role, data, ranked, excluded, families):
-    """Where a Codex pick goes when Codex refused the job on its cap: Claude's default for the role, the same pick
-    the headroom choice moves work to (PROVIDER_DEFAULT), else the role's first Claude model. None when Claude is
-    not open to it (excluded, or the family the job judges)."""
+def claude_pick(role, data, ranked, excluded, families):
+    """Claude's default for the role, or its first ranked eligible Claude model."""
     def open_to(m):
         r = data['routes'].get(m)
         return (isinstance(r, dict) and r.get('cli') == 'claude' and m not in excluded
@@ -624,6 +625,7 @@ def select(role, executor, model='', override='', path=None, made_by='', job='',
         if model and not override.strip():
             raise ValueError(judgment_hint + 'role {} hard-coded model refused; the leaderboard picks {}; '
                              '--model requires --model-override REASON'.format(role, eligible[0]))
+    reviewers = ()
     if gate == 'science-publish':
         reviewers = gate_reviewers()
         eligible = [m for m in eligible if gate_reviewer(m, reviewers)]
@@ -656,72 +658,71 @@ def select(role, executor, model='', override='', path=None, made_by='', job='',
         if not isinstance(data['routes'].get(explore), dict):
             raise ValueError('--explore model {} is not in the role {} pool and has no route in the leaderboard'.format(
                 explore, role))
-    # 11-20: an agy model whose quota reset (agy-quota.jsonl) has not passed fails at once, so it is not picked.
-    # The default pick moves to the next leaderboard model, the receipt says why; a named model is refused.
+    # An agy model whose reset has not passed is skipped. Prefer the next eligible ranked model for an unpinned job.
     quota, quota_skipped = agy_quota.blocked(), []
     effort = os.environ.get('LAUNCH_EFFORT')
 
-    def held(m):
+    def agy_held(m):
         route = data['routes'].get(m)
         return (agy_quota.blocked_until(m, effort, table=quota)
                 if quota and isinstance(route, dict) and route.get('cli') == 'agy' else None)
-    if explore or model:
-        if held(explore or model):
-            raise ValueError('role {}: {}; name another model'.format(role, agy_quota.skip_note(
-                explore or model, held(explore or model))))
-    else:
+    if not (explore or model or pin):
         for m in eligible:
-            if not held(m):
+            until = agy_held(m)
+            if not until:
                 break
-            quota_skipped.append(agy_quota.skip_note(m, held(m)))
-        eligible = [m for m in eligible if not held(m)]
-        if not eligible:
-            raise ValueError('role {}: every leaderboard pick is blocked by agy quota ({})'.format(
-                role, '; '.join(quota_skipped)))
+            quota_skipped.append(agy_quota.skip_note(m, until))
+        eligible = [m for m in eligible if not agy_held(m)] or eligible
     chosen = explore or model or eligible[0]
+    initial_pick = chosen
     switched, executor_choice = None, None
-    if not (explore or model or pin or deadline):
+    codex_closed = os.environ.get('RH_CODEX_CLOSED', '').strip()
+    codex_reset = codex_quota.closed()
+    if not codex_closed and codex_reset:
+        codex_closed = 'Codex quota mark until {:%Y-%m-%d %H:%MZ}'.format(codex_reset)
+    agy_closed = os.environ.get('RH_AGY_CLOSED', '').strip()
+    if not (explore or model or pin or deadline or codex_closed or agy_closed):
         rooms, unknown = headroom() if os.environ.get("RH_HEADROOM_ROUTING", "1") != "0" else ({}, None)
         switched, provider, executor_choice = headroom_pick(role, chosen, data, excluded,
                                                             families if judging else frozenset(), rooms, unknown, executor)
         if switched:
             chosen = switched
             executor = provider
-    # 11-24 (general): Codex failed this job on quota or a rate limit and launch.sh asks again with RH_CODEX_CLOSED
-    # set. A Codex pick goes to agy's Gemini for the role, else to Claude's default. A pick held to Codex (a pin, an
-    # explicit model) is refused, and launch.sh reroutes it to the leaderboard pick.
-    codex_closed = os.environ.get('RH_CODEX_CLOSED', '').strip()
-    # 11-30 (Ricardo via general: "most work on Gemini, not Claude"): the standing Codex quota mark takes the same order,
-    # Codex, then agy, then Claude. Before, the mark only dropped Codex from the runnable set and the pick landed on Claude.
-    until = codex_quota.closed()
-    if not codex_closed and until:
-        codex_closed = 'Codex quota mark until {:%Y-%m-%d %H:%MZ}'.format(until)
-    if codex_closed and (data['routes'].get(chosen) or {}).get('cli') == 'codex':
-        held, fam = bool(explore or model or pin), (families if judging else frozenset())
-        moved = None if held else gemini_pick(role, data, excluded, fam, runnable(requested, follows_route), lane=lane)
-        if moved and agy_quota.blocked_until(moved, effort, table=quota):
-            moved = None
-        if not moved and not held and 'claude' in runnable(requested, follows_route):
-            moved = codex_closed_pick(role, data, eligible, excluded, fam)
+    # Quota releases a model pin, including pins read from the spec. Keep the role and its reviewer constraints.
+    fam = families if judging else frozenset()
+    provider = (routes.get(chosen) or {}).get('cli')
+    reset = agy_held(chosen)
+    closed = {'codex': codex_closed, 'agy': agy_closed}
+    quota_reason = closed.get(provider) or (agy_quota.skip_note(chosen, reset) if reset else '')
+    if not quota_reason and provider != requested and not (explore or model or pin):
+        quota_reason = closed.get(requested)
+    if quota_reason:
+        fallback_excluded = excluded + [m for m in routes if reviewers and not gate_reviewer(m, reviewers)]
+        gemini = gemini_pick(role, data, fallback_excluded, fam, run, lane=lane)
+        codex = codex_pick(role, data, fallback_excluded, fam, run, lane=lane)
+        claude = claude_pick(role, data, eligible, fallback_excluded, fam) if 'claude' in run else None
+        candidates = (gemini, codex, claude) if provider == 'codex' else (codex, gemini, claude)
+        moved = next((m for m in candidates if m and not agy_held(m)), None)
         if not moved:
-            raise ValueError('role {}: Codex failed this job ({}) and {}'.format(
-                role, codex_closed, '{} is held to Codex'.format(chosen) if held else 'no Gemini or Claude pick is open to it'))
-        chosen = switched = moved
-        executor = data['routes'][moved]['cli']
-        executor_choice = 'executor {}: Codex failed this job ({})'.format(executor, codex_closed)
+            raise QuotaUnavailable('role {}: {} unavailable ({}); no compatible subscription route is open'.format(
+                role, chosen, quota_reason))
+        chosen = moved
+        executor = routes[chosen]['cli']
+        executor_choice = 'executor {}: quota fallback from {} to {} ({})'.format(
+            executor, initial_pick, chosen, quota_reason)
     delegated, delegate_skip = None, ''
-    fam, delegate_run = families if judging else frozenset(), run & {'claude', 'codex', 'agy'}
-    if not deadline and judging and not families:
+    delegate_run = run & {'claude', 'codex', 'agy'}
+    if not quota_reason and not deadline and judging and not families:
         delegate_skip = 'judging job with an unknown producer family: not delegated'
-    elif not (explore or model or pin or deadline):
+    elif not (explore or model or pin or deadline or quota_reason):
         delegated = gemini_first(role, data, excluded, chosen, fam, delegate_run,
                                  quota, quota_skipped, job, lane=lane)
-    elif explore and not (model or pin or deadline):
+    elif explore and not (model or pin or deadline or quota_reason):
         delegated = trial_pick(role, data, excluded, fam, delegate_run,
                                quota, job, top=chosen)   # explore joins only the trial
     if delegated:
         chosen = delegated[0]
-    elif not (explore or model or pin or delegate_skip or deadline) and (
+    elif not (explore or model or pin or delegate_skip or deadline or quota_reason) and (
             data['routes'].get(chosen) or {}).get('cli') == 'claude' and claude_cap.delegate_default(role):
         delegate_skip = 'Claude off by default for {}, but neither Codex nor Gemini is open: stays on {}'.format(role, chosen)
     floor = gemini_floor(chosen, data)
@@ -788,7 +789,9 @@ def select(role, executor, model='', override='', path=None, made_by='', job='',
     receipt = dict(schema=1, selection_id=uuid.uuid4().hex, utc=dt.datetime.now(dt.timezone.utc).isoformat(),
         role=role, model=chosen, canonical=route['canonical'], executor=executor,
         roles_sha256=hashlib.sha256(raw).hexdigest(), roles_updated=data.get('updated'),
-        model_override=override, source='delegate' if delegated else 'explore' if explore else 'override' if model else 'leaderboard', job=job, lane=lane, made_by=made_by)
+        model_override='' if quota_reason else override,
+        source=('quota-fallback' if quota_reason else 'delegate' if delegated else 'explore' if explore
+                else 'override' if model else 'leaderboard'), job=job, lane=lane, made_by=made_by)
     # 11-20: what launch.sh exports as RSTACK_CALL_ROLE: a referee is an independent judgment role, or a referee
     # batch on a hunter's claims.
     receipt['call_role'] = ('referee' if role in INDEPENDENT | {'referee'}
@@ -837,7 +840,7 @@ def select(role, executor, model='', override='', path=None, made_by='', job='',
     if overflow:
         # Same model, other route: evidence still credits the canonical model; the receipt shows the route.
         receipt.update(executor='agy', route_model=overflow[0], overflow=overflow[1])
-    if model:
+    if model and not quota_reason:
         override_log = Path(os.environ.get('RH_MODEL_OVERRIDE_LOG') or Path(path).with_name('model-overrides.jsonl'))
         with override_log.open('a') as stream:
             fcntl.flock(stream, fcntl.LOCK_EX)
@@ -1207,6 +1210,9 @@ def main(argv=None):
     except MeteredRefusal as exc:
         harness_blocks.gate('selector.metered', str(exc), job=getattr(args, 'job', ''), lane=getattr(args, 'lane', ''))
         return 4
+    except QuotaUnavailable as exc:
+        print('worker model: ' + str(exc), file=sys.stderr)
+        return 75
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print('worker model: ' + str(exc), file=sys.stderr)
         return 0 if args.grade or args.record_ungraded else 2

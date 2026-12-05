@@ -84,8 +84,9 @@ def test_the_default_pick_skips_a_blocked_agy_model_and_the_receipt_says_until_w
     assert (receipt['model'], receipt['executor']) == ('gpt-6.2-sol', 'codex')
     assert receipt['quota_skipped'][0].startswith('skipped gemini-4-hydrogen-medium: agy quota until ')
     assert 'weekly window' in receipt['quota_skipped'][0]
-    with pytest.raises(ValueError, match='agy quota until'):
-        wm.select('batch', 'agy', model='gemini-4-hydrogen-medium', override='test', path=state / 'roles.json')
+    pinned = wm.select('batch', 'agy', model='gemini-4-hydrogen-medium', override='test', path=state / 'roles.json')
+    assert (pinned['source'], pinned['model'], pinned['executor']) == ('quota-fallback', 'gpt-6.2-sol', 'codex')
+    assert 'agy quota until' in pinned['executor_choice']
     (state / 'state/agy-quota.jsonl').write_text('')
     assert wm.select('batch', 'agy', path=state / 'roles.json')['model'] == 'gemini-4-hydrogen-high'
 

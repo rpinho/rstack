@@ -151,6 +151,52 @@ def test_launcher_explicit_override_is_logged(fake_home):
     assert 'compare frozen benchmark config' in (c/'fixture-job.log').read_text()
 
 
+@pytest.mark.parametrize('provider,marked,available', [
+    ('codex', True, 'codex,agy'), ('codex', False, 'codex,agy'),
+    ('agy', False, 'codex,agy'), ('codex', True, 'codex'),
+])
+def test_launcher_pinned_quota_falls_through_to_the_other_provider(fake_home, provider, marked, available):
+    home, artifacts, work, env = fake_home
+    sol, neon = 'gpt-6.2-sol', 'gemini-4-neon-medium'
+    pinned, fallback = (sol, neon) if provider == 'codex' else (neon, sol)
+    Path(env['RH_ROLES_FILE']).write_text(json.dumps({'roles': {'batch': [pinned]}, 'routes': {
+        sol: {'cli': 'codex', 'canonical': 'openai/' + sol},
+        neon: {'cli': 'agy', 'canonical': 'google/' + neon},
+    }}))
+    (artifacts / 'fixture-job.md').write_text('Model pin: fixed benchmark route\n')
+    agy = work / 'fake-agy'
+    agy.write_text('#!/bin/sh\nprintf \'%s\\n\' \'{"response":"fixture complete"}\'\n')
+    agy.chmod(0o755)
+    mark = home / 'codex-quota.json'
+    env.update(AGENT_BACKEND=provider, LAUNCH_AGY=str(agy), RH_LAUNCHER_EXECUTORS=available,
+               RH_HEADROOM_ROUTING='0', RH_GEMINI_ONLY=neon, RH_CODEX_QUOTA=str(mark),
+               RSTACK_STATE_DIR=str(home / 'state'), LAUNCH_TIMEOUT_SECONDS='5')
+    if marked:
+        until = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=1)).isoformat()
+        mark.write_text(json.dumps({'until': until}))
+    elif provider == 'codex':
+        Path(env['LAUNCH_CODEX']).write_text('#!/bin/sh\necho "usage limit reached" >&2\nexit 1\n')
+    else:
+        agy.write_text('#!/bin/sh\necho "Individual quota reached" >&2\nexit 1\n')
+
+    args = [] if marked else ['--model', pinned, '--model-override', 'fixed benchmark route']
+    result = run_launcher(fake_home, *args)
+
+    log = (artifacts / 'fixture-job.log').read_text()
+    assert 'model-selection-refused' not in log
+    attempts = [json.loads(line.split(' ', 1)[1]) for line in log.splitlines()
+                if line.startswith('MODEL_ATTEMPT ')]
+    if available == provider:
+        assert result.returncode == 75 and 'provider-quota-unavailable' in log
+        assert not attempts
+        return
+    assert result.returncode == 0, result.stderr + '\n' + log
+    assert [row['model'] for row in attempts] == ([fallback] if marked else [pinned, fallback])
+    assert attempts[-1]['executor'] == ('agy' if provider == 'codex' else 'codex')
+    assert attempts[-1]['source'] == 'quota-fallback'
+    assert pinned in attempts[-1]['executor_choice']
+
+
 def test_sweep_worker_environment_carries_selected_role_not_parent_override(tmp_path):
     # Exercise only environment construction. Popen is a stand-in, never an executor.
     spec=tmp_path/'worker.md';spec.write_text('fixture')
@@ -969,6 +1015,21 @@ def test_a_science_publish_review_is_held_to_the_gates_reviewers_and_a_plain_rev
     monkeypatch.setenv('RH_SCIENCE_PUBLISH_GATE', str(tmp_path / 'absent'))
     with pytest.raises(ValueError, match='REVIEWERS cannot be read'):
         wm.select('review', 'codex', path=p, made_by='gpt-6.2-sol', gate='science-publish')
+
+
+def test_a_quota_fallback_stays_with_science_publish_reviewers(tmp_path, monkeypatch):
+    p = science_gate(tmp_path, monkeypatch)
+    monkeypatch.setenv('RH_CODEX_CLOSED', 'quota')
+    monkeypatch.setenv('RH_GEMINI_ONLY', 'gemini-4-neon-high')
+    monkeypatch.setenv('RH_CLAUDE_CAP', '0')
+    args = dict(path=p, model='gpt-6.2-astra', override='reviewer',
+                made_by='gemini-4-neon', gate='science-publish')
+    monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'codex,agy,claude')
+    assert wm.select('review', 'codex', **args)['model'] == 'claude-opus-5-5'
+    monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'codex,agy')
+    args['made_by'] = 'another-family'
+    with pytest.raises(wm.QuotaUnavailable, match='no compatible subscription route'):
+        wm.select('review', 'codex', **args)
 
 
 @pytest.mark.parametrize('role_args,expected', [(['--role', 'review', '--made-by', 'claude-opus-5-5'], 'referee'),

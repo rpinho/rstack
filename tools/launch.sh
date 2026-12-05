@@ -241,26 +241,28 @@ if [[ -z ${RH_LAUNCHER_EXECUTORS:-} ]]; then
       print -- "executors on ${LAUNCH_HOST:-this host}: $RH_LAUNCHER_EXECUTORS (the others are not installed there) $(date)" >> "$log"
   fi
 fi
+requested_executor=$backend
+[[ ${LAUNCH_PROVIDER:-} == (openrouter|gemini) && $backend == codex ]] && requested_executor=$LAUNCH_PROVIDER
 codex_closed=; agy_closed=
 prepare_attempt() {
   # 11-24: set only when that provider failed this job on quota or a rate limit (below): the selector then leaves it out.
   if [[ -n $codex_closed ]]; then export RH_CODEX_CLOSED=$codex_closed; else unset RH_CODEX_CLOSED; fi
   if [[ -n $agy_closed ]]; then export RH_AGY_CLOSED=$agy_closed; else unset RH_AGY_CLOSED; fi
-  sel_exec=$backend
-  [[ ${LAUNCH_PROVIDER:-} == (openrouter|gemini) && $backend == codex ]] && sel_exec=$LAUNCH_PROVIDER
+  sel_exec=$requested_executor
   # This launcher runs all three executors, so a delegate may be on any of them. A host without one of
   # the CLIs names the ones it has in RH_LAUNCHER_EXECUTORS.
   selection=$(RH_LAUNCHER_EXECUTORS=${RH_LAUNCHER_EXECUTORS:-codex,claude,agy} python3 "$selector" --role "$LAUNCH_ROLE" --executor "$sel_exec" --model "$LAUNCH_MODEL" --explore "$LAUNCH_EXPLORE" --model-override "$LAUNCH_MODEL_OVERRIDE" --made-by "$LAUNCH_MADE_BY" --job "$job" --lane "$lane" --workdir "$dir" --lane-dir "$lane_dir" --spec "$spec" --print-route --log "$log" --receipt "$log.selection.json" --attempt-receipt "$receipt")
   sel_rc=$?
   # RULE #1: the selector refusing a pinned model, an explore pick or a missing --made-by is rerouted to the
-  # leaderboard's own pick for the role, with a warning. Exit 4 is its one hard line (a pay-as-you-go route:
-  # money), already named with its fix on stderr; that, or a role with no route at all, still stops the job.
-  if (( sel_rc != 0 && sel_rc != 4 )) && [[ -n $LAUNCH_MODEL$LAUNCH_EXPLORE$LAUNCH_MADE_BY ]]; then
+  # leaderboard's own pick for the role, with a warning. Exit 4 preserves the money gate. Exit 75 means the
+  # selector already tried the compatible subscription fallbacks and their quota is unavailable.
+  if (( sel_rc != 0 && sel_rc != 4 && sel_rc != 75 )) && [[ -n $LAUNCH_MODEL$LAUNCH_EXPLORE$LAUNCH_MADE_BY ]]; then
     print -- "model selection rerouted to the leaderboard pick (exit $sel_rc on the pinned route) $(date)" >> "$log"
     LAUNCH_MODEL=; LAUNCH_EXPLORE=; LAUNCH_MODEL_OVERRIDE=
     selection=$(RH_LAUNCHER_EXECUTORS=${RH_LAUNCHER_EXECUTORS:-codex,claude,agy} python3 "$selector" --role "$LAUNCH_ROLE" --executor "$sel_exec" --model "" --explore "" --model-override "" --made-by "$LAUNCH_MADE_BY" --job "$job" --lane "$lane" --workdir "$dir" --lane-dir "$lane_dir" --spec "$spec" --print-route --log "$log" --receipt "$log.selection.json" --attempt-receipt "$receipt")
     sel_rc=$?
   fi
+  (( sel_rc != 75 )) || { print -- "exit 75 provider-quota-unavailable $(date)" >> "$log"; exit 75; }
   (( sel_rc == 0 )) || { print -- "exit 2 model-selection-refused $(date)" >> "$log"; exit 2; }
   selected_route=("${(@f)selection}")
   m=$selected_route[1]; backend=$selected_route[2]
