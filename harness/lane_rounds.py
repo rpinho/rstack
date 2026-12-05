@@ -116,6 +116,8 @@ def attempt(name, lane, workdir, backend, model, runs, log, timeout):
     say(log, f'== plain start {run_records.utc_now()} {backend} {model}')
     offset = log.seek(0, os.SEEK_END)
     context = (f'Canonical harness lane: {name}. Use its existing result ledger for verified outcomes. '
+               'For lane-wide execution use the current canonical registry, QUIET, HOLD and STOP controls; '
+               'they supersede old fleet-pause entries in the work log. Keep independently recorded item and venue holds. '
                'Keep reports local or use tell-general fyi for the existing conductor inbox. '
                f'This round uses {LABEL[backend]}; no additional model calls or alternate providers.')
     rc = bounded(argv, workdir, env, SCOPE + '\n' + context + '\n\n' + prompt, log, timeout + 15, run_id)
