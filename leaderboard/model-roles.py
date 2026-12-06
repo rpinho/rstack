@@ -731,6 +731,28 @@ def feed_only(observation):
     return fed > 0 and fed >= observation.get('n', 0)
 
 
+def feed_tally(since, through):
+    """Aggregate feed-only grades without treating them as local run records."""
+    gf = _grades_feed()
+    rows = collections.defaultdict(collections.Counter)
+    for row in gf.snapshots() if gf else ():
+        if not since <= row['date'] <= through:
+            continue
+        kind, _ = gf.counts(row)
+        model = canon(row['model']) if kind else None
+        if model:
+            rows[MODELS[model][1], kind][row['verdict']] += 1
+    if not rows:
+        return []
+    lines = ['## Grades received from the other machine', '',
+             'Counts by observation date, {} through {} (UTC). These aggregate records also inform routing.'.format(since, through), '',
+             '| Model | Evidence | Pass | Partial | Fail |', '|---|---|---:|---:|---:|']
+    for (model, kind), counts in sorted(rows.items()):
+        safe_cell(model)
+        lines.append('| {} | {} | {} | {} | {} |'.format(model, kind, counts['pass'], counts['partial'], counts['fail']))
+    return lines + ['']
+
+
 def public_counts(pairs, historical, stamp, days, costs=None):
     """Windowed observed work; aggregated routing evidence never supplies a grade."""
     import run_grades
@@ -841,7 +863,7 @@ def interval(cell):
 def cost_cell(values, passes):
     if not values:
         return 'unknown'
-    return '${:.4g} / ${:.4g} ({}/{})'.format(statistics.median(values), statistics.mean(values), len(values), passes)
+    return 'USD {:.4g} / USD {:.4g} ({}/{})'.format(statistics.median(values), statistics.mean(values), len(values), passes)
 
 
 # 12-02 (Ricardo, twice: "it doesn't make any sense that Opus has fewer scored runs than Neon"): Claude models do most of
@@ -875,7 +897,7 @@ def public(data, path, observations=(), previous=None, days=30):
              'Runs includes ungraded work. The score denominator n counts eligible pass, partial and fail grades, including historical grades without a run record, so n can exceed Runs. Within-role ranks use the Wilson lower bound and require n>=20. Owner ranks retain taste + cost. The intervals describe these observations. Task mix, correlated jobs and subjective grades limit comparisons.', '',
              'Cost per passed task is a model-wide estimate. Cells give median / mean and the number of estimates over the number of passes. API-equivalent dollars use documented token rates. Plan dollars allocate the subscription by estimated weekly usage. Plan calibration date(s) {}.'.format(
                  ', '.join(sorted(dates)) or 'unknown'), '',
-             '| Model | Rank (Ricardo: taste + cost) | Runs | Overall weighted score (Wilson 95%) | Role | Role weighted score (Wilson 95%) | Within-role rank | API-$ per pass (estimate) | Plan-$ per pass (estimate) |',
+             '| Model | Rank (Ricardo: taste + cost) | Runs | Overall weighted score (Wilson 95%) | Role | Role weighted score (Wilson 95%) | Within-role rank | API cost per pass (USD) | Plan cost per pass (USD) |',
              '|---|---:|---:|---|---|---|---|---|---|']
     for role, models in sorted(by_role.items()):
         ordered = sorted(models, key=lambda m: (-wilson_low(models[m][2], models[m][1]) if models[m][1] >= 20 else 1, m))
@@ -904,6 +926,8 @@ def public(data, path, observations=(), previous=None, days=30):
                 bench.append('{} / {} {} (n={})'.format(model, role, score(row.get('rate')), row['n']))
     lines += ['Everyday work ranks models, never synthetic. Bench (saturated): ' + ('; '.join(bench) if bench else 'no published observations') + '.', '',
               'Carbon (10-28) replaced Argon; model versions and effort tiers keep their own records.', '']
+    if os.environ.get('MODEL_PUBLIC_FEED') == '1':
+        lines += feed_tally((stamp - dt.timedelta(days=days)).date().isoformat(), stamp.date().isoformat())
     # Preserve routing positions as routing positions, never as the owner or measured ranks.
     # Earlier scored snapshots remain in the source file; their scores are not reused as current evidence.
     routing = []
@@ -967,7 +991,15 @@ def public(data, path, observations=(), previous=None, days=30):
         for (role, model, day), values in sorted(groups.items()):
             lines.append('| {} | {} | {} | {} |'.format(role, model, ', '.join(map(str, sorted(values))), day))
     lines += ['', 'Ranking method and limits: [leaderboard/README.md](leaderboard/README.md).', '']
-    Path(path).write_text('\n'.join(lines))
+    path = Path(path)
+    fd, temp = tempfile.mkstemp(prefix='.' + path.name + '-', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'w') as out:
+            out.write('\n'.join(lines))
+        os.chmod(temp, path.stat().st_mode & 0o777 if path.exists() else 0o644)
+        os.replace(temp, path)
+    finally:
+        Path(temp).unlink(missing_ok=True)
     return Path(path)
 
 

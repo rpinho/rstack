@@ -83,6 +83,8 @@ def canon(s):
         s = re.sub(r'-(?:low|medium|high|max|xhigh)$', '', s)
         s = re.sub(r'-(\d+)-(\d+)$', r'-\1.\2', s)
     # Bare Gemini 4 names in driver sessions mean the high subscription tier.
+    if s == 'gemini-4-neon-session':
+        s = 'gemini-4-neon'
     if s in ('gemini-4-neon', 'gemini-4-hydrogen', 'google/gemini-4-neon'):
         s = s.rsplit('/', 1)[-1] + '-high'
     if s in MODELS:

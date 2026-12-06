@@ -69,6 +69,32 @@ def test_neon_is_the_judgment_candidate_hydrogen_the_batch_one_and_argon_is_in_n
         assert not any(m.endswith('-low') for m in pool), role       # 11-23: no Gemini below medium
 
 
+def test_neon_session_feed_counts_under_high_and_renders_without_changing_run_counts(tmp_path, monkeypatch):
+    monkeypatch.setattr(mr, 'LEDGER', tmp_path / 'ledger.jsonl')
+    monkeypatch.setattr(mr, 'now', lambda: mr.dt.datetime(2026, 12, 6, tzinfo=mr.dt.timezone.utc))
+    monkeypatch.delenv('RH_LAUNCH_RECEIPTS', raising=False)
+    feed = tmp_path / 'laptop.tsv'
+    feed.write_text('date\tmachine\tmodel\ttask_class\trole\tverdict\tharness_fail\n'
+                    '2026-12-04\tlaptop\tgemini-4-neon-session\teveryday\tsession\tpass\t0\n'
+                    '2026-12-04\tlaptop\tgemini-4-neon-session\tbench\tsession\tpass\t0\n'
+                    '2026-12-04\tlaptop\tgemini-4-neon-session\teveryday\tsession\tfail\t1\n')
+    monkeypatch.setenv('MODEL_GRADES_FEED', str(feed))
+    data = mr.recompute(write=False)
+    assert 'gemini-4-neon-session' not in data.get('feed_skipped', {})
+    assert data['evidence']['builder']['gemini-4-neon-high']['feed']['laptop'] == {'n': 1, 'k': 1.0}
+    assert data['bench']['builder']['gemini-4-neon-high']['feed']['laptop']['n'] == 1
+    page = tmp_path / 'LEADERBOARD.md'
+    monkeypatch.delenv('MODEL_PUBLIC_FEED', raising=False)
+    mr.public(data, page)
+    assert '| gemini-4-neon-high | everyday |' not in page.read_text()
+    monkeypatch.setenv('MODEL_PUBLIC_FEED', '1')
+    mr.public(data, page)
+    assert '| gemini-4-neon-high | everyday | 1 | 0 | 0 |' in page.read_text()
+    assert '| gemini-4-neon-high | bench | 1 | 0 | 0 |' in page.read_text()
+    assert not mr.snapshot_rows(page)[4]
+    assert mr.bootstrap(page)['roles']
+
+
 def test_argon_is_never_ranked_in_any_role_even_with_graded_history(tmp_path, monkeypatch):
     monkeypatch.setattr(mr, 'LEDGER', tmp_path / 'ledger.jsonl')
     monkeypatch.delenv('RH_LAUNCH_RECEIPTS', raising=False)

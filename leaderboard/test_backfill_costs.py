@@ -103,7 +103,7 @@ def test_public_cost_stats_only_use_eligible_passes(tmp_path, monkeypatch):
     path = tmp_path / 'leaderboard.md'
     mr.public(dict(updated=NOW.isoformat(), roles={'batch': ['gpt-6.2-sol']}), path)
     text = path.read_text()
-    assert '| $1 / $2 (3/5) | $0.01 / $0.01 (1/5) |' in text
+    assert '| USD 1 / USD 2 (3/5) | USD 0.01 / USD 0.01 (1/5) |' in text
     assert 'Plan calibration date(s) 2026-11-25' in text
     assert '700' not in text and '1000' not in text
     assert mr.bootstrap(path)['roles']['batch'] == ['gpt-6.2-sol']
