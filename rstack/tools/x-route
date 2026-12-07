@@ -43,6 +43,7 @@ sys.path.insert(0, str(ROOT / 'harness' if (ROOT / 'harness/x_route.py').exists(
 import x_budget  # noqa: E402
 import x_engage_log  # noqa: E402
 import x_engage_policy  # noqa: E402
+import x_reply_guy  # noqa: E402
 import x_route  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -95,18 +96,19 @@ def grok(kind, args, cfg):
     argv = [cfg['grok_post'], '--rh', args.rh, '--text-file', str(args.text_file)]
     argv += ['--reply-to', args.reply_to] if args.reply_to else ['--post']
     text = ''
-    if kind == 'reply':
-        try:
-            text = args.text_file.expanduser().read_bytes().decode('utf-8')
-        except (OSError, UnicodeError):
-            pass  # grok-post owns validation and refuses unreadable drafts
+    try:
+        text = args.text_file.expanduser().read_bytes().decode('utf-8')
+    except (OSError, UnicodeError):
+        pass  # grok-post owns validation and refuses unreadable drafts
     rc, out, err = run(argv, 420)
     said = ((out or '') + (err or '')).replace('SyntaxWarning', '')
-    m = re.search(r'Verified: (https://x\.com/\S+/status/\d+)', out or '')
+    m = re.search(r'Verified: (https://x\.com/\S+/status/(\d+))', out or '')
     if rc == 0 and m:
         x_route.log(kind, target, 'grok', True, m[1], rh=args.rh)
         if kind == 'reply':
             record_reply(m[1], text, args.rh, args.reply_to)
+        elif kind == 'post':
+            x_reply_guy.enqueue_original(m[1], m[2], text)
         print(m[1])
         return 0
     if rc == WAIT:   # 11-29: grok-post saw X's posting limit before it pressed send

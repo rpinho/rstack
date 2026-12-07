@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 import outreach
 import settings
 import x_engage_policy
+import x_reply_guy
 import x_route
 
 ROOT = Path(__file__).resolve().parent
@@ -353,11 +354,13 @@ def grok_first(payload):
         rc, said = result.returncode, result.stdout + result.stderr
     except (OSError, subprocess.SubprocessError) as exc:
         rc, said = 3, 'grok-post did not run: ' + str(exc)
-    found = re.search(r'Verified: https://x\.com/\S+/status/(\d+)', said)
+    found = re.search(r'Verified: (https://x\.com/\S+/status/(\d+))', said)
     if rc == 0 and found:
         route_log(payload, 'grok', True, found.group(0), rh='{}/{}'.format(row['lane'], row['id']))
+        if not target:
+            x_reply_guy.enqueue_original(found.group(1), found.group(2), payload.get('text', ''))
         # Same shape as the API's answer, so callers that parse data.id keep working.
-        print(json.dumps({'data': {'id': found.group(1), 'text': payload.get('text')}, 'via': 'grok'}))
+        print(json.dumps({'data': {'id': found.group(2), 'text': payload.get('text')}, 'via': 'grok'}))
         return 0
     if rc == 11:   # X's posting limit, seen before the press: nothing sent, and the API would hit the same limit
         import x_budget
@@ -448,11 +451,22 @@ def _wrapper(words, guards):
     if payload is not None:
         route_log(payload, 'api', result.returncode == 0 and '"id"' in result.stdout,
                   (result.stdout + result.stderr)[-300:])
-    if result.returncode == 0 and row:
+    ident = None
+    if result.returncode == 0 and payload is not None:
         try:
             response = json.loads(result.stdout)
-            ident = str(response['data']['id'])
-            if not ident.isdecimal():
+            cand_id = str(response['data']['id'])
+            if cand_id.isdecimal():
+                ident = cand_id
+        except (ValueError, KeyError, TypeError):
+            ident = None
+        if ident and not (payload.get('reply') or {}).get('in_reply_to_tweet_id'):
+            x_reply_guy.enqueue_original(
+                f'https://x.com/{account}/status/{ident}', ident, payload.get('text', '')
+            )
+    if result.returncode == 0 and row:
+        try:
+            if not ident:
                 raise ValueError('invalid response ID')
             root = root_path()
             with outreach.send_lock(root, 'sent'):
