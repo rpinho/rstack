@@ -2,6 +2,7 @@
 """Append-only research inputs. Python 3.9+, standard library only."""
 import settings
 import lane_setup
+import launch
 from lane_paths import lane_dirs, resolve_lane
 import argparse
 import ast
@@ -761,6 +762,7 @@ def parser():
                    help='isolated harness root (default: installed root); X outreach quotas span all lanes in this root')
     sub = p.add_subparsers(dest='command', required=True)
     lane_setup.arguments(sub)
+    launch.arguments(sub)
     lessons.arguments(sub)
     retro.arguments(sub)
     pods.arguments(sub)
@@ -925,6 +927,8 @@ def main(argv=None):
             return publish_lint.main(args)
         if args.command == 'lane':
             return lane_setup.main(args.root, args, sys.modules[__name__])
+        if args.command == 'launch':
+            return launch.main(args.root, args, sys.modules[__name__])
         if args.command == 'outreach':
             return outreach.main(args.root, args, sys.modules[__name__])
         if args.command == 'bughunt':
