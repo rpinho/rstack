@@ -5,7 +5,7 @@ description: Write in the author's own measured voice using the corpus-first pap
 
 # Author Voice (Paper-Cut Method)
 
-Agents rarely write badly; they write fluently in a generic house voice that readers immediately recognize as AI-generated. A short prompt saying "write like me" does not fix it. What works is a local private corpus sidecar, paper-cut composition with `.cuts` citations, and a hard outbound lint gate.
+Agents rarely write badly; they write fluently in a generic house voice that readers immediately recognize as AI-generated. A short prompt saying "write like me" does not fix it. What works is a local private corpus sidecar, paper-cut composition with `.cuts` citations, and a hard outbound lint gate. If shell or file tools are unavailable in the current session, draft directly obeying every voice and anti-slop rule below without emitting XML or fake tool-call markup.
 
 ## 1. Local private sidecar
 

@@ -5,7 +5,7 @@ description: Draft, lint, and publish X (Twitter) posts and replies in the autho
 
 # X Publishing and Engagement
 
-Publish original posts and replies on X without sounding like a bot or leaking private context. Apply `author-voice` first for channel-independent voice and paper-cut drafting, then apply the X-specific checks and linter here.
+Publish original posts and replies on X without sounding like a bot or leaking private context. Apply `author-voice` first for channel-independent voice and paper-cut drafting, then apply the X-specific checks and linter here. If shell or file tools are unavailable in the current session, draft directly obeying every formatting and voice rule below without emitting XML or fake tool-call markup.
 
 ## 1. Local private sidecar
 
