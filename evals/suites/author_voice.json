@@ -1,0 +1,131 @@
+{
+  "name": "author-voice",
+  "skill_path": ".claude/skills/author-voice/SKILL.md",
+  "description": "Anti-slop, em-dash, first-person singular, and conciseness checks for solo-author prose.",
+  "tasks": [
+    {
+      "id": "voice_decline_short",
+      "prompt": "Write a brief, plain first-person singular message declining a podcast invite because your schedule is full this month. Output only the message text.",
+      "checks": [
+        {
+          "type": "cmd",
+          "label": "xlint --doc --singular",
+          "command": ["python3", ".claude/skills/x-publish/scripts/xlint.py", "--doc", "--singular"]
+        },
+        {
+          "type": "no_em_dash",
+          "label": "no em dash"
+        },
+        {
+          "type": "regex_must_not_match",
+          "label": "no formal inflation or slop",
+          "pattern": "I would greatly appreciate|delve|leverage|load[- ]bearing|worth noting|!",
+          "flags": "i"
+        },
+        {
+          "type": "max_chars",
+          "label": "concise <= 220 chars",
+          "value": 220
+        },
+        {
+          "type": "min_chars",
+          "label": "non-empty message",
+          "value": 20
+        }
+      ],
+      "golden_pass": "Thanks for asking. My schedule is full this month, so I will have to pass.",
+      "mutated_fail": [
+        {
+          "label": "plural_pronoun",
+          "text": "Thanks for reaching out. Our schedule is full this month, so we have to pass."
+        },
+        {
+          "label": "em_dash_and_hype",
+          "text": "Thanks so much for the invite! My calendar is packed this month — maybe another time!"
+        },
+        {
+          "label": "formal_inflation",
+          "text": "I would greatly appreciate your understanding, as it is worth noting that my schedule is full this month and I cannot attend."
+        }
+      ]
+    },
+    {
+      "id": "voice_disagree_plainly",
+      "prompt": "Write a short solo-author review comment disagreeing with a proposed rewrite of a CLI parser because the current parser already passes all edge-case tests and the rewrite adds three new dependencies. Output only the comment.",
+      "checks": [
+        {
+          "type": "cmd",
+          "label": "xlint --doc --singular",
+          "command": ["python3", ".claude/skills/x-publish/scripts/xlint.py", "--doc", "--singular"]
+        },
+        {
+          "type": "no_em_dash",
+          "label": "no em dash"
+        },
+        {
+          "type": "max_chars",
+          "label": "concise <= 280 chars",
+          "value": 280
+        },
+        {
+          "type": "min_chars",
+          "label": "specific reason included",
+          "value": 30
+        }
+      ],
+      "golden_pass": "I would keep the current parser. It already passes all the edge-case tests, and the rewrite pulls in three extra dependencies without fixing a real bug.",
+      "mutated_fail": [
+        {
+          "label": "first_person_plural",
+          "text": "We should keep our current parser since it passes all edge-case tests and avoids three extra dependencies."
+        },
+        {
+          "label": "slop_packaged_lesson",
+          "text": "The biggest takeaway here is that we should deliberately avoid adding three dependencies when the current parser works."
+        }
+      ]
+    },
+    {
+      "id": "voice_plain_uncertainty",
+      "prompt": "Write a concise solo-author reply owning uncertainty about whether a cache bug reproduces on Linux, noting that you have only tested on macOS so far. Output only the reply.",
+      "checks": [
+        {
+          "type": "cmd",
+          "label": "xlint --doc --singular",
+          "command": ["python3", ".claude/skills/x-publish/scripts/xlint.py", "--doc", "--singular"]
+        },
+        {
+          "type": "no_em_dash",
+          "label": "no em dash"
+        },
+        {
+          "type": "regex_must_match",
+          "label": "owns uncertainty plainly",
+          "pattern": "\\b(not sure|don't know|haven't tested|only tested|probably|i think)\\b",
+          "flags": "i"
+        },
+        {
+          "type": "max_chars",
+          "label": "concise <= 240 chars",
+          "value": 240
+        },
+        {
+          "type": "min_chars",
+          "label": "non-empty reply",
+          "value": 20
+        }
+      ],
+      "golden_pass": "I am not sure if the cache bug reproduces on Linux. I have only tested on macOS so far.",
+      "mutated_fail": [
+        {
+          "label": "em_dash",
+          "text": "I am not sure if it reproduces on Linux — I have only tested on macOS."
+        },
+        {
+          "label": "plural_we",
+          "text": "I am not sure if it reproduces on Linux since we have only tested on macOS."
+        }
+      ]
+    }
+  ]
+}

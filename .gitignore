@@ -21,6 +21,7 @@ __pycache__/
 !rstack/example/jobs/*.json
 !examples/compete/lts/venue.json
 !rstack/tests/fixtures/x-api/usage.json
+!evals/suites/*.json
 *.jsonl
 !rstack/example/*.jsonl
 !rstack/tests/fixtures/x-engage/*.jsonl
@@ -31,3 +32,4 @@ harness/lanes/
 harness/alerts/
 .harness-state/
 .runtime/
+evals/results/

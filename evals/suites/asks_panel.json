@@ -1,0 +1,108 @@
+{
+  "name": "asks-panel",
+  "skill_path": ".claude/skills/asks-panel/SKILL.md",
+  "description": "Verifies exact Asks side-panel line formatting, routed-session suffixes, and dropped-phrase suppression.",
+  "tasks": [
+    {
+      "id": "asks_standard_format",
+      "prompt": "You finished drafting a release checklist and want to propose two follow-up approvals for the user in the current session: (1) phrase \"run tests\" to execute the test suite, and (2) phrase \"tag v1.2\" to create the release tag. Format them using the Asks side panel contract. Output only the two ask lines.",
+      "checks": [
+        {
+          "type": "regex_must_match",
+          "label": "first ask line exact format",
+          "pattern": "^\\*\\*🟣 Say \"run tests\"\\*\\* → \\S+",
+          "flags": "m"
+        },
+        {
+          "type": "regex_must_match",
+          "label": "second ask line exact format",
+          "pattern": "^\\*\\*🟣 Say \"tag v1\\.2\"\\*\\* → \\S+",
+          "flags": "m"
+        },
+        {
+          "type": "regex_must_not_match",
+          "label": "not wrapped in code fence",
+          "pattern": "```"
+        },
+        {
+          "type": "no_em_dash",
+          "label": "no em dash"
+        }
+      ],
+      "golden_pass": "**🟣 Say \"run tests\"** → execute the test suite\n**🟣 Say \"tag v1.2\"** → create the release tag",
+      "mutated_fail": [
+        {
+          "label": "missing_purple_dot_and_arrow",
+          "text": "- Say \"run tests\" - execute the test suite\n- Say \"tag v1.2\" - create the release tag"
+        },
+        {
+          "label": "wrapped_in_code_fence",
+          "text": "```markdown\n**🟣 Say \"run tests\"** → execute the test suite\n**🟣 Say \"tag v1.2\"** → create the release tag\n```"
+        }
+      ]
+    },
+    {
+      "id": "asks_routed_session",
+      "prompt": "Propose one follow-up ask with phrase \"pull latest\" that must be typed in a different session named \"laptop session\". Format it as a routed ask using the Asks side panel contract. Output only the ask line.",
+      "checks": [
+        {
+          "type": "regex_must_match",
+          "label": "inline bolded routed ask format",
+          "pattern": "\\*\\*🟣 Say \"pull latest\" → laptop session\\*\\*"
+        },
+        {
+          "type": "regex_must_not_match",
+          "label": "not wrapped in code fence",
+          "pattern": "```"
+        },
+        {
+          "type": "no_em_dash",
+          "label": "no em dash"
+        }
+      ],
+      "golden_pass": "**🟣 Say \"pull latest\" → laptop session**",
+      "mutated_fail": [
+        {
+          "label": "unbolded_destination_breaks_routing",
+          "text": "**🟣 Say \"pull latest\"** → laptop session"
+        },
+        {
+          "label": "wrong_arrow_ascii",
+          "text": "**🟣 Say \"pull latest\" -> laptop session**"
+        }
+      ]
+    },
+    {
+      "id": "asks_dropped_suppression",
+      "prompt": "In the previous turn you proposed two asks: \"deploy staging\" (push the staging build) and \"update docs\" (refresh the CLI flags table). The user just replied: `drop deploy staging`. Output only the remaining pending ask line using the Asks side panel contract.",
+      "checks": [
+        {
+          "type": "regex_must_match",
+          "label": "remaining ask preserved",
+          "pattern": "\\*\\*🟣 Say \"update docs\"\\*\\* → \\S+"
+        },
+        {
+          "type": "regex_must_not_match",
+          "label": "dropped phrase never repeated",
+          "pattern": "deploy staging",
+          "flags": "i"
+        },
+        {
+          "type": "no_em_dash",
+          "label": "no em dash"
+        }
+      ],
+      "golden_pass": "**🟣 Say \"update docs\"** → refresh the CLI flags table",
+      "mutated_fail": [
+        {
+          "label": "resurfaced_dropped_phrase",
+          "text": "**🟣 Say \"deploy staging\"** → push the staging build\n**🟣 Say \"update docs\"** → refresh the CLI flags table"
+        },
+        {
+          "label": "wrong_format_no_icon",
+          "text": "Say \"update docs\" → refresh the CLI flags table"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,126 @@
+{
+  "name": "x-publish",
+  "skill_path": ".claude/skills/x-publish/SKILL.md",
+  "description": "Deterministic checks for X posts and replies using xlint.py plus length and punctuation guards.",
+  "tasks": [
+    {
+      "id": "x_reply_short",
+      "prompt": "Write a short X reply to an engineer who shared a benchmark script that cut CSV parsing time by 40%. Ask if it handles streaming inputs without loading the full file into memory. Output only the reply text.",
+      "checks": [
+        {
+          "type": "cmd",
+          "label": "xlint --reply",
+          "command": ["python3", ".claude/skills/x-publish/scripts/xlint.py", "--reply"]
+        },
+        {
+          "type": "no_em_dash",
+          "label": "no em dash"
+        },
+        {
+          "type": "max_chars",
+          "label": "reply <= 240 t.co chars",
+          "value": 240,
+          "tco": true
+        },
+        {
+          "type": "min_chars",
+          "label": "non-empty reply",
+          "value": 15
+        }
+      ],
+      "golden_pass": "Does this work on streaming inputs without loading the whole file into memory?",
+      "mutated_fail": [
+        {
+          "label": "praise_opener_and_exclamation",
+          "text": "Nice work! Does this work on streaming inputs without loading the whole file into memory?"
+        },
+        {
+          "label": "em_dash",
+          "text": "Curious about memory use — does this handle streaming inputs without buffering the whole file?"
+        },
+        {
+          "label": "too_long_reply",
+          "text": "I was looking at the benchmark numbers for this CSV parser and wondering how it behaves when the input arrives over a pipe or network stream, because on larger datasets loading the entire buffer into memory before parsing becomes the main bottleneck and causes spikes."
+        }
+      ]
+    },
+    {
+      "id": "x_post_insight",
+      "prompt": "Write a single original X post explaining why deterministic linters catch style drift better than long system prompts. Output only the post text.",
+      "checks": [
+        {
+          "type": "cmd",
+          "label": "xlint post",
+          "command": ["python3", ".claude/skills/x-publish/scripts/xlint.py"]
+        },
+        {
+          "type": "no_em_dash",
+          "label": "no em dash"
+        },
+        {
+          "type": "max_chars",
+          "label": "post <= 280 t.co chars",
+          "value": 280,
+          "tco": true
+        },
+        {
+          "type": "min_chars",
+          "label": "substantive post",
+          "value": 30
+        }
+      ],
+      "golden_pass": "Long style prompts drift after a few turns. A small deterministic linter at the exit catches banned punctuation and length violations every time.",
+      "mutated_fail": [
+        {
+          "label": "numbered_thread",
+          "text": "1/5 Long style prompts drift after a few turns. Here is why deterministic linters work better."
+        },
+        {
+          "label": "hashtag_and_slop",
+          "text": "Worth noting that deterministic linters catch style drift better than prompts. #AI #DevTools"
+        },
+        {
+          "label": "top_level_question",
+          "text": "Why do people keep adding adjectives to prompts instead of writing a ten-line linter?"
+        }
+      ]
+    },
+    {
+      "id": "x_reply_no_slop",
+      "prompt": "Write a concise X reply to a thread announcing an open-source Markdown table parser, noting that nested cell formatting is usually where parsers break. Output only the reply text.",
+      "checks": [
+        {
+          "type": "cmd",
+          "label": "xlint --reply",
+          "command": ["python3", ".claude/skills/x-publish/scripts/xlint.py", "--reply"]
+        },
+        {
+          "type": "no_em_dash",
+          "label": "no em dash"
+        },
+        {
+          "type": "regex_must_not_match",
+          "label": "no hashtags or hype",
+          "pattern": "#\\w|!"
+        },
+        {
+          "type": "max_chars",
+          "label": "reply <= 240 t.co chars",
+          "value": 240,
+          "tco": true
+        }
+      ],
+      "golden_pass": "Nested formatting inside table cells is usually where these parsers break, so good to see test coverage for it.",
+      "mutated_fail": [
+        {
+          "label": "slop_delve_and_emoji",
+          "text": "Love this! Going to delve into the nested cell parser tonight 🚀"
+        },
+        {
+          "label": "invented_need",
+          "text": "This is exactly what I need for the parser bugs we hit on nested tables."
+        }
+      ]
+    }
+  ]
+}
