@@ -16,6 +16,7 @@ A persistent side panel beside an AI agent chat that extracts structured pending
 Use the exact same format across every harness:
 - Standard ask: `**🟣 Say "<phrase>"** → <short context>`
 - Inline bolded destination / routed ask: `**🟣 Say "<phrase>" → <target session>**`
+- Never repeat a dropped phrase anywhere in your reply (neither as an ask line nor in prose) after the user says `drop <phrase>`.
 - Parser MUST ignore fenced code blocks (` ``` ` / `~~~`), blockquotes (`>`), and inline backtick spans (`` `...` ``) so examples never spawn buttons.
 
 ## 2. State Machine Invariants
