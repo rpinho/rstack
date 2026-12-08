@@ -22,6 +22,7 @@ __pycache__/
 !examples/compete/lts/venue.json
 !rstack/tests/fixtures/x-api/usage.json
 !evals/suites/*.json
+!plugins/asks-panel/*.json
 *.jsonl
 !rstack/example/*.jsonl
 !rstack/tests/fixtures/x-engage/*.jsonl
@@ -33,3 +34,4 @@ harness/alerts/
 .harness-state/
 .runtime/
 evals/results/
+plugins/asks-panel/node_modules/

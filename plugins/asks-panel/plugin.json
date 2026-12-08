@@ -1,0 +1,5 @@
+{
+  "name": "asks-panel",
+  "description": "Portable Asks side panel (MCP App) for Google Antigravity App, Codex Desktop, and ChatGPT Desktop: turns pending agent approvals into one-click buttons with Send all, Earlier queue, routed-ask safety, and persistent dismiss.",
+  "version": "1.0.0"
+}
