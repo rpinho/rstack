@@ -15,6 +15,7 @@ import uuid
 
 import agy_quota
 import claude_cap
+import codex_quota
 import lane_registry
 import run_records
 import scratch
@@ -220,6 +221,9 @@ def attempt(name, lane, workdir, backend, model, runs, log, timeout):
     quota = rc != 0 and f'EXECUTOR_QUOTA {run_id}' in tail.splitlines()
     if quota:
         say(log, f'== plain quota {backend} {run_records.utc_now()}')
+        if backend == 'codex':
+            until = codex_quota.record(tail)
+            say(log, f'== plain codex-quota-recorded {until.isoformat(timespec="minutes")}')
     result = output.read_text(errors='replace') if output.is_file() else ''
     if backend != 'codex' and result:
         try:
@@ -262,6 +266,10 @@ def run(root, name, *, backend_only=None, once=False):
                 if backend == 'claude' and claude_cap.projection_main(95):
                     continue
                 if backend == 'codex':
+                    closed_until = codex_quota.closed()
+                    if closed_until:
+                        say(log, f'== plain codex-quota-skip {run_records.utc_now()} {name} until {closed_until.isoformat(timespec="minutes")}')
+                        continue
                     capped, reason = codex_budget_check(name, record=True)
                     if capped:
                         say(log, f'== plain codex-budget-cap {run_records.utc_now()} {name} {reason}')

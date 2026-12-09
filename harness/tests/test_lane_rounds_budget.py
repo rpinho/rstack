@@ -43,3 +43,40 @@ def test_codex_daily_lane_and_global_caps(tmp_path, monkeypatch):
     assert lane_rounds.codex_budget_check('proofaudit', record=True) == (False, '')
     capped_g, reason_g = lane_rounds.codex_budget_check('proofaudit', record=True)
     assert capped_g and 'global daily codex cap (3/3)' in reason_g
+
+
+def test_codex_quota_closed_auto_fails_over_to_claude(tmp_path, monkeypatch):
+    """When Codex quota is closed, lane_rounds skips Codex and rotates automatically to Claude."""
+    import datetime as dt
+    quota_file = tmp_path / 'codex-quota.json'
+    future = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=12)).isoformat(timespec='seconds')
+    quota_file.write_text(json.dumps({'until': future}) + '\n', encoding='utf-8')
+    monkeypatch.setenv('RH_CODEX_QUOTA', str(quota_file))
+    monkeypatch.setenv('RH_CODEX_BUDGET_PATH', str(tmp_path / 'budget.json'))
+    monkeypatch.setenv('RH_DISABLE_NOTIFY', '1')
+
+    root = tmp_path / 'rh'
+    lane = root / 'lanes' / 'demo'
+    wt = lane / 'worktree'
+    wt.mkdir(parents=True)
+    (lane / 'ROUNDS.json').write_text(json.dumps({
+        'chain': ['codex:gpt-6.2-sol', 'claude:claude-sonnet-5-5'],
+        'seconds': 60,
+        'idle_max': 120,
+        'timeout': 60,
+    }), encoding='utf-8')
+
+    monkeypatch.setattr(lane_rounds, 'active', lambda *_a, **_kw: True)
+    monkeypatch.setattr(lane_rounds.claude_cap, 'projection_main', lambda *_a, **_kw: False)
+    monkeypatch.setattr(lane_rounds.scratch, 'place', lambda p, **_kw: p)
+
+    called = []
+    def fake_attempt(name, lane_p, workdir, backend, model, runs, log, timeout):
+        called.append((backend, model))
+        return False, False
+
+    monkeypatch.setattr(lane_rounds, 'attempt', fake_attempt)
+    lane_rounds.run(root, 'demo', once=True)
+
+    assert called == [('claude', 'claude-sonnet-5-5')]
+    assert 'codex-quota-skip' in (lane / 'contrib.log').read_text(encoding='utf-8')
