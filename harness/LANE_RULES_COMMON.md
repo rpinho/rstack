@@ -29,13 +29,16 @@ Before relaunching, count this job's processes with `pgrep -f JOBNAME | wc -l` o
 **Log every run, win or not.** One line per run to this lane's `RESULTS.jsonl`:
 `log-result --ledger <lane>/RESULTS.jsonl --new yes|no --kind <kind> --what "<what changed and what came of it>" --link <path> --referee HOLDS|NONE`
 A passing verdict (HOLDS, ACCEPT, PASS) on a `--new yes` row also needs
-`--verdict "<text or file>"` answering three questions, each with the file, command, count or line
+`--verdict "<text or file>"` answering four targeted failure-mode questions, each with the file, command, count or line
 you checked: `CONTROLS:` did an assumption override what the controls show? `CONTRADICTING:` was
 data that contradicts the conclusion dropped or ignored? `LABELS:` was a label or annotation
-trusted without checking it against the raw data? An unsupported "no" is refused, because it is
+trusted without checking it against the raw data? `CLEAN_ROOM:` was the key step independently
+reproved or recomputed from the statement and raw public inputs alone, blind to the claimant's
+derivation and scripts? An unsupported "no" is refused, because it is
 the cheapest way to satisfy a rubric. Rows with `--referee NONE` or a failing verdict are
-unaffected. (BioBasicsBench failure modes, 11-06: these are what goes wrong, not arithmetic, and
-our own referee passed 98% of 528 claims.)
+unaffected. (BioBasicsBench failure modes, 11-06 + Alpöge App. B.6 clean-room reproof, 12-09.)
+
+**Parallelism with identical controls (Alpöge App. B.6, 12-09).** When fanning out parallel search workers on distant seeds, give every worker the exact same positive and negative control objects and require each to name its first unjustified step. Route claims around the claimant: assign targeted failure modes to blind reviewers, then clean-room reprove the surviving key step from the statement and raw inputs alone.
 `--new yes` only when something actually moved: a printed number beaten under the same definition
 and data, a stated open problem settled, a prediction tested on new data, or a shipped artefact
 that is better than the one before it. Reproductions, restricted variants you defined yourself and

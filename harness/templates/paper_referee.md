@@ -35,9 +35,12 @@ For every claim:
    - BLOCKED: you could not settle it. Name the one fact that would settle it in `needs`, and how to
      check it (a calculation, a source, or the question to ask the author) in `check`. Never use
      BLOCKED for a claim you could check but didn't.
-6. Before you write a verdict, answer the three questions in your notes, each with evidence:
+6. Before you write a verdict, name the first unjustified step (weakest assumption) in the claim and
+   answer the four targeted failure-mode questions in your notes, each with evidence:
    CONTROLS (did an assumption override what the paper's own inputs give?), CONTRADICTING (was
-   contradicting evidence dropped?), LABELS (was a label trusted without checking it against the page?).
+   contradicting evidence dropped?), LABELS (was a label trusted without checking it against the page?),
+   CLEAN_ROOM (did you independently reprove/recompute the key step from the statement and raw PDF alone,
+   blind to the hunter's derivation and scripts?).
 
 Output, exactly this JSON in {workdir}/verdict.json (no other keys; malformed files are discarded and
 the referee is run again, never repaired):

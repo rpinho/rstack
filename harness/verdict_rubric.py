@@ -29,6 +29,8 @@ CHECKS = (
      'was data that contradicts the conclusion dropped or ignored?'),
     ('LABELS',
      'was a label or annotation trusted without checking it against the raw data?'),
+    ('CLEAN_ROOM',
+     'was the key step independently reproved or recomputed from the statement and raw public inputs alone, without reusing the claimant\'s derivation or scripts?'),
 )
 
 # A referee verdict that counts as a pass. NONE and FAILS need no rubric: nothing is being claimed.

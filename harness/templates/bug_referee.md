@@ -32,9 +32,12 @@ For every claim:
      to check it (a command to run, or the question to ask the author) in `check`. Never use
      BLOCKED for a claim you could check but didn't.
    - There is no NOT REPRODUCED: it mixed those two.
-6. Before you write a verdict, answer the three questions in your notes, each with evidence:
+6. Before you write a verdict, name the first unjustified step (weakest assumption) in the claim and
+   answer the four targeted failure-mode questions in your notes, each with evidence:
    CONTROLS (did an assumption override what the controls show?), CONTRADICTING (was contradicting
-   data dropped?), LABELS (was a label trusted without checking it against the raw data?).
+   data dropped?), LABELS (was a label trusted without checking it against the raw data?),
+   CLEAN_ROOM (did you independently reproduce the bug from the statement and fresh repo alone,
+   blind to the hunter's scripts or derivation?).
 
 Output, exactly this JSON in {workdir}/verdict.json (no other keys; malformed files are discarded and
 the referee is run again, never repaired):
