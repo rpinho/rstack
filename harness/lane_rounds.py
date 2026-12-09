@@ -49,6 +49,98 @@ def quiet(lane):
     return expires is None or expires.tzinfo != timezone.utc or expires > datetime.now(timezone.utc)
 
 
+def dry_streak_exceeded(lane, limit=None):
+    """Refuse to burn rounds when the last `limit` RESULTS.jsonl rows all have new=false."""
+    if limit is None:
+        limit = int(os.environ.get('RH_MAX_DRY_STREAK', '3'))
+    if limit <= 0:
+        return False
+    results_path = lane / 'RESULTS.jsonl'
+    if not results_path.is_file():
+        return False
+    rows = []
+    try:
+        with results_path.open(encoding='utf-8', errors='replace') as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(obj, dict):
+                    rows.append(obj)
+    except OSError:
+        return False
+    if len(rows) < limit:
+        return False
+    return all(r.get('new') is False for r in rows[-limit:])
+
+
+def _budget_path():
+    custom = os.environ.get('RH_CODEX_BUDGET_PATH')
+    if custom:
+        return Path(custom)
+    return Path.home() / '.local/state/research-harness/codex-daily-budget.json'
+
+
+def _notify_cap(title, message):
+    if os.environ.get('RH_DISABLE_NOTIFY') == '1':
+        return
+    if shutil.which('osascript'):
+        script = f'display notification {json.dumps(message)} with title {json.dumps(title)}'
+        try:
+            subprocess.run(['osascript', '-e', script], check=False, timeout=5,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
+
+
+def codex_budget_check(name, *, record=False):
+    """Enforce per-lane and global daily Codex background round caps with alert."""
+    lane_cap = int(os.environ.get('RH_CODEX_LANE_DAILY_CAP', '6'))
+    global_cap = int(os.environ.get('RH_CODEX_GLOBAL_DAILY_CAP', '24'))
+    today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+    path = _budget_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = path.with_suffix('.lock')
+    with lock_path.open('a') as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        data = {'date': today, 'total': 0, 'by_lane': {}, 'alerted': False}
+        if path.is_file():
+            try:
+                loaded = json.loads(path.read_text(encoding='utf-8'))
+                if isinstance(loaded, dict) and loaded.get('date') == today:
+                    data = loaded
+                    data.setdefault('by_lane', {})
+                    data.setdefault('total', 0)
+                    data.setdefault('alerted', False)
+            except (ValueError, OSError):
+                pass
+        lane_count = int(data['by_lane'].get(name, 0))
+        total_count = int(data.get('total', 0))
+        if lane_cap > 0 and lane_count >= lane_cap:
+            reason = f'lane daily codex cap ({lane_count}/{lane_cap})'
+            if not data.get('alerted'):
+                data['alerted'] = True
+                path.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+                _notify_cap('Research Harness Codex Cap', f'{name}: {reason}')
+            return True, reason
+        if global_cap > 0 and total_count >= global_cap:
+            reason = f'global daily codex cap ({total_count}/{global_cap})'
+            if not data.get('alerted'):
+                data['alerted'] = True
+                path.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+                _notify_cap('Research Harness Codex Cap', reason)
+            return True, reason
+        if record:
+            data['by_lane'][name] = lane_count + 1
+            data['total'] = total_count + 1
+            path.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+        return False, ''
+
+
 def active(root, name, workdir):
     lanes = root / 'lanes'
     lane = lanes / name
@@ -158,6 +250,9 @@ def run(root, name, *, backend_only=None, once=False):
     with (lane / '.rounds.lock').open('a') as lock, (lane / 'contrib.log').open('a+b') as log:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         while active(root, name, workdir):
+            if dry_streak_exceeded(lane):
+                say(log, f'== plain dry-streak-stop {run_records.utc_now()} {name}')
+                return
             idle_round = True
             for backend, model in routes:
                 if not active(root, name, workdir):
@@ -166,6 +261,11 @@ def run(root, name, *, backend_only=None, once=False):
                     continue
                 if backend == 'claude' and claude_cap.projection_main(95):
                     continue
+                if backend == 'codex':
+                    capped, reason = codex_budget_check(name, record=True)
+                    if capped:
+                        say(log, f'== plain codex-budget-cap {run_records.utc_now()} {name} {reason}')
+                        continue
                 fallback, idle_round = attempt(name, lane, workdir, backend, model, runs, log, timeout)
                 if not fallback:
                     break
