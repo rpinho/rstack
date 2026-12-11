@@ -88,6 +88,10 @@ def record_reply(url, text, rh, reply_to, *, utc=None):
 
 def grok(kind, args, cfg):
     target = args.reply_to or 'post'
+    held = x_route.grok_quota_until()
+    if held:   # 12-11: Grok's posting-tool quota, not X's limit; nothing is pressed, the browser sends it
+        return browser(kind, target, 'grok', "Grok's posting-tool quota is in effect until {}; grok-post not run".format(
+            held.isoformat().replace('+00:00', 'Z')), grok_quota_until=held.isoformat())
     argv = [cfg['grok_post'], '--rh', args.rh, '--text-file', str(args.text_file)]
     argv += ['--reply-to', args.reply_to] if args.reply_to else ['--post']
     text = ''

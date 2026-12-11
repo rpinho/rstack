@@ -78,6 +78,48 @@ def rows(path=None):
     return out
 
 
+# 12-11 live: Grok's own posting tool has a quota ("you've hit the 24-hour rate limit of 20 posts for X's posting
+# tool"; "X's 24-hour posting limit won't reset until tomorrow, December 12, at 10:02 AM EST"). That is the Grok
+# route's limit, not the account's: the browser still posts. grok-post reports it after a press (exit 5, uncertain,
+# verify-absent is the way out for that one); every later send skips Grok until the reset and goes to the browser.
+GROK_QUOTA = re.compile(r"posting tool|24-hour (?:rate |posting )?limit|limit of \d+ posts", re.I)
+GROK_RESET = re.compile(r"(January|February|March|April|May|June|July|August|September|October|November|December)"
+                        r"\s+(\d{1,2}),?\s+(?:at\s+)?(\d{1,2}):(\d{2})\s*([AP]M)", re.I)
+
+
+def grok_quota_until(now=None, path=None):
+    """When Grok's posting-tool quota lifts, per the newest ledger row that reports it, if that is still ahead; else
+    None. A row with no stated reset holds for 24 h."""
+    from zoneinfo import ZoneInfo
+    now = now or dt.datetime.now(dt.timezone.utc)
+    until = []
+    for row in rows(path):
+        if (row.get('route') != 'grok' or row.get('ok') or row.get('grok_quota_until')
+                or not GROK_QUOTA.search(str(row.get('detail', '')))):
+            continue
+        try:
+            stamp = dt.datetime.fromisoformat(str(row['utc']).replace('Z', '+00:00'))
+        except (KeyError, ValueError):
+            continue
+        if not stamp.tzinfo or now - stamp > dt.timedelta(hours=24):
+            continue
+        end = stamp + dt.timedelta(hours=24)
+        found = GROK_RESET.search(str(row.get('detail', '')))
+        if found:
+            month, day, hour, minute, half = found.groups()
+            try:
+                local = dt.datetime.strptime('{} {} {} {}:{} {}'.format(stamp.year, month, day, hour, minute, half),
+                                             '%Y %B %d %I:%M %p').replace(tzinfo=ZoneInfo('America/New_York'))
+                if local < stamp - dt.timedelta(days=1):
+                    local = local.replace(year=local.year + 1)
+                end = local.astimezone(dt.timezone.utc)
+            except ValueError:
+                pass
+        until.append((stamp, end))
+    latest = max(until, default=None)   # Grok's newest word on the reset wins
+    return latest[1] if latest and latest[1] > now else None
+
+
 def reply_ready_at(now=None, path=None):
     """Use recent route attempts and engagement receipts, including browser replies."""
     import x_engage_log

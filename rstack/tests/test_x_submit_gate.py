@@ -1,5 +1,6 @@
 """x-submit-gate and x-route: Grok, then the API, then the browser, and every attempt logged."""
 import datetime as dt
+from zoneinfo import ZoneInfo
 import json
 from pathlib import Path
 import subprocess
@@ -267,6 +268,24 @@ def test_a_recent_reply_is_a_short_pause_not_a_wait(env, tmp_path):
                       grok=marked_grok(tmp_path))
     assert out.returncode == 0 and 'WAIT' not in out.stdout and rows[-1]['ok']
     assert (tmp_path / 'grok-called').exists()
+
+
+def test_groks_posting_tool_quota_sends_the_next_reply_to_the_browser(env, tmp_path):
+    """12-11 live: Grok's own posting tool ran out ("24-hour rate limit of 20 posts for X's posting tool ... won't
+    reset until ... 10:02 AM EST"). That is the Grok route's quota, not X's: later replies skip grok-post and the
+    browser may send them. The pressed one stays uncertain (verify-absent)."""
+    draft = tmp_path / 'd.txt'
+    draft.write_text('x')
+    later = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=3)).astimezone(ZoneInfo('America/New_York'))
+    said = ("grok-post: X did not take the post, per Grok: X's 24-hour posting limit won't reset until "
+            + later.strftime('%B %d, at %I:%M %p') + ' EST.')
+    ledger(env, dict(utc=ago(5), kind='reply', target='7654321', route='grok', ok=False, uncertain=True, detail=said))
+    out, rows = route(env, tmp_path, 'reply', '--rh', 'l/1', '--reply-to', 'https://x.com/a/status/1234567',
+                      '--text-file', str(draft), grok=marked_grok(tmp_path))
+    assert out.returncode == 10 and 'BROWSER ALLOWED' in out.stdout, out.stdout + out.stderr
+    assert not (tmp_path / 'grok-called').exists() and rows[-1]['grok_quota_until']
+    probe(env)
+    assert gate(env, REPLY) is None
 
 
 def test_browser_fallback_is_not_held_by_a_later_reply(env):

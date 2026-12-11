@@ -343,6 +343,8 @@ def grok_first(payload):
         return None
     if payload.get('media') or set(payload) - {'text', 'reply'}:
         return None   # Grok has no media path; quotes, polls and the rest stay on the API
+    if x_route.grok_quota_until():
+        return None   # 12-11: Grok's posting-tool quota is in effect; the API path posts it
     row, message = check(root_path(), 'xr-grok', payload, claim=False)
     if not row:
         return None   # the API path reports the refusal
