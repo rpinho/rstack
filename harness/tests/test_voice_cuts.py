@@ -146,7 +146,7 @@ def test_names_and_addresses_are_facts_not_phrasing():
     orig = vc.bank_line
     vc.bank_line = lambda b, n, i: ({1: 'Sorry my bad.', 2: 'thank you.', 3: "It's just that it's at the end."}[i], None)
     try:
-        ok, _ = vc.check("Sorry my bad, it's at 646 Virginia St #202, Dunedin, FL 34698. Thank you",
+        ok, _ = vc.check("Sorry my bad, it's at 12 Example Ave #3, Springfield, ZZ 00000. Thank you",
                          'corpus:1\ncorpus:2\ncorpus:3', banks=banks)
         bad, _ = vc.check('we would greatly appreciate a quick update on the overall timeline for this request',
                           'corpus:1\ncorpus:2', banks=banks)

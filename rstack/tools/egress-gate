@@ -233,7 +233,7 @@ def hits_in(text, pats, path=None):
                 if card_off or card_in_number_run(text, m):
                     continue
                 digits = re.sub(r'\D', '', m.group(0))
-                # one repeated digit (0000 0000 ...) is filler; 4111 1111 1111 1111 is a card
+                # one repeated digit (0000 0000 ...) is filler; the Visa test number (4111 then twelve 1s) is a card
                 if not (13 <= len(digits) <= 19 and luhn(digits)) or len(set(digits)) < 2:
                     continue
             if label == 'credential':
