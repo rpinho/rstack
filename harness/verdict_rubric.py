@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Three questions a referee has to answer, with evidence, before its pass counts.
+"""Four questions a referee has to answer, with evidence, before its pass counts.
 
 Why (2026-11-06, from OpenAI's BioBasicsBench failure modes). The failures that matter are not
 arithmetic. They are an assumption quietly outranking the controls, data that disagrees being
@@ -12,6 +12,8 @@ So a verdict now has to say:
   CONTROLS:     did an assumption override what the controls show?
   CONTRADICTING: was data that contradicts the conclusion dropped or ignored?
   LABELS:       was a label or annotation trusted without checking it against the raw data?
+  CLEAN_ROOM:   was the key step reproved from the statement and raw inputs alone, blind to the
+                claimant's derivation and scripts? (Added 12-09, Alpoge App. B.6.)
 
 Each answered with EVIDENCE, not with "no". An unsupported "no" is the exact move the three
 questions exist to stop, so a bare yes/no fails and the message says so. Evidence means something

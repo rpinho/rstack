@@ -12,11 +12,12 @@ Before relaunching, count this job's processes with `pgrep -f JOBNAME | wc -l` o
 
 Do not publish, push, post, upload or contact anyone without task authorization. Outreach requires draft review, lint and exact-byte approval. Data-use restrictions and source licenses apply even to public downloads. Never include secrets, personal state or private challenge data in publishable artifacts.
 
-Whenever you referee or review a result, yours or anyone's, answer these three in the verdict, each with the file, command, count or line you checked. An unsupported "no" fails the check.
+Whenever you referee or review a result, yours or anyone's, answer these four in the verdict, each with the file, command, count or line you checked. An unsupported "no" fails the check.
 
 - `CONTROLS:` did an assumption override what the controls show?
 - `CONTRADICTING:` was data that contradicts the conclusion dropped or ignored?
 - `LABELS:` was a label or annotation trusted without checking it against the raw data?
+- `CLEAN_ROOM:` was the key step reproved or recomputed from the statement and raw public inputs alone, blind to the claimant's derivation and scripts?
 
 Deliver `REPORT.md` with the result and verification status, reproduction commands, sources, limitations and next steps. Keep results small enough to review. Move superseded user files to reversible storage rather than destroying them.
 

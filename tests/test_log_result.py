@@ -13,7 +13,8 @@ import pytest
 
 RUBRIC = ("CONTROLS: controls in runs/ctrl.json rule it out, 3 of 3 agree. "
           "CONTRADICTING: none dropped; all 12 rows in data/all.csv kept. "
-          "LABELS: re-derived from raw/labels.tsv, 12 of 12 match.")
+          "LABELS: re-derived from raw/labels.tsv, 12 of 12 match. "
+          "CLEAN_ROOM: recomputed in repro/clean.py from raw/labels.tsv, diff 0.")
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('lr', ROOT / 'harness/tools/lane-yield/log_result.py')

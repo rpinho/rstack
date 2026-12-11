@@ -249,7 +249,7 @@ def review(receipt, spec_text, workdir, roles_file=None):
     prompt = ('You grade a finished job. Read its spec and its REPORT.md below, and check the work dir {} if you '
               'need to. Answer on the first line with exactly one word: PASS (it shipped what the spec asked), '
               'PARTIAL (some of it) or FAIL (not usable), then explain why. Include CONTROLS, CONTRADICTING, '
-              'and LABELS with the file, command, count or line you checked for each.\n\n--- SPEC ---\n{}\n\n'
+              'LABELS and CLEAN_ROOM with the file, command, count or line you checked for each.\n\n--- SPEC ---\n{}\n\n'
               '--- REPORT.md ---\n{}\n').format(workdir, (spec_text or '')[:12000], report)
     text, rc = ask(pick, prompt, workdir, receipt.get('job', '') + '-grade')
     if text is None:
