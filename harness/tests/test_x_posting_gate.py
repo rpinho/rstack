@@ -17,23 +17,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import outreach
 import rh
 import x_gate
-import x_route
 from test_outreach import cli
 
 @pytest.fixture(autouse=True)
 def _legacy_one_post_quota(monkeypatch):
     """No gap and no daily cap in most tests (both are tested explicitly; 11-28 cap is 1 a day by default)."""
-    monkeypatch.setenv('RH_X_MIN_GAP_MINUTES', '0')
-    monkeypatch.setenv('RH_X_ORIGINALS_PER_DAY', '0')
-
-
-@pytest.fixture(autouse=True)
-def _before_the_reply_rules(monkeypatch):
-    """These tests predate reply spacing and per-round reply approval (11-08) and post replies
-    back to back under the standing approval; test_x_growth.py tests those rules' defaults."""
-    defaults = outreach.x_defaults
-    monkeypatch.setattr(outreach, 'x_defaults', lambda: dict(
-        defaults(), x_reply_gap_minutes=0, x_reply_human_approval=False))
 
 
 HARNESS = Path(rh.__file__).resolve().parent
@@ -300,8 +288,8 @@ def test_replied_registry_rechecked_after_approval(local):
     assert hook_pipe(local, event('bash'))['hookSpecificOutput']['permissionDecision'] == 'deny'
 
 
-def test_no_daily_limit_at_posting_gate_when_the_cap_is_off(local):
-    """RH_X_ORIGINALS_PER_DAY=0 (this file's default) turns the 11-28 daily cap off; then a 4th original passes."""
+def test_no_daily_limit_at_posting_gate(local):
+    """12-11: no daily cap on originals; a 4th original passes."""
     approve(local, channel='x_post', text='A checked certificate is ready.')
     other = local / 'lanes/other'
     other.mkdir()
@@ -310,22 +298,6 @@ def test_no_daily_limit_at_posting_gate_when_the_cap_is_off(local):
         rh.append(other / 'OUTREACH.jsonl', dict(id='past{}'.format(n), lane='other', channel='x_post',
                                                  text='A previous original {}.'.format(n), status='sent', sent={'utc': stamp}))
     assert hook_pipe(local, event('bash', payload('A checked certificate is ready.', None))) is None
-
-
-@pytest.mark.parametrize('gap, refused', [('', False), ('120', True), ('30', False), ('0', False)])
-def test_posting_gate_honours_the_gap_override(local, monkeypatch, gap, refused):
-    """11-17: the xr gate must apply RH_X_MIN_GAP_MINUTES the way lint and approve do (default 5 min since 11-27)."""
-    approve(local, channel='x_post', text='A checked certificate is ready.')
-    other = local / 'lanes/other'
-    other.mkdir()
-    hour_ago = (dt.datetime.now(outreach.UTC) - dt.timedelta(minutes=60)).isoformat()
-    rh.append(other / 'OUTREACH.jsonl', dict(id='past', lane='other', channel='x_post', text='A previous original.',
-                                             status='sent', sent={'utc': hour_ago}))
-    monkeypatch.setenv('RH_X_MIN_GAP_MINUTES', gap)
-    run = xr_pipe(local, payload('A checked certificate is ready.', None))
-    assert Path(os.environ['XURL_TEST_RECORD']).exists() == (not refused), run.stderr
-    if refused:
-        assert 'within 120 min of another original: other/past' in run.stderr
 
 
 def test_one_approval_cannot_be_reused(local):
@@ -402,30 +374,6 @@ def test_browser_nonposting_paths_unchanged(local, summary):
 @pytest.mark.parametrize('summary', ['Post a reply on Twitter', 'Click Reply to submit on x.com', 'Send the reply on X', 'Posting a reply on X'])
 def test_browser_reply_wording(local, summary):
     assert hook_pipe(local, event('browser', summary=summary))['hookSpecificOutput']['permissionDecision'] == 'deny'
-
-
-@pytest.mark.parametrize('kind,path,body', [
-    ('like', '/2/users/1/likes', {'tweet_id': '12345'}),
-    ('follow', '/2/users/1/following', {'target_user_id': '42'}),
-    ('dm', '/2/dm_conversations/with/42/messages', {'text': 'fixture'}),
-])
-def test_xr_engagement_sends_require_local_evidence(local, monkeypatch, kind, path, body):
-    engage = local / 'engage'
-    engage.mkdir()
-    monkeypatch.setenv('X_ENGAGE_DIR', str(engage))
-    monkeypatch.setenv('X_ENGAGE_LOG', str(engage / 'log.jsonl'))
-    monkeypatch.setenv('X_HOT_STATE', str(engage / 'hot'))
-    monkeypatch.setenv('X_ROUTE_LEDGER', str(engage / 'routes.jsonl'))
-    monkeypatch.setenv('RH_X_GATE', 'warn')  # tweet reach mode cannot override an engagement hard line
-    words = ['-X', 'POST', path, '-d', json.dumps(body)]
-    assert x_gate.wrapper(words) == 2
-    assert not Path(os.environ['XURL_TEST_RECORD']).exists()
-    row, = (json.loads(line) for line in (engage / 'log.jsonl').read_text().splitlines())
-    assert row['action'] == kind + '_refused'
-    (engage / 'mentions.jsonl').write_text(json.dumps({'id': '12345', 'from': 'someone', 'author_id': '42'}) + '\n')
-    assert x_gate.wrapper(words) == 0
-    assert Path(os.environ['XURL_TEST_RECORD']).exists()
-    assert logs() == []
 
 
 @pytest.mark.parametrize('words', [['-X', 'DELETE', '/2/tweets/12345'], ['-X', 'POST', '/2/users/1/blocking'], ['-X', 'POST', '/2/users/1/bookmarks']])
@@ -579,17 +527,6 @@ def test_xr_sends_a_text_reply_through_grok_first(local, tmp_path, monkeypatch):
     assert [(r['route'], r['ok']) for r in route_rows(tmp_path)] == [('grok', True)]
 
 
-def test_xr_holds_a_recent_reply_without_claiming_approval(local, tmp_path, monkeypatch):
-    row = approve(local)
-    grok = grok_stub(tmp_path, monkeypatch, 0)
-    x_route.log('reply', '54321', 'grok', True)
-    run = xr_pipe(local, payload(), 'enforce')
-    assert run.returncode == 11 and 'three minutes between X replies' in run.stderr
-    assert not grok.exists() and not Path(os.environ['XURL_TEST_RECORD']).exists()
-    after = outreach.current(local / 'lanes/test', rh)[row['id']]
-    assert after['status'] == 'approved' and not after.get('gate_attempt')
-
-
 def test_xr_falls_back_to_the_api_only_when_grok_sent_nothing(local, tmp_path, monkeypatch):
     approve(local)
     grok_stub(tmp_path, monkeypatch, 3, 'grok-post: timeout')
@@ -653,34 +590,3 @@ def test_a_stale_bash_claim_with_no_post_in_the_xurl_ledger_is_released(local, m
     assert hook_pipe(local, event('bash', payload(text + ' Again.', '112')))['hookSpecificOutput']['permissionDecision'] == 'deny'
 
 
-def test_second_original_in_one_et_day_is_refused_at_the_posting_gate(local, monkeypatch):
-    """11-28 Ricardo, "replies first": 1 original per ET day again, enforced where xr posts too."""
-    monkeypatch.delenv('RH_X_ORIGINALS_PER_DAY')
-    approve(local, channel='x_post', text='A checked certificate is ready.')
-    other = local / 'lanes/other'
-    other.mkdir()
-    stamp = (dt.datetime.now(outreach.UTC) - dt.timedelta(minutes=1)).isoformat()
-    rh.append(other / 'OUTREACH.jsonl', dict(id='past', lane='other', channel='x_post', text='A previous original.',
-                                             status='sent', sent={'utc': stamp}))
-    result = hook_pipe(local, event('bash', payload('A checked certificate is ready.', None)))
-    assert result['hookSpecificOutput']['permissionDecision'] == 'deny' and 'already posted today' in str(result)
-
-
-def test_the_daily_budget_waits_before_xurl_and_leaves_the_approval_unused(local, monkeypatch):
-    """11-29: at the budget xr prints WAIT and exits 11 before grok-post or the API; no gate_attempt, the same
-    approved row posts once the window has room."""
-    monkeypatch.setenv('RH_X_DAILY_WRITES', '2')
-    stamp = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=4)).isoformat()
-    ledger = x_route.ledger_path()
-    ledger.parent.mkdir(parents=True, exist_ok=True)
-    for target in ('11111', '22222'):
-        rh.append(ledger, dict(utc=stamp, kind='reply', target=target, route='grok', ok=True))
-    row = approve(local)
-    run = xr_pipe(local, payload())
-    assert run.returncode == 11 and 'WAIT until' in run.stderr and '2/2' in run.stderr
-    assert not Path(os.environ['XURL_TEST_RECORD']).exists()
-    assert 'gate_attempt' not in outreach.current(local / 'lanes/test', rh)[row['id']]
-    monkeypatch.setenv('RH_X_DAILY_WRITES', '3')
-    run = xr_pipe(local, payload())
-    assert run.returncode == 0, run.stderr
-    assert outreach.current(local / 'lanes/test', rh)[row['id']]['status'] == 'sent'

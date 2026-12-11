@@ -405,14 +405,8 @@ def _wrapper(words, guards):
                 piped = sys.stdin.read()
             payload = payload_of(words, Path.cwd(), stdin=piped)
             target = (payload.get('reply') or {}).get('in_reply_to_tweet_id')
-            if target:
-                wait = guards.enter_context(x_route.reply_send(target, stream=sys.stderr))
-                if wait is not None:
-                    return wait
-            import x_budget   # 11-29: one daily write budget, before grok-post or the API; claims nothing
-            done = x_budget.gate('reply' if target else 'post', target or 'post', sys.stderr)
-            if done is not None:
-                return done
+            if target:   # serialized, with a short pause slept in place (12-11: no WAIT, no daily budget)
+                guards.enter_context(x_route.reply_send(target, stream=sys.stderr))
             done = grok_first(payload)
             if done is not None:
                 return done

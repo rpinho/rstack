@@ -16,8 +16,8 @@ ET = ZoneInfo('America/New_York')
 ACCOUNT = 'rpinho_sci'
 FIXED_HANDLES = ('GuillaumeAIinSF', '1337isnot1337', 'Rob1Ham', 'majdiflow', 'exitcode0dev',
                  'Polymarket', 'LeftToSolve')   # 11-28 "replies first": viral AI-math threads; reply, not quote
-# 11-28 (general 1128k, Ricardo: "a fast reply to a new post is the move"): a NEW post by a priority account skips the
-# 1-per-person-per-24h cap; one reply per post still holds through the post-ID dedupe. X_HOT_PRIORITY overrides the list.
+# 12-11 (Ricardo via general, "We have so many gates"): no daily queue cap and no one-per-person-per-24h cap; one reply
+# per post still holds through the post-ID dedupe.
 WATCH_TOP = 30   # REPLY-EARLY handles watched (was 15)
 HANDLE = r'[A-Za-z0-9_]{1,15}'
 POST_ID = r'[0-9]{15,20}'
@@ -30,7 +30,6 @@ RELEVANT = re.compile(
     r'\b(?:AI[- ]?math(?:ematics)?|lean(?:\s*4)?|mathlib|formali[sz]\w*|'
     r'theorems?|proofs?|conjectures?|erd[őöo]s|open[- ]problems?|'
     r'agents?\s+(?:for|in)\s+science|AI[- ](?:for[- ]science|scientists?)|autoresearch)\b', re.I)
-DAILY_LIMIT = 20
 
 
 def timestamp(value):
@@ -136,22 +135,6 @@ def answer_rows(raw):
     return rows
 
 
-def replies_since(log, since, now):
-    for row in json_rows(log):
-        when = timestamp(row.get('utc'))
-        if row.get('action') != 'reply' or not when or not when.tzinfo or not since <= when <= now:
-            continue
-        for key in ('in_reply_to', 'target_url'):
-            match = POST_URL.fullmatch(str(row.get(key, '')))
-            if match and match[1].casefold() != ACCOUNT:
-                yield match[1].casefold()
-                break
-        else:
-            author = str(row.get('author', '')).lstrip('@')
-            if re.fullmatch(HANDLE, author):
-                yield author.casefold()
-
-
 class Watch:
     def __init__(self, args, now):
         self.engage = Path(os.environ.get('X_ENGAGE_DIR') or '~/.local/share/x-engage').expanduser()
@@ -159,7 +142,6 @@ class Watch:
         self.drafts = self.engage / 'REPLY_DRAFTS.md'
         self.now = now
         self.since = now - timedelta(minutes=args.window_min)
-        self.day = now.astimezone(ET).date()
         self.dry_run = args.dry_run
         self.record = dict(utc=utc(now), dry_run=self.dry_run, decisions=[])
 
@@ -219,10 +201,6 @@ class Watch:
                 stream.write(f'\n\n## HOT {utc(self.now)} @{author} {url}\nStatus: hot\n\n{quoted}\n')
             append(self.state / 'hot.jsonl', dict(post_id=ident, author=author, url=url, queued_utc=utc(self.now)))
 
-    def on_day(self, value):
-        when = timestamp(value)
-        return bool(when and when.tzinfo and when.astimezone(ET).date() == self.day)
-
     def posts(self, rows, handles):
         hot = list(json_rows(text_at(self.state / 'hot.jsonl')))
         watched = {h.casefold() for h in handles}
@@ -233,15 +211,6 @@ class Watch:
         mentions = set(IDS.findall(text_at(self.engage / 'mentions.jsonl')))
         push_log = self.state / 'mentions.jsonl'
         mentions.update(hot_ids | set(IDS.findall(text_at(push_log))))
-        since = self.now - timedelta(hours=24)
-        recent = set(replies_since(log, since, self.now))
-        priority = {h.strip().lstrip('@').casefold() for h in
-                    os.environ.get('X_HOT_PRIORITY', ','.join(FIXED_HANDLES)).split(',') if h.strip()}
-        for row in hot:
-            when = timestamp(row.get('queued_utc'))
-            if when and when.tzinfo and since <= when <= self.now:
-                recent.add(str(row.get('author', '')).casefold())
-        queued = sum(self.on_day(row.get('queued_utc')) for row in hot)
         for row in rows:
             if not isinstance(row, dict):
                 self.decision('x', '?', 'skip', 'invalid row')
@@ -279,10 +248,6 @@ class Watch:
                 reason = 'duplicate'
             elif not RELEVANT.search(text):
                 reason = 'irrelevant'
-            elif author.casefold() in recent and author.casefold() not in priority:
-                reason = 'author cap'
-            elif queued >= DAILY_LIMIT:
-                reason = 'ET day cap'
 
             if reason:
                 self.decision('x', ident if re.fullmatch(POST_ID, ident) else '?', 'skip', reason)
@@ -296,10 +261,8 @@ class Watch:
                     self.notify(f'@{author} replied to or mentioned @{ACCOUNT}: {url}', 'X reply or mention')
             else:
                 self.decision('x', ident, 'queue')
-                queued += 1
                 seen.add(ident)
                 mentions.add(ident)
-                recent.add(author.casefold())
                 if not self.dry_run:
                     self.append_draft(ident, author, url, text)
 
@@ -356,8 +319,6 @@ class Watch:
             return
         path = self.state / 'review.jsonl'
         starts = list(json_rows(text_at(path)))
-        if sum(self.on_day(row.get('utc')) for row in starts) >= DAILY_LIMIT:
-            return
         pending = set(PENDING.findall(text_at(self.drafts))) - self.acted_ids()
         pending.difference_update(row.get('post_id') for row in starts)
         # Only start one detached reviewer. A normal review can take all pending HOT blocks.

@@ -1,6 +1,5 @@
 """x-submit-gate and x-route: Grok, then the API, then the browser, and every attempt logged."""
 import datetime as dt
-import fcntl
 import json
 from pathlib import Path
 import subprocess
@@ -257,59 +256,24 @@ def test_grok_failure_opens_the_browser_only_when_nothing_was_sent(env, tmp_path
     assert allowed == (expect == 10)
 
 
-def test_reply_spacing_waits_instead_of_using_the_browser(env, tmp_path):
+def test_a_recent_reply_is_a_short_pause_not_a_wait(env, tmp_path):
+    """12-11 (Ricardo via general, "We have so many gates"): no three-minute WAIT and no daily budget; a reply
+    within REPLY_GAP (20 s) of the last one sleeps out the rest and goes."""
     draft = tmp_path / 'd.txt'
     draft.write_text('x')
-    out, rows = route(env, tmp_path, 'reply', '--rh', 'l/1', '--reply-to', 'https://x.com/a/status/1234567',
-                      '--text-file', str(draft),
-                      grok='print("grok-post: rh X reach checks: x_reply within 4 min of another reply"); sys.exit(2)')
-    assert out.returncode == 11
+    stamp = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=19)).isoformat()
+    ledger(env, dict(utc=stamp, kind='reply', route='grok', target='7654321', ok=True))
+    out, rows = route(env, tmp_path, 'reply', '--rh', 'l/1', '--reply-to', '1234567', '--text-file', str(draft),
+                      grok=marked_grok(tmp_path))
+    assert out.returncode == 0 and 'WAIT' not in out.stdout and rows[-1]['ok']
+    assert (tmp_path / 'grok-called').exists()
 
 
-@pytest.mark.parametrize('via', ['grok', 'api', 'browser'])
-def test_three_minute_gap_waits_before_the_sender_and_can_retry(env, tmp_path, via):
-    draft = tmp_path / 'd.txt'
-    draft.write_text('x')
-    args = ('reply', '--rh', 'l/1', '--reply-to', '1234567', '--text-file', str(draft))
-    recent = ago(1)
-    if via in ('grok', 'api'):
-        ledger(env, dict(utc=recent, kind='reply', route=via, target='7654321', ok=True))
-        active = Path(env['RSTACK_STATE_DIR']) / 'x-route.jsonl'
-    else:
-        active = Path(env['X_ENGAGE_DIR']) / 'log.jsonl'
-        active.write_text(json.dumps(dict(utc=recent, action='reply', via=via)) + '\n')
-    out, rows = route(env, tmp_path, *args, grok=marked_grok(tmp_path))
-    assert out.returncode == 11 and 'WAIT until' in out.stdout
-    until = dt.datetime.fromisoformat(rows[-1]['wait_until'].replace('Z', '+00:00'))
-    assert until == dt.datetime.fromisoformat(recent) + dt.timedelta(minutes=3)
-    assert rows[-1]['route'] == 'spacing' and rows[-1]['rh'] == 'l/1'
-    assert not (tmp_path / 'grok-called').exists()
-    probe(env)
-    assert 'does not get around a wait' in gate(env, REPLY)
-    activity = active.read_text().replace(recent, ago(3))
-    active.write_text(activity)
-    out, rows = route(env, tmp_path, *args, grok=marked_grok(tmp_path))
-    assert out.returncode == 0 and rows[-1]['ok']
-
-
-def test_browser_fallback_waits_if_a_reply_went_out_after_the_grok_failure(env):
+def test_browser_fallback_is_not_held_by_a_later_reply(env):
     probe(env)
     ledger(env, dict(utc=ago(2), kind='reply', target='1234567', route='grok', ok=False),
            dict(utc=ago(1), kind='reply', target='7654321', route='grok', ok=True))
-    assert 'three minutes between X replies' in gate(env, REPLY)
-
-
-def test_another_inflight_reply_waits_before_grok(env, tmp_path):
-    draft = tmp_path / 'd.txt'
-    draft.write_text('x')
-    lock = Path(env['RSTACK_STATE_DIR']) / 'x-route.jsonl.reply.lock'
-    lock.parent.mkdir()
-    with lock.open('a') as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX)
-        out, rows = route(env, tmp_path, 'reply', '--rh', 'l/1', '--reply-to', '1234567',
-                          '--text-file', str(draft), grok=marked_grok(tmp_path))
-    assert out.returncode == 11 and 'another reply is in progress' in out.stdout
-    assert rows[-1]['wait'] and not (tmp_path / 'grok-called').exists()
+    assert gate(env, REPLY) is None
 
 
 def test_like_goes_through_the_api_as_the_posting_account(env, tmp_path):
@@ -461,32 +425,9 @@ def test_a_post_is_matched_by_its_approved_text(env, tmp_path):
     assert out.returncode == 4
 
 
-# The daily write budget (11-29): x-route stops before grok-post, exit 11, and leaves the approval alone.
-
-def budget_env(env, n):
-    return dict(env, RH_X_DAILY_WRITES=str(n))
-
-
 def marked_grok(tmp_path):
     return 'open({!r}, "a").write("called")\nprint("Verified: https://x.com/example_sci/status/99")'.format(
         str(tmp_path / 'grok-called'))
-
-
-def test_the_budget_stops_a_reply_before_grok_and_the_same_row_posts_later(env, tmp_path):
-    draft = tmp_path / 'd.txt'
-    draft.write_text('x')
-    args = ('reply', '--rh', 'l/1', '--reply-to', 'https://x.com/a/status/1234567', '--text-file', str(draft))
-    recent = [dict(id=str(i), text='t', created_at='2099-01-01T00:00:00.000Z') for i in range(2)]
-    out, rows = route(budget_env(env, 2), tmp_path, *args, grok=marked_grok(tmp_path), xr=timeline(*recent))
-    assert out.returncode == 11 and 'WAIT until' in out.stdout and '2/2' in out.stdout, out.stdout + out.stderr
-    assert not (tmp_path / 'grok-called').exists()
-    assert rows[-1] == dict(rows[-1], route='budget', ok=False, kind='reply') and rows[-1]['wait_until']
-    probe(env)
-    assert gate(env, REPLY)                                      # the wait does not open the browser
-    # the window has room later (nothing counted); the same arguments post, nothing else was needed
-    (Path(env['RSTACK_STATE_DIR']) / 'x-budget-cache.json').unlink()
-    out, rows = route(budget_env(env, 2), tmp_path, *args, grok=marked_grok(tmp_path), xr=timeline(OLD))
-    assert out.returncode == 0 and (tmp_path / 'grok-called').exists() and rows[-1]['route'] == 'grok'
 
 
 def test_grok_post_exit_11_is_a_wait_with_groks_reset_time(env, tmp_path):
@@ -501,8 +442,3 @@ def test_grok_post_exit_11_is_a_wait_with_groks_reset_time(env, tmp_path):
     assert gate(env, REPLY)
 
 
-def test_status_reads_without_posting(env, tmp_path):
-    out, rows = route(budget_env(env, 5), tmp_path, '--status', xr=timeline(OLD, RECENT))
-    body = json.loads(out.stdout)
-    assert out.returncode == 0 and body['count'] == 1 and body['budget'] == 5 and body['over'] is False
-    assert rows == []

@@ -1,5 +1,4 @@
 """Exercise the watcher's CLI with synthetic source responses and fake side effects."""
-from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
@@ -124,7 +123,7 @@ def test_single_grok_query_and_fresh_post_queues_once(watch, deco):
     watch.run()
     watch.review_call(1)
     [[*opts, query]] = watch.calls('grok')
-    assert opts == ['--host', 'm5', '--timeout', '120']
+    assert opts == ['--host', 'm5', '--timeout', '240']
     assert '2026-11-28T14:45:00Z through ' + NOW in query
     assert query.count('@Rob1Ham') == 1 and '@Alpha' in query and '@ALPHA' not in query
     assert '@target26' in query and '@target27' not in query and '@otherHandle' not in query
@@ -142,7 +141,7 @@ def test_single_grok_query_and_fresh_post_queues_once(watch, deco):
     assert watch.calls('notify') == []
 
 
-def test_invalid_irrelevant_seen_and_recent_author_rows_are_skipped(watch):
+def test_invalid_irrelevant_and_seen_rows_are_skipped(watch):
     (watch.engage / 'replied.json').write_text(json.dumps([pid(4)]))
     write_rows(watch.engage / 'log.jsonl',
                dict(action='like', target_url=post(5)['url']),
@@ -155,53 +154,37 @@ def test_invalid_irrelevant_seen_and_recent_author_rows_are_skipped(watch):
     invalid_time = post(10)
     del invalid_time['created_at']
     watch.grok([post(1, created=OLD), post(2, created=FUTURE), post(3, text='A nice walk.'),
-                post(4), post(5), post(6), post(7), post(8, author='Majdiflow'),
-                post(9, author='exitcode0dev'), invalid_time, dict(post(11), post_id='123'),
-                post(12, author='Rob1Ham'), post(13, created='yesterday'), post(14, created='2026-11-28T14:53:00'),
+                post(4), post(5), post(6), post(7), invalid_time, dict(post(11), post_id='123'),
+                post(13, created='yesterday'), post(14, created='2026-11-28T14:53:00'),
                 post(15, author='unlisted'), dict(post(16), url=post(17)['url']), None])
     watch.run()
     assert [row['reason'] for row in watch.run_log()['decisions']] == [
         'stale', 'future', 'irrelevant', 'duplicate', 'duplicate', 'duplicate', 'duplicate',
-        'author cap', 'author cap', 'invalid created_at', 'invalid post_id', 'author cap',
+        'invalid created_at', 'invalid post_id',
         'invalid created_at', 'invalid created_at', 'outside watchlist', 'invalid permalink', 'invalid row']
     assert '## HOT' not in watch.drafts.read_text()
     assert not watch.calls('pgrep') and not watch.calls('review') and not watch.calls('notify')
 
 
-def test_24_hours_and_freshness_window_are_inclusive(watch):
-    started = datetime.fromisoformat(NOW.replace('Z', '+00:00'))
-    at_cap = (started - timedelta(hours=24)).isoformat()
-    beyond_cap = (started - timedelta(hours=24, seconds=1)).isoformat()
-    write_rows(watch.engage / 'log.jsonl',
-               dict(action='reply', utc=at_cap, target_url=post(90, 'Rob1Ham')['url']),
-               dict(action='reply', utc=beyond_cap, target_url=post(91, 'Majdiflow')['url']))
+def test_freshness_window_is_inclusive_and_a_recent_reply_to_the_author_does_not_hold(watch):
+    """12-11 (Ricardo via general, "We have so many gates"): no one-per-person-per-24h cap."""
+    write_rows(watch.engage / 'log.jsonl', dict(action='reply', utc=NOW, target_url=post(90, 'Rob1Ham')['url']))
     watch.grok([post(1, 'Rob1Ham', NOW), post(2, 'Majdiflow', '2026-11-28T14:40:00Z'),
                 post(3, 'exitcode0dev', '2026-11-28T14:39:59Z')])
     watch.run('--window-min', '20')
     assert [(row['decision'], row.get('reason')) for row in watch.run_log()['decisions']] == [
-        ('skip', 'author cap'), ('queue', None), ('skip', 'stale')]
-    watch.review_call(2)
+        ('queue', None), ('queue', None), ('skip', 'stale')]
 
 
-def test_twentieth_trigger_is_last_for_the_eastern_day(watch):
-    # 01:30Z on Nov 29 is still Nov 28 ET.
-    now = '2026-11-29T01:30:00Z'
+def test_no_daily_cap(watch):
     write_rows(watch.state / 'hot.jsonl', *[
-        dict(post_id=pid(100 + n), author=f'other{n}', queued_utc=NOW) for n in range(19)])
+        dict(post_id=pid(100 + n), author=f'other{n}', queued_utc=NOW) for n in range(25)])
     write_rows(watch.state / 'review.jsonl', *[
-        dict(post_id=pid(100 + n), utc=NOW) for n in range(19)])
-    watch.grok([post(1, created=now), post(2, 'Rob1Ham', now)])
-    watch.run(now=now)
+        dict(post_id=pid(100 + n), utc=NOW) for n in range(25)])
+    watch.grok([post(1)])
+    watch.run()
+    assert [row['decision'] for row in watch.run_log()['decisions']] == ['queue']
     watch.review_call(1)
-    assert [row['decision'] for row in watch.run_log()['decisions']] == ['queue', 'skip']
-    assert watch.run_log()['decisions'][1]['reason'] == 'ET day cap'
-    assert len(read_rows(watch.state / 'review.jsonl')) == 20
-
-    next_day = '2026-11-29T13:00:00Z'
-    watch.grok([post(3, created=next_day), post(2, 'Rob1Ham', next_day)])
-    watch.run(now=next_day)
-    assert [row.get('reason') for row in watch.run_log()['decisions']] == ['author cap', None]
-    assert len(read_rows(watch.state / 'review.jsonl')) == 21
 
 
 def test_busy_reviewer_leaves_block_then_next_tick_can_resume(watch):
@@ -325,8 +308,7 @@ def test_dry_run_does_not_advance_the_live_grok_failure_streak(watch):
     assert watch.run_log()['grok_streak'] == 4 and len(watch.calls('tell')) == 1
 
 
-def test_priority_account_new_post_skips_the_author_cap_but_not_the_post_dedupe(watch):
-    """11-28 (general 1128k): a new post by a priority account gets a fast reply even if we replied to them today."""
+def test_a_new_post_by_someone_we_replied_to_today_queues_but_the_post_dedupe_holds(watch):
     watch.env.pop('X_HOT_PRIORITY')
     write_rows(watch.engage / 'log.jsonl',
                dict(action='reply', utc=NOW, target_url=post(90, 'GuillaumeAIinSF')['url']),

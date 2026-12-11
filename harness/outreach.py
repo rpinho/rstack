@@ -120,26 +120,10 @@ def settings(lane, rh):
         cfg.setdefault(key, default)
         if type(cfg[key]) not in (int, float) or not 0 <= cfg[key] <= 1:
             raise ValueError('OUTREACH ' + key + ' must be a fraction between 0 and 1')
-    for key, default in x_defaults().items():
-        cfg.setdefault(key, default)
-        if type(default) is bool and type(cfg[key]) is not bool:
-            raise ValueError('OUTREACH ' + key + ' must be true or false')
-        if type(default) is int and (type(cfg[key]) is not int or cfg[key] < 0):
-            raise ValueError('OUTREACH ' + key + ' must be a whole number of minutes, 0 or more')
+    # 12-11 (Ricardo via general, "We have so many gates"): the X pacing and approval keys
+    # (x_original_gap_minutes, x_reply_gap_minutes, x_reply_human_approval, x_originals_per_day) are gone;
+    # an OUTREACH.toml that still sets them is ignored.
     return cfg
-
-
-def x_defaults():
-    """The X pacing and approval settings, for a lane with no OUTREACH.toml or without the keys.
-
-    See docs/outreach.md, "Growing a small account on X". The original gap keeps its older
-    environment override, RH_X_MIN_GAP_MINUTES, so an installation that set it is unchanged.
-    """
-    return dict(x_original_gap_minutes=int(os.environ.get('RH_X_MIN_GAP_MINUTES', '') or 5),   # 11-27: was 120
-                x_reply_gap_minutes=3,
-                x_reply_human_approval=True,
-                # 11-28 Ricardo, "replies first": at most 1 original per ET day again (supersedes 11-27's no cap).
-                x_originals_per_day=int(os.environ.get('RH_X_ORIGINALS_PER_DAY', '').strip() or 1))
 
 
 def contact_key(name):
@@ -516,20 +500,8 @@ def reply_target(row):
     return post_id(row.get('in_reply_to')) or post_id(row.get('self_reply_to'))
 
 
-def reply_author(row):
-    """The handle (casefolded) of the post an x_reply answers, from its --in-reply-to URL, else None."""
-    found = re.match(r'https?://(?:www\.)?(?:x\.com|twitter\.com)/([A-Za-z0-9_]+)/status/', str(row.get('in_reply_to') or ''), re.I)
-    return found[1].casefold() if found else None
-
-
 def original(row):
     return row.get('channel') == 'x_post' and not row.get('self_reply_to')
-
-
-def topics(row, text):
-    return ({m.casefold() for m in re.findall(r'\bC\d+[a-z]?\b', text, re.I)} |
-            {m.casefold() for m in re.findall(r'(?<!\w)#([\w-]+)', text)} |
-            {p.casefold() for p in row.get('projects', [])})
 
 
 # Rows that hold no X reach: a dropped row never went out, a retracted post was deleted from X.
@@ -547,32 +519,6 @@ def post_gone(pid):
         return True if error.code == 404 else None
     except (OSError, ValueError):
         return None
-
-
-# An approval that never went out stops holding a slot after this long (general, 11-17: x-post-ready re-approved
-# four math originals every round, each failed its image upload, and each approval held the 120-min gap and a
-# daily-cap slot, so no other original could go out all day).
-APPROVAL_HOLD = dt.timedelta(minutes=30)
-
-
-def activity_time(row, clock=None):
-    # A posting attempt also consumes a slot: the hook cannot know whether the network succeeded.
-    # A dropped row does not: dropping it is the record that it never went out (general, 11-09: two
-    # originals that failed on a media upload and on a still-processing video, both dropped, kept
-    # the next original out for 120 min and counted toward the day's limit). A retracted post was
-    # deleted from X (`rh outreach retract`), so it takes no slot either.
-    if row.get('status') in GONE:
-        return None
-    for key in ('sent', 'gate_attempt'):
-        if row.get(key, {}).get('utc'):
-            return time_of(row[key]['utc'])
-    if row.get('status') == 'approved':
-        # Only a fresh approval holds a slot: the post it approves is about to go out. One that is
-        # APPROVAL_HOLD old with no send or posting attempt did not go out, and counts for nothing.
-        stamp = time_of(row['approval']['utc'])
-        if clock is None or dt.timedelta(0) <= clock - stamp < APPROVAL_HOLD:
-            return stamp
-    return None
 
 
 # A post that is only a greeting. X's own product lead said posts like "gm" waste reach; a
@@ -595,45 +541,22 @@ def sent_time(row):
 
 
 def x_checks(row, text, everyone, clock, selected=(), cfg=None, posting=False):
-    """Cross-lane reach checks; warnings never affect PASS. No network access.
+    """X checks on one post; warnings never affect PASS. No network access.
 
-    cfg is the row's lane OUTREACH settings (defaults when None). posting=True is the posting
-    gate's call, at the moment a post would go out: only then are replies spaced, because a
-    round's replies are approved together and must not leave together.
+    12-11 (Ricardo via general, "We have so many gates"): no volume or who-may-engage limits here any
+    more (originals per day, batch of one, gap between originals, 48 h topic roundup, one reply per person
+    per 24 h in a campaign are gone). What stays is about this post itself: filler, a URL hiding its host,
+    a missing media file, a reply without a target, and a second reply to the same post.
+    cfg and posting are accepted for the callers and unused.
     """
     failures, warnings = [], []
     if row.get('channel') not in X_PUBLIC:
         return failures, warnings
-    cfg = dict(x_defaults(), **(cfg or {}))
     others = [r for r in everyone if not same_row(row, r)]
     if original(row) and FILLER.match(X_URL.sub('', text)):
         failures.append('filler post (a greeting with nothing in it); post when there is something '
                         'real, or not at all')
     if original(row):
-        # 11-27 Ricardo removed the daily cap ("What daily limit?"); 11-28 he put back 1 a day ("replies first").
-        # x_original_gap_minutes (OUTREACH.toml; default 5, or RH_X_MIN_GAP_MINUTES) between
-        # originals remains, so they don't land as a burst. Link self-replies are not originals.
-        gap = dt.timedelta(minutes=cfg['x_original_gap_minutes'])
-        # 11-28 (Ricardo via general, "replies first"): 1 original per ET day across every lane; 0 turns the cap off.
-        cap = cfg['x_originals_per_day']
-        if cap:
-            from zoneinfo import ZoneInfo
-            eastern = ZoneInfo('America/New_York')
-            day = clock.astimezone(eastern).date()
-            posted = [r for r in others if original(r) and sent_time(r)
-                      and sent_time(r).astimezone(eastern).date() == day]
-            if len(posted) >= cap:
-                failures.append('{} original(s) already posted today (ET); the cap is {} a day (Ricardo 11-28: replies '
-                                'first). Post it tomorrow, or reply under a fresh post instead'.format(len(posted), cap))
-        if sum(original(r) for r in selected) > 1:
-            failures.append('a batch holds one original; post the others at least {} min apart'.format(
-                int(gap.total_seconds() // 60)))
-        for other in others:
-            if original(other):
-                stamp = activity_time(other, clock)
-                if stamp and abs(clock - stamp) < gap:
-                    failures.append('x_post within {} min of another original: {}/{}'.format(
-                        int(gap.total_seconds() // 60), other['lane'], other['id']))
         for match in X_URL.finditer(text):
             url = match.group().rstrip('.,;!?)]}')
             try:
@@ -644,27 +567,6 @@ def x_checks(row, text, everyone, clock, selected=(), cfg=None, posting=False):
                     failures.append('URL with user@host or no host in main post: {}'.format(url))
             except ValueError:
                 failures.append('invalid URL in main post')
-        own_topics = topics(row, text)
-        counts = {topic: set() for topic in own_topics}
-        for other in others:
-            if not original(other):
-                continue
-            stamp = activity_time(other, clock)
-            is_selected = any(same_row(other, r) for r in selected)
-            if not is_selected and not (stamp and dt.timedelta(0) <= clock - stamp <= dt.timedelta(hours=48)):
-                continue
-            try:
-                shared = own_topics & topics(other, body(other))
-            except (OSError, UnicodeError):
-                # A lost draft is not this post's fault; failing here blocked every later post.
-                warnings.append('topic comparison skipped, draft gone and not archived: {}/{}'.format(
-                    other['lane'], other['id']))
-                continue
-            for topic in shared:
-                counts[topic].add((other['lane'], other['id']))
-        for topic, matches in counts.items():
-            if len(matches) >= 4:
-                failures.append('five or more x_posts on topic {} within 48 h; bundle as a roundup'.format(topic))
         if not row.get('media'):
             warnings.append('media recommended: add --media PATH when a real, suitable image is available')
     if row.get('media'):
@@ -693,18 +595,6 @@ def x_checks(row, text, everyone, clock, selected=(), cfg=None, posting=False):
                 continue
             if target and reply_target(other) == target and other.get('status') != 'dropped' and (other.get('sent') or other.get('gate_attempt') or other.get('status') == 'approved'):
                 failures.append('already replied or reserved reply to this post: {}/{}'.format(other['lane'], other['id']))
-        # 11-28 (general 1128e, the Lean Golf reply campaign): one reply per person per day within a campaign, so
-        # the wave reads as a person answering posts, not a link drop. Scoped to rows sharing a --project, so an
-        # ordinary back-and-forth thread is never held to it.
-        author = reply_author(row)
-        projects = set(row.get('projects') or [])
-        if author and projects:
-            for other in others:
-                if (other.get('channel') == 'x_reply' and not same_row(other, row) and recent_sent(other, 1, clock)
-                        and projects & set(other.get('projects') or []) and reply_author(other) == author):
-                    failures.append('already replied to @{} in the last 24 h for {}: {}/{}'.format(
-                        author, ', '.join(sorted(projects & set(other.get('projects') or []))), other['lane'], other['id']))
-                    break
     mentions = {m.casefold() for m in MENTION.findall(text)}
     credited = {h.lstrip('@').casefold() for h in row.get('credit', [])}
     target_author = re.match(r'https?://(?:www\.)?(?:x\.com|twitter\.com)/([A-Za-z0-9_]+)/status/', row.get('in_reply_to', ''), re.I)
@@ -1324,14 +1214,8 @@ def main(root, args, rh):
                 if args.quote == STANDING_APPROVAL and row['channel'] not in X_PUBLIC:
                     raise ValueError('standing approval is for public X posts/replies only; email and DMs need the owner\'s own words')
                 cfg = settings(lane, rh)
-                if (args.quote == STANDING_APPROVAL and row['channel'] == 'x_reply'
-                        and cfg['x_reply_human_approval']):
-                    # X removed 42,000 accounts that replied through chatbots with no human in
-                    # the loop (2026-07-24). A standing approval is exactly that loop with no
-                    # human in it, so replies need a person's approval of this round.
-                    raise ValueError('x_reply needs a person to approve this round '
-                                     '(x_reply_human_approval = true in OUTREACH.toml); a standing '
-                                     'approval is no human in the loop')
+                # 12-11 (Ricardo via general, "We have so many gates"): x_reply takes the standing approval
+                # like x_post; the per-round human approval (x_reply_human_approval) is gone.
                 if row['channel'] in X_PUBLIC:
                     failures, _ = x_checks(row, body(row), list(all_rows(root, rh)), time_of(rh.now()), selected, cfg)
                     if failures:

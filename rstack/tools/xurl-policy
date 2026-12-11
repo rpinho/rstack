@@ -131,7 +131,7 @@ def decide(args, cfg, config_error):
     method, path = 'GET', first
     why, allow = REASON, False
     local = not args or first in LOCAL
-    forwarded, engagement_ok = args, True
+    forwarded = args
     try:
         request = x_engage_policy.ApiRequest(args)
         method, path, p = request.method, request.path, request.endpoint
@@ -139,12 +139,10 @@ def decide(args, cfg, config_error):
         kind = request.engagement_kind()
         if kind and not local:
             sender = str(cfg.get('engage_id') or os.environ.get('X_ROUTE_ACCOUNT_ID') or '')
-            engagement_ok, engagement_reason, forwarded = x_engage_policy.check_api(kind, request, args, sender)
+            _, _, forwarded = x_engage_policy.check_api(kind, request, args, sender)
 
         if local:
             allow, why = True, 'local'
-        elif not engagement_ok:
-            why = engagement_reason
         elif config_error:
             why = config_error
         elif invalid_body:
@@ -178,7 +176,7 @@ def decide(args, cfg, config_error):
             allow, why = True, 'delete own post'
         elif method == 'POST' and p.startswith('/2/dm_conversations/'):
             allow, why = True, 'approved DM'
-        if not allow and engagement_ok and not config_error and not invalid_body:
+        if not allow and not config_error and not invalid_body:
             override = os.environ.get('XURL_ALLOW_REASON', '').strip()
             if override:
                 allow, why = True, 'override: ' + override[:200]

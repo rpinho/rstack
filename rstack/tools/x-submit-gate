@@ -3,13 +3,14 @@
 
 Ricardo, 11-19: "How can we make them use it?" Replies and posts go through Grok; likes and follows
 through the API; the browser is last. This hook refuses a Claude in Chrome click, key or form input
-that submits an X action (reply, post, like, follow, repost, DM) unless all four hold:
+that submits an X action (reply, post, like, follow, repost, DM) unless all three hold:
 
   1. the action kind has no Grok or API route, or that route failed for the same target in the
      last 15 minutes (x-route writes the route ledger; harness/x_route.py reads it);
   2. the tab passed x-handle-guard's probe for the expected handle in the selected browser;
-  3. the selected browser is not a denied device (the owner's private account), ever;
-  4. a like, follow or DM has the local evidence required by the November 28 audit cuts.
+  3. the selected browser is not a denied device (the owner's private account), ever.
+
+(12-11: the fourth, local evidence for a like, follow or DM, is gone with the other who-may-engage gates.)
 
 It acts only on tabs whose URL is x.com or twitter.com. A submit is recognised by its action_summary, which X actions here already must carry
 ("Posts the reply on X to @HANDLE", "Likes ...", "Follows @HANDLE"), and the summary must name the
@@ -29,7 +30,6 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'harness' if (ROOT / 'harness/x_route.py').exists() else ROOT))
-import x_engage_policy  # noqa: E402
 import x_route  # noqa: E402
 
 PREFIX = 'mcp__claude-in-chrome__'
@@ -196,8 +196,6 @@ def check(event, cfg):
             continue   # no Grok or API route for reposts here; the handle and device checks still apply
         allowed, reason = x_route.browser_allowed(kind, target_of(kind, summary))
         if not allowed:
-            if reason == x_engage_policy.REASONS.get(kind):
-                reason = '{}. {}'.format(reason, x_engage_policy.FIXES[kind])
             return 'browser {} refused: {}'.format(kind, reason)
     return None
 
