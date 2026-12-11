@@ -25,7 +25,7 @@ Verify live venue receipts alongside `REPORT.md`, `PRIOR_ART.md`, and checker ou
 Prepare three privacy-scrubbed public deliverables before requesting final release approval:
 
 1. **Scrubbed GitHub bundle:** Exact inputs, independent checker, one-command reproduction, license, and explicit claim limits; scrubbed of local paths, credentials, and personal details.
-2. **Zenodo DOI deposit:** Frozen release archive on Zenodo; verify the live record, **version DOI**, and **concept DOI** from the publication receipt.
+2. **Zenodo DOI deposit:** Frozen release archive on Zenodo; verify the live record, **version DOI**, and **concept DOI** from the publication receipt. Deposit only after the blind clean-room referee returns ACCEPT and `egress-gate scan` passes. List the author with their ORCID, use CC-BY-4.0, disclose AI assistance truthfully, and check that `doi.org/10.5281/zenodo.<id>` resolves before linking it.
 3. **Publication visual (2D/3D):** Clean, legible 2D/3D visual generated directly from verified artifact outputs (labeled axes, scale, units). Never hand-edit or fabricate data visuals.
 
 ## 3. Venue routing & human gates

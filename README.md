@@ -6,6 +6,71 @@
 
 New to coding agents? Install the plugin and type `/onboard`.
 
+## Pointing AI agents at public data?
+
+rstack is the harness I run research agents on, where one agent searches, a separate one referees, and a result is reported only after an independent check. I think with public data this is mostly a data problem, not a modelling one.
+
+What it gives you that a plain agent loop doesn't:
+
+- **A blind CLEAN_ROOM referee.** A second agent, on a different model, gets only the claim and the raw public data and checks it again with its own scripts. It does not get the code, the notes or the reasoning of the agent that found it. Run it under [`clean-room`](rstack/tools/clean-room), an empty identity with none of your context. Its verdict has to answer four questions, each with the file, command or count it checked: `CONTROLS`, `CONTRADICTING`, `LABELS` and `CLEAN_ROOM` (was the key step recomputed from the raw inputs alone?). A bare "no" is refused. [Referee prompt](harness/templates/paper_referee.md), [rubric](harness/verdict_rubric.py).
+- **Frozen criteria with positive controls.** `rh lane new` writes the problem, metric, test and pass bar to `LANE.json` before the first result, and lint fails if they change later. A changed assumption is a new lane. The test includes known objects the search has to find again blind: [planet-hunt](https://github.com/rpinho/planet-hunt) re-found 48 of 60 known TESS planet candidates (TOIs) used as controls, and the Gaia quintuple had 0 false positives in 500 quasar nulls.
+- **Credit and prior-art checks.** `rh lane new` searches GitHub, papers (OpenAlex, Semantic Scholar, Europe PMC, arXiv, Crossref) and leaderboards and writes what it finds to `OVERLAP.json`. A result needs a [prior-art receipt](docs/prior-art.md), and `rh publish-lint` checks credit before anything goes out. This one came from a real miss: three of four candidate reports from one lane had already been published by other people. The star systems were also crossmatched against other people's Skydex findings.
+- **A route to a citable result.** The [science-publish](.claude/skills/science-publish/SKILL.md) skill goes blind referee ACCEPT, then [`egress-gate`](rstack/tools/egress-gate) scan, then a Zenodo deposit with a version and concept DOI, your ORCID on the record and a truthful AI disclosure. Mine reads: "AI agents under my direction prepared the analysis, certificate, second verifier, referee passes and text; I have not checked them line by line." Status stays one of candidate, unrefereed, independently checked or expert-reviewed.
+- **A map of the layers.** When a rule keeps breaking it moves up a layer, from prose to a check that refuses. [The layer map](#the-layers-and-what-lives-here) is below.
+
+### What I found with it this month
+
+All of these are candidates from public data, unrefereed by a human expert. The referee is an AI.
+
+| Repo | What |
+|---|---|
+| [exotic-star-multiples-2026](https://github.com/rpinho/exotic-star-multiples-2026) | 18 hidden multi-star systems in ESA Gaia DR4, including a six-to-eight-star system (PM J10251-3245) 184 light-years away. Blind referee ACCEPT, [DOI 10.5281/zenodo.25075218](https://doi.org/10.5281/zenodo.25075218). |
+| [planet-hunt](https://github.com/rpinho/planet-hunt) | Two five-star systems and a dark-companion candidate in Gaia DR4, and a NASA TESS transit pipeline with known planets as controls. |
+| [eso-planet-eating-twins-2026](https://github.com/rpinho/eso-planet-eating-twins-2026) | ESO archive spectra of the wide twin stars TYC 6068-1392-1 / TYC 6068-1401-1: a +0.11 dex per 1000 K refractory-element gradient between the two, 0 of 54 nulls as strong. |
+| [spherex-hephaistos](https://github.com/rpinho/spherex-hephaistos) | NASA SPHEREx and 293 archive queries on the Project Hephaistos Dyson-sphere candidates: candidate B is an AGN, candidate F is still unresolved. |
+
+They are also on Skydex: [skydex.org/u/rpinho](https://skydex.org/u/rpinho).
+
+### Quickstart (5 minutes, no API key)
+
+Python 3.9 or later. Nothing here calls a model or spends money; step 2 searches public paper indexes.
+
+```sh
+git clone https://github.com/rpinho/rstack && cd rstack
+scripts/bootstrap.sh && . .venv/bin/activate
+
+# 1. a toy lane, end to end, offline
+python3 examples/toy_demo.py --root .runtime/toy
+
+# 2. freeze your own problem before the first result (also runs the prior-art search)
+python3 harness/rh.py --root .runtime lane new gaia-multiples \
+  --problem "Find uncataloged 5+ star systems in Gaia DR4" \
+  --metric "candidates that pass every vetting cut" \
+  --dev-set "known multiples from the catalog, found again blind as positive controls" \
+  --hidden-test "a sky region not looked at while tuning" \
+  --split-reason "tune on known systems, judge on new sky" \
+  --sealed-set-id region-b --split source \
+  --submission-rules "Zenodo DOI after a blind referee ACCEPT" \
+  --deadline-days 14 --submissions 1 \
+  --test "find every positive control again, 0 false positives on quasar nulls" \
+  --bar "at least one candidate a blind referee accepts"
+python3 harness/rh.py --root .runtime lint gaia-multiples
+cat .runtime/lanes/gaia-multiples/OVERLAP.json      # who already worked on this
+
+# 3. watch the referee rubric refuse a pass with no evidence
+python3 harness/tools/lane-yield/log_result.py --new-ledger \
+  --ledger .runtime/lanes/gaia-multiples/RESULTS.jsonl \
+  --new yes --kind value --what "5-star system" --link doi:10.5281/zenodo.1 \
+  --referee HOLDS --verdict "CONTROLS: no. CONTRADICTING: no. LABELS: no. CLEAN_ROOM: no."
+
+# 4. scan before anything leaves your machine
+rstack/tools/egress-gate scan .runtime
+```
+
+Step 3 exits 2 with four `RUBRIC_UNSUPPORTED` lines. That is the point. Then open the repo in Claude Code or Codex and have it read [AGENTS.md](AGENTS.md). Running real workers needs your own login; see [the harness quickstart](harness/README.md#quickstart).
+
+Can you point your agents at this? I just want to see if it works. [Issues](https://github.com/rpinho/rstack/issues) are open.
+
 ## Rule #0: rstack's goal is to delete itself
 
 > "We should have a process, which is to remove process... rstack should not be trying to survive. rstack should be trying to kill itself." (Ricardo, 11-21)
