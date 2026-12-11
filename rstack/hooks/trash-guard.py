@@ -10,6 +10,8 @@ sounds, and the owner had to ask twice, days apart, for the noise to stop. Prose
 Only executed Bash commands are checked. Edit/Write contents, quoted mentions and
 heredoc bodies are text. Incomplete protection checks warn. Confirmed overlaps refuse.
 """
+import io
+import json
 import os
 from pathlib import Path
 import re
@@ -31,7 +33,15 @@ def triage(raw, event):
 def body(event):
     if event.get('tool_name') not in (None, 'Bash'):
         return 0
-    cmd = (event.get('tool_input') or {}).get('command', '')
+    tool_input = event.get('tool_input') or {}
+    if not isinstance(tool_input, dict):
+        # 12-11: an unreadable payload that plainly carries a Finder delete is refused as a readable one would
+        # be; anything else takes the 11-20 warn path (the call goes ahead, the warning says why).
+        if FINDER_DELETE.search(str(tool_input)):
+            _hookfail.decide('deny', REASON)
+            return 0
+        raise TypeError('tool_input is {}, not an object'.format(type(tool_input).__name__))
+    cmd = str(tool_input.get('command', ''))
     source = Path(__file__).resolve().parent
     sys.path[:0] = [str(source / '..' / 'tools'), os.path.expanduser('~/.local/bin')]
     from protected_paths import ProtectedPathOverlap, assert_cleanup_disposable, deletion_commands
@@ -73,6 +83,22 @@ def body(event):
     return 0
 
 
+def loud_body(event):
+    try:
+        return body(event)
+    except Exception as exc:
+        print('[trash-guard.py] internal error ({}); the call goes ahead with a warning. The hook needs '
+              'repair.'.format(type(exc).__name__), file=sys.stderr)
+        raise
+
+
 if __name__ == '__main__':
-    sys.exit(_hookfail.run('trash-guard.py', body, triage, guards='deletion commands and protected cleanup paths',
-                           on_error='warn'))
+    # on_error='warn' only puts its warning on stdout; a broken guard must also say so on stderr.
+    raw = sys.stdin.read()
+    try:
+        json.loads(raw)
+    except ValueError:
+        print('[trash-guard.py] unreadable hook input; the call goes ahead with a warning.', file=sys.stderr)
+    sys.stdin = io.StringIO(raw)
+    sys.exit(_hookfail.run('trash-guard.py', loud_body, triage,
+                           guards='deletion commands and protected cleanup paths', on_error='warn'))
