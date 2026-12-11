@@ -92,6 +92,34 @@ def test_missing_media_fails(state):
     assert 'media file missing' in lint(state, ident)[1]
 
 
+def png_with_software(path, software):
+    """A minimal PNG carrying the tEXt `Software` chunk that matplotlib's savefig writes."""
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    ihdr = struct.pack('>IIBBBBB', 1, 1, 8, 0, 0, 0, 0)
+    path.write_bytes(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'tEXt', b'Software\0' + software)
+                     + chunk(b'IDAT', zlib.compress(b'\0\0')) + chunk(b'IEND', b''))
+    return path
+
+
+def test_a_matplotlib_figure_never_leads_a_post_but_may_sit_in_a_reply(state):
+    """12-11 Ricardo: "never lead a tweet, the main tweet, with a Matplotlib image." """
+    figure = png_with_software(state[0] / 'figure.png', b'Matplotlib version3.9.2, https://matplotlib.org/')
+    ident, _ = draft(state, media=figure)
+    rc, out, _ = lint(state, ident)
+    assert rc == 1 and 'matplotlib figure on a top-level post' in out
+    photo = png_with_software(state[0] / 'photo.png', b'Adobe Photoshop')
+    ident, _ = draft(state, media=photo)
+    assert lint(state, ident)[0] == 0
+    ident, _ = draft(state, channel='x_reply', in_reply_to='https://x.com/scientist/status/555',
+                     text='The receipts, as a figure.', media=figure)
+    rc, out, _ = lint(state, ident)
+    assert 'matplotlib' not in out, out
+
+
 def test_a_fourth_original_in_one_day_passes(state):
     """12-11: no daily cap and no gap between originals."""
     for n, age in enumerate((0.5, 1.0, 1.5)):

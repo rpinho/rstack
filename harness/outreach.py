@@ -573,6 +573,10 @@ def x_checks(row, text, everyone, clock, selected=(), cfg=None, posting=False):
         for path in row['media']:
             if not Path(path).is_file():
                 failures.append('media file missing: ' + path)
+            elif original(row) and made_by_matplotlib(path):
+                # 12-11 Ricardo: "never lead a tweet, the main tweet, with a Matplotlib image." Replies may carry one.
+                failures.append('matplotlib figure on a top-level post: ' + path + '; lead with a real image or '
+                                'video, and put the figure in a reply')
     if row['channel'] == 'x_reply':
         target = post_id(row.get('in_reply_to'))
         if not target or not str(row.get('in_reply_to', '')).startswith(('https://', 'http://')):
@@ -603,6 +607,35 @@ def x_checks(row, text, everyone, clock, selected=(), cfg=None, posting=False):
     for handle in sorted(mentions - credited):
         warnings.append('@{}: tagging for reach is discouraged; use --credit @handle only for real credit, or reply to their post'.format(handle))
     return failures, warnings
+
+
+MATPLOTLIB = re.compile(rb'matplotlib', re.I)
+
+
+def made_by_matplotlib(path, window=1 << 20):
+    """True when the file says matplotlib made it: PNG `Software` text, the SVG comment and metadata, the PDF
+    `Creator`/`Producer`, or a video container's encoder/comment tags (searched in the first and last MiB, where
+    those live). A sidecar `<file>.matplotlib`, or one whose JSON names matplotlib, also counts, for a video whose
+    frames came from matplotlib but whose container does not say so."""
+    path = Path(path)
+    for side in (path.with_name(path.name + '.matplotlib'), path.with_name(path.name + '.json')):
+        try:
+            if side.suffix == '.matplotlib' and side.exists():
+                return True
+            if side.suffix == '.json' and side.is_file() and MATPLOTLIB.search(side.read_bytes()[:window]):
+                return True
+        except OSError:
+            pass
+    try:
+        with path.open('rb') as stream:
+            head = stream.read(window)
+            stream.seek(0, 2)
+            size = stream.tell()
+            stream.seek(max(size - window, len(head)))
+            tail = stream.read(window)
+    except OSError:
+        return False
+    return bool(MATPLOTLIB.search(head) or MATPLOTLIB.search(tail))
 
 
 def novelty_findings(lane, row):
