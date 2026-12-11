@@ -269,14 +269,21 @@ def test_grok_failure_alerts_general_once_per_streak_and_prs_continue(watch):
 
 
 @pytest.mark.parametrize('outside', ['2026-11-28T12:59:59Z', '2026-11-29T04:00:00Z', '2026-07-01T11:59:59Z'])
-def test_outside_hours_is_silent(watch, outside):
-    done = watch.run(now=outside)
+def test_outside_requested_hours_is_silent(watch, outside):
+    done = watch.run('--hours', '8-23', now=outside)
     assert not done.stdout and not done.stderr and not watch.trace.exists() and not watch.state.exists()
 
 
 @pytest.mark.parametrize('start', ['2026-11-28T13:00:00Z', '2026-07-01T12:00:00Z'])
 def test_start_includes_eight_am_with_eastern_dst(watch, start):
-    watch.run(now=start)
+    watch.run('--hours', '8-23', now=start)
+    assert len(watch.calls('grok')) == 1
+
+
+@pytest.mark.parametrize('night', ['2026-11-29T04:00:00Z', '2026-11-28T08:30:00Z'])
+def test_runs_at_any_hour_by_default(watch, night):
+    """12-11 (Ricardo via general, "cut the window")."""
+    watch.run(now=night)
     assert len(watch.calls('grok')) == 1
 
 

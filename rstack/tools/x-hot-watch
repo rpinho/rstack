@@ -370,7 +370,8 @@ def main():
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--now', metavar='ISO', help='override current time; naive ISO times are Eastern')
     parser.add_argument('--window-min', type=int, default=15)   # 11-28 (general 5th): was 30
-    parser.add_argument('--hours', default='8-23', help='Eastern hour range, start inclusive and end exclusive')
+    # 12-11 (Ricardo via general, "cut the window"): every hour by default; --hours limits it only when asked.
+    parser.add_argument('--hours', default='0-24', help='Eastern hour range, start inclusive and end exclusive')
     args = parser.parse_args()
     hours = re.fullmatch(r'([0-9]{1,2})-([0-9]{1,2})', args.hours)
     if not hours or not 0 <= int(hours[1]) < int(hours[2]) <= 24:
