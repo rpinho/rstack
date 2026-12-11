@@ -46,6 +46,7 @@ class FakeCDP:
         self.fragment = False
         self.wrong_target = False
         self.duplicate_target = False
+        self.spotlight = False   # 12-11: Grok Bot 1.11's quick-ask window, same title and URL
         self.missing_bot = False
         self.sent_prompts = []
         self.syndication = None
@@ -88,13 +89,15 @@ class FakeCDP:
                 if self.path == '/json/list':
                     page = dict(type='page', title='Unrelated' if fake.wrong_target else 'Grok Bot',
                                 url='app://grok', webSocketDebuggerUrl='ws://127.0.0.1:{}/devtools/page/test'.format(fake.port))
-                    data = json.dumps([page, page] if fake.duplicate_target else [page]).encode()
+                    spot = dict(page, webSocketDebuggerUrl=page['webSocketDebuggerUrl'].replace('/test', '/spot'))
+                    pages = [page, page] if fake.duplicate_target else [spot, page] if fake.spotlight else [page]
+                    data = json.dumps(pages).encode()
                     self.send_response(200)
                     self.send_header('Content-Length', str(len(data)))
                     self.end_headers()
                     self.wfile.write(data)
                     return
-                assert self.path == '/devtools/page/test'
+                assert self.path in ('/devtools/page/test', '/devtools/page/spot')
                 key = self.headers['Sec-WebSocket-Key']
                 accept = base64.b64encode(hashlib.sha1(
                     (key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()).decode()
@@ -123,6 +126,8 @@ class FakeCDP:
                         reply = dict(id=request['id'], result={})
                         if method == 'Input.insertText':
                             fake.prompt = params['text']
+                        elif method == 'Runtime.evaluate' and "aria-label='Bot list'" in params['expression']:
+                            reply['result'] = dict(result=dict(type='boolean', value=self.path.endswith('/test')))
                         elif method == 'Runtime.evaluate':
                             expression = params['expression']
                             action = re.search(r'grok-ask:(\w+)', expression)[1]
@@ -342,6 +347,15 @@ def test_refuse_wrong_or_ambiguous_page(isolated, attribute):
         result = run(isolated, '--timeout', '1', 'question')
     assert result.returncode == 3 and 'expected one Grok page' in result.stderr
     assert not fake.actions
+
+
+def test_spotlight_window_is_skipped_for_the_main_one(isolated):
+    with FakeCDP() as fake:
+        fake.spotlight = True
+        configure(isolated, fake.port)
+        result = run(isolated, '--timeout', '3', 'question')
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)
 
 
 def blob(directory, name, messages, nested=True):

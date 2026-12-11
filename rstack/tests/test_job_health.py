@@ -139,6 +139,29 @@ def test_a_new_problem_alerts_once_and_shows_until_it_clears(tmp_path, monkeypat
     assert 'RECOVERED' in (state / 'job-health' / 'log').read_text()
 
 
+def test_a_stale_watcher_marked_notify_pages_once_and_nothing_else_does(tmp_path):
+    """12-11: x-hot-watch sat unloaded for a week; the asks list showed it to nobody."""
+    state, sent = tmp_path / 'state', tmp_path / 'sent.txt'
+    watcher, other = tmp_path / 'run.jsonl', tmp_path / 'other.md'
+    for f in (watcher, other):
+        f.write_text('x')
+        os.utime(f, (time.time() - 10 * 3600,) * 2)
+    reg = tmp_path / 'reg.json'
+    reg.write_text(json.dumps({'fresh': [{'path': str(watcher), 'max_hours': 6, 'notify': True},
+                                         {'path': str(other), 'max_hours': 6}]}))
+    notify = tmp_path / 'notify'
+    notify.write_text('#!/bin/sh\necho "$1" >> {}\n'.format(sent))
+    notify.chmod(0o755)
+    run = lambda: subprocess.run([sys.executable, str(TOOLS / 'job-health'), '--prefix', 'com.nothing-matches.',
+                                  '--registry', str(reg)], capture_output=True, text=True,
+                                 env=dict(os.environ, RSTACK_STATE_DIR=str(state), JOB_HEALTH_NOTIFY=str(notify)))
+    assert run().returncode == 0 and run().returncode == 0
+    lines = sent.read_text().splitlines()
+    assert len(lines) == 1 and 'run.jsonl' in lines[0] and 'other.md' not in lines[0]
+    listed = list((state / 'asks-waiting').glob('*-jobs.tsv'))[0].read_text()
+    assert 'run.jsonl' in listed and 'other.md' in listed
+
+
 def test_an_unreadable_registry_is_a_problem_not_an_all_clear(tmp_path):
     reg = tmp_path / 'reg.json'
     reg.write_text('{broken')

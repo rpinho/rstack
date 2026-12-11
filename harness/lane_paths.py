@@ -38,6 +38,11 @@ def lane_dirs(root):
     if not base.is_dir():
         return
     for lane in sorted(base.iterdir()):
+        if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', lane.name):
+            # 12-11: the 11-30 Scratch move left the mirror copies as symlinks (friends.m5-mirror-1116), and
+            # every rh call printed "invalid lane name" for each; x-route logged it as the cause of the
+            # Grok failures. A name that cannot be a lane is not one: skip it quietly, as for directories.
+            continue
         if lane.is_symlink():
             try:
                 resolve_lane(root, lane.name)

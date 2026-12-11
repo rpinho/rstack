@@ -125,7 +125,7 @@ def fresh_problems(entries, now):
     return rows
 
 
-def report(rows, tool, stem, label, alert='', push=None):
+def report(rows, tool, stem, label, alert='', push=None, loud=None):
     """Show (kind, what, detail) rows to the conductor while they last, and alert once per new one.
 
     Writes $RSTACK_STATE_DIR/asks-waiting/<host>-<stem>.tsv (`label<TAB>what<TAB>kind: detail`), which
@@ -149,6 +149,8 @@ def report(rows, tool, stem, label, alert='', push=None):
             fh.write('{} NEW {} {} {}\n'.format(time.strftime('%F %T'), k, w, d))
         for key in sorted(gone):
             fh.write('{} RECOVERED {}\n'.format(time.strftime('%F %T'), key.replace('\t', ' ')))
+    if loud is not None:
+        new = [r for r in new if loud(r)]   # only these alert; every row still reaches the asks list
     if new and alert:
         summary = '{} on {}: {}'.format(len(new), host, '; '.join('{} {} ({})'.format(k, w, d) for k, w, d in new))[:900]
         try:
@@ -302,7 +304,12 @@ def main(argv=None):
         return 0
     if a.dry:
         return 1 if rows else 0
-    report(rows, 'job-health', 'jobs', 'job', '', a.push)   # 11-30 cull: a list of what failed, no new alarms
+    # 11-30 cull: a list of what failed, no new alarms. 12-11 (Ricardo: "why didn't anyone catch the broken
+    # route?"): x-hot-watch sat unloaded for a week while this list showed it to nobody. A `fresh` entry with
+    # "notify": true also pages his phone once, when it first goes stale; nothing else does.
+    loud = {e['path'] for e in reg.get('fresh') or [] if e.get('notify')}
+    report(rows, 'job-health', 'jobs', 'job', os.environ.get('JOB_HEALTH_NOTIFY', os.path.expanduser('~/.local/bin/notify-ricardo')) if loud else '',
+           a.push, loud=lambda r: r[0] == 'fresh' and r[1] in loud)
     # Problems are reported above, not through this exit code: a scheduled run that found problems
     # exiting 1 would list job-health itself as a failing job (11-12, its own first day).
     return 0

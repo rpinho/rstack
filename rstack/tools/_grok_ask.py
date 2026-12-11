@@ -164,6 +164,33 @@ def targets(port, deadline):
         conn.close()
 
 
+# 12-11: Grok Bot 1.11 opens a "spotlight" quick-ask window with the same title and URL as the main one, so a
+# title/url match found two pages and every grok-ask and grok-post failed. The main window is the one with the
+# bot list; config `main_marker` overrides the selector.
+MAIN_MARKER = "[aria-label='Bot list']"
+
+
+def main_page(port, config, deadline):
+    """The one Grok Bot page to drive, or AskError naming how many matched."""
+    pages = [p for p in targets(port, deadline) if p.get('type') == 'page'
+             and config['target_title'].lower() in p.get('title', '').lower()
+             and config['target_url'] in p.get('url', '')]
+    if len(pages) > 1:
+        marker = json.dumps(config.get('main_marker') or MAIN_MARKER)
+        kept = []
+        for page in pages:
+            try:
+                with contextlib.closing(CDP(page['webSocketDebuggerUrl'], port, deadline)) as cdp:
+                    if cdp.evaluate('!!document.querySelector({})'.format(marker)) is True:
+                        kept.append(page)
+            except (AskError, OSError, ValueError):
+                pass   # a page that cannot answer is not the one to drive
+        pages = kept
+    if len(pages) != 1:
+        raise AskError('expected one Grok page, found {}; configure target_title/target_url'.format(len(pages)))
+    return pages[0]
+
+
 @contextlib.contextmanager
 def endpoint(host, port, deadline):
     if host == 'local':
@@ -572,7 +599,7 @@ def main(argv=None):
                 with endpoint(args.host, config['port'], deadline) as port:
                     while True:
                         try:
-                            pages = targets(port, deadline)
+                            targets(port, deadline)
                             break
                         except (OSError, ValueError, AskError) as exc:
                             if args.relaunch and time.monotonic() < deadline:
@@ -582,12 +609,8 @@ def main(argv=None):
                                            'open -a "Grok Bot" --args --remote-debugging-address=127.0.0.1 '
                                            '--remote-debugging-port={} (quit it manually first if already running). {}'.format(
                                                args.host, config['port'], config['port'], exc))
-                    pages = [p for p in pages if p.get('type') == 'page'
-                             and config['target_title'].lower() in p.get('title', '').lower()
-                             and config['target_url'] in p.get('url', '')]
-                    if len(pages) != 1:
-                        raise AskError('expected one Grok page, found {}; configure target_title/target_url'.format(len(pages)))
-                    with contextlib.closing(CDP(pages[0]['webSocketDebuggerUrl'], port, deadline)) as cdp:
+                    page = main_page(port, config, deadline)
+                    with contextlib.closing(CDP(page['webSocketDebuggerUrl'], port, deadline)) as cdp:
                         raw = query(cdp, config, args.host, prompt, deadline, state)
                         rows = parse_answer(raw, required)
                         code = 0

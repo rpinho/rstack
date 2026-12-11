@@ -560,13 +560,12 @@ def main(argv=None):
         # Confirm the log is writable before interacting with the bot.
         append(config['ledger_path'], dict(record, event='start'))
         with ask.host_lock(lock, deadline), ask.endpoint(host, config['port'], deadline) as port:
-            pages = [p for p in ask.targets(port, deadline) if p.get('type') == 'page'
-                     and config['target_title'].lower() in p.get('title', '').lower()
-                     and config['target_url'] in p.get('url', '')]
-            if len(pages) != 1:
-                raise Refused('expected one Grok page; configure target_title/target_url')
+            try:
+                page = ask.main_page(port, config, deadline)
+            except ask.AskError as exc:
+                raise Refused(str(exc)) from None
             config = dict(config, bot_name=config['post_bot_name'])
-            with contextlib.closing(ask.CDP(pages[0]['webSocketDebuggerUrl'], port, deadline)) as cdp:
+            with contextlib.closing(ask.CDP(page['webSocketDebuggerUrl'], port, deadline)) as cdp:
                 cdp.call('Page.enable')
                 try:
                     cdp.evaluate(post_js(config, 'new'))
