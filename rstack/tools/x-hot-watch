@@ -190,7 +190,8 @@ class Watch:
             'post explicitly mentions us or the thread shows it replying to us. '
             'Omit any post without a verified permalink and exact creation time. Return [] if none.'
         )
-        raw = self.call('X_HOT_GROK', 'grok-ask', 125, '--host', 'm5', '--timeout', '120', query)
+        # 12-11: 37 watched handles take Grok ~119 s; at a 120 s limit every read timed out.
+        raw = self.call('X_HOT_GROK', 'grok-ask', 250, '--host', 'm5', '--timeout', '240', query)
         if raw is not None:
             try:
                 rows = answer_rows(raw)

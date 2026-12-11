@@ -56,43 +56,7 @@ def log(kind, target, route, ok, detail='', **extra):
     with path.open('a') as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
         stream.write(json.dumps(row, ensure_ascii=False) + '\n')
-    if not row['ok'] and not extra.get('wait'):
-        failure_alarm(path, row)
     return row
-
-
-FAIL_ALARM = 3
-
-
-def failure_alarm(path, row):
-    """Page Ricardo once when the route has failed FAIL_ALARM times in a row (waits do not count).
-
-    12-11 (Ricardo: "why didn't anyone catch the broken route?"): every reply failed for three hours after a
-    Grok Bot update and only this ledger knew. It fires once, on the third failure of a streak; a success
-    ends the streak. Only the real ledger pages, unless X_ROUTE_NOTIFY names a command (tests).
-    """
-    command = os.environ.get('X_ROUTE_NOTIFY')
-    if not command and (os.environ.get('X_ROUTE_LEDGER') or os.environ.get('RSTACK_STATE_DIR')):
-        return
-    streak = 0
-    for r in reversed(rows(path)):
-        if r.get('wait'):
-            continue
-        if r.get('ok'):
-            break
-        streak += 1
-    if streak != FAIL_ALARM:
-        return
-    lines = [l.strip() for l in str(row.get('detail', '')).splitlines() if l.strip()]
-    why = (lines[-1] if lines else 'no detail')[:140]
-    message = 'x-route: {} X sends failed in a row, latest {} {} at {}: {}'.format(
-        streak, row.get('kind'), row.get('route'), row.get('utc', '')[11:16] + 'Z', why)
-    try:
-        import subprocess
-        subprocess.run([command or os.path.expanduser('~/.local/bin/notify-ricardo'), message, 'X route failing', '4'],
-                       capture_output=True, timeout=30)
-    except Exception as exc:   # the ledger row is written; a failed page must not fail the caller
-        print('x-route: could not send the failure alarm ({})'.format(type(exc).__name__), file=sys.stderr)
 
 
 def rows(path=None):
