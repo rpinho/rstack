@@ -26,6 +26,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_ROOT / 'harness' if (_ROOT / 'harness/outreach.py').exists() else _ROOT))
 import outreach
 import x_budget
+import x_route
 import rh
 
 
@@ -277,6 +278,10 @@ def card_flow(cdp, config, args, text, target, deadline, record, send_gate):
                 insert(cdp, config, ABANDON + prompt)   # same marker: cards are now read after this message
                 ask.pause(deadline, config['poll_seconds'])
                 continue
+            quota = limit_claim(said, x_route.GROK_QUOTA)
+            if quota:   # 12-11: Grok's own posting-tool quota, before any press: nothing sent, the browser may send it
+                record.update(grok_quota=True, code=3)
+                raise Refused("Grok's posting-tool quota, before any draft was pressed, nothing sent: " + quota[-200:])
             claim = limit_claim(said, PRE_LIMIT)
             if claim:   # 11-29: X's limit, stated before any press: nothing sent, so WAIT (exit 11)
                 record.update(x_limit=True, reset=x_budget.reset_text(said), code=11)
@@ -321,6 +326,10 @@ def card_flow(cdp, config, args, text, target, deadline, record, send_gate):
         # 11-29 live: X's daily posting limit. Grok said "That reply didn't go out because X's daily posting limit is
         # still in effect" and the loop then waited out the whole timeout. Stop at once; still exit 5 (Grok's word is
         # not proof), and `x-route verify-absent` is the way out.
+        quota = limit_claim(said, x_route.GROK_QUOTA) if not found else None
+        if quota:   # 12-11: Grok's tool refused the post; the timeline check below decides whether it went out
+            record['grok_quota'] = True
+            raise ValueError("Grok's posting-tool quota; X did not take the post, per Grok: " + quota[:240])
         hit = limit_claim(said, LIMIT) if not found else None
         if hit:
             record.update(x_limit=True, reset=x_budget.reset_text(said))
@@ -485,7 +494,7 @@ def timeline_rows(out):
     return [(str(row.get('post_id', '')), str(row.get('text', ''))) for row in data if isinstance(row, dict)]
 
 
-def on_timeline(config, text, is_reply):
+def on_timeline(config, text, is_reply, seen=None):
     """After an uncertain send: read @post_account's timeline once; return the ID of the post with exactly this text.
 
     11-27 (Ricardo: "we're getting in the way of ourselves"): four sends came back UNCERTAIN though all four were
@@ -507,7 +516,10 @@ def on_timeline(config, text, is_reply):
                 'exact full text (up to 10).']
     out = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=150).stdout
     want = normal(text).strip()
-    for post_id, shown in timeline_rows(out):
+    rows = list(timeline_rows(out))
+    if seen is not None:
+        seen.append(len(rows))
+    for post_id, shown in rows:
         shown = normal(shown).strip()
         if is_reply:
             shown = re.sub(r'^(@\w+\s+)+', '', shown)
@@ -705,7 +717,14 @@ def main(argv=None):
         if code == 5 and not args.dm and not args.dry_run and 'rh outreach sent failed' not in record['error']:
             # The send was pressed but not confirmed. One look at the timeline: an exact match is sent.
             try:
-                found = on_timeline(config, text, bool(args.reply_to))
+                seen = []
+                found = on_timeline(config, text, bool(args.reply_to), seen)
+                if not found and record.get('grok_quota') and seen and seen[0] > 0:
+                    # 12-11: Grok's tool said its quota refused the post, and the account's timeline (read, with
+                    # posts in it) does not have it: nothing went out. Route unavailable (3), so x-route opens the
+                    # browser; not X's limit (11) and not unverified (5).
+                    record['absent_on_timeline'] = True
+                    code = 3
                 if found:
                     rhc = subprocess.run([*config['rh_command'], '--root', str(root), 'outreach', 'sent', lane_name,
                                           ident, '--message-id', found, '--via', 'grok'],

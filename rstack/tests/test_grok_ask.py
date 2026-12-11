@@ -1177,3 +1177,46 @@ def test_an_unconfirmed_send_is_checked_on_the_api_timeline_not_grok(posting, tm
     assert result.returncode == 0, result.stderr
     assert posting.records()[-1]['posted_id'] == '9002'
     assert (tmp_path / 'xr.argv').read_text().startswith('/2/users/1001/tweets?')
+
+
+GROK_QUOTA_TEXT = ("That reply didn’t post—you've hit the 24-hour rate limit of 20 posts for X's posting tool. "
+                   "It won't reset until tomorrow, December 12, at 10:02 AM EST.")
+
+
+def test_groks_tool_quota_after_the_press_with_a_clean_timeline_is_sent_nothing(posting, tmp_path):
+    """12-11 live: Grok's own posting-tool quota, not X's limit. The account's timeline (read, with posts) does not
+    have it, so nothing went out: exit 3 (route unavailable, x-route opens the browser), not 5 and not 11."""
+    stub = tmp_path / 'timeline.py'
+    stub.write_text('import json\nprint(json.dumps([{"post_id": "8001", "text": "An older post."}]))\n')
+    posting.options.update(draft_card=True, link_ask_seconds=60, timeline_command=[sys.executable, str(stub)])
+    with FakeCDP() as fake:
+        posting.setup(fake)
+        fake.card = card(posting)
+        fake.after_text = GROK_QUOTA_TEXT
+        result = posting.run('--post')
+    assert result.returncode == 3, result.stderr
+    last = posting.records()[-1]
+    assert last['grok_quota'] is True and last['absent_on_timeline'] is True and 'x_limit' not in last
+    assert not posting.page_log.exists()
+
+
+def test_groks_tool_quota_with_an_unreadable_timeline_stays_uncertain(posting, tmp_path):
+    stub = tmp_path / 'timeline.py'
+    stub.write_text('print("")\n')
+    posting.options.update(draft_card=True, link_ask_seconds=60, timeline_command=[sys.executable, str(stub)])
+    with FakeCDP() as fake:
+        posting.setup(fake)
+        fake.card = card(posting)
+        fake.after_text = GROK_QUOTA_TEXT
+        result = posting.run('--post')
+    assert result.returncode == 5
+
+
+def test_groks_tool_quota_before_the_press_is_sent_nothing_not_xs_limit(posting):
+    posting.options.update(draft_card=True)
+    with FakeCDP() as fake:
+        posting.setup(fake)
+        fake.after_before_press = GROK_QUOTA_TEXT
+        result = posting.run('--post')
+    assert result.returncode == 3 and 'press-send' not in fake.events
+    assert posting.records()[-1]['grok_quota'] is True and 'x_limit' not in posting.records()[-1]
