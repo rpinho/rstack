@@ -11,6 +11,7 @@ MODELS = {'anthropic/claude-opus-5.5': ('claude', 'claude-opus-5-5'),
  'anthropic/claude-haiku-5.5': ('claude', 'claude-haiku-5-5'),
  'anthropic/claude-opus-4.6': ('claude', 'claude-opus-4-6'),
  'openai/gpt-6.2-sol': ('codex', 'gpt-6.2-sol'),
+ 'openai/gpt-6.3-astra': ('codex', 'gpt-6.3-astra'),  # 12-12: escalation reviewer and math expert
  'openai/gpt-6.2-astra': ('codex', 'gpt-6.2-astra'),
  'openai/gpt-6.1-sol': ('codex', 'gpt-6.1-sol'),
  'openai/gpt-6-astra': ('codex', 'gpt-6-astra'),
@@ -45,6 +46,9 @@ MODELS = {'anthropic/claude-opus-5.5': ('claude', 'claude-opus-5-5'),
  'google/gemini-4-hydrogen-low': ('agy', 'gemini-4-hydrogen-low')}
 
 # Explicit successor -> predecessor pairs for routing evidence and retired launch requests.
+# 12-12: gpt-6.3-astra is deliberately NOT a successor of 6.2 Astra here: a pair would retarget every Astra request.
+# Ricardo (12-11): "Astra is the escalator reviewer and also the math expert"; his other Astra roles stay on 6.2
+# (worker_models.ASTRA, ASTRA_PREV).
 INHERITS = {'openai/gpt-6.2-sol': 'openai/gpt-6.1-sol', 'openai/gpt-6.2-astra': 'openai/gpt-6-astra'}
 SUPERSEDED = {old: new for new, old in INHERITS.items()}
 
@@ -56,6 +60,7 @@ ALIASES = [('opus[- ]?5[.-]5|^opus$|^claude-opus-5$', 'anthropic/claude-opus-5.5
  ('opus[- ]?4[.-]6', 'anthropic/claude-opus-4.6'),
  ('5\\.6-sol', 'openai/gpt-5.6-sol'),
  ('6\\.1-sol', 'openai/gpt-6.1-sol'),
+ ('6\\.3[- ]astra', 'openai/gpt-6.3-astra'),
  ('6[- ]astra', 'openai/gpt-6-astra'),
  ('^sol\\b', 'openai/gpt-6.2-sol'),
  ('astra', 'openai/gpt-6.2-astra'),

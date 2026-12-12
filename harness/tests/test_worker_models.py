@@ -1712,3 +1712,36 @@ def test_projection_tells_fallback_chains_to_skip_claude_over_95_percent(tmp_pat
     monkeypatch.setattr(cap, 'load_allowance', lambda: None)
     assert cap.main(['projection']) == 0                       # unreadable never blocks (RULE #1)
     assert 'not blocking' in capsys.readouterr().out
+
+
+def test_astra_6_3_takes_escalation_review_and_math_only(tmp_path, monkeypatch):
+    """12-12 (Ricardo 12-11: "Astra is the escalator reviewer and also the math expert"): with a 6.3 route, the
+    independent review roles and math/proof run on gpt-6.3-astra; taste/ideation keep 6.2 Astra; Sol stays Codex's
+    default. Without a 6.3 route (a pre-12-12 leaderboard) everything stays on 6.2 Astra."""
+    routes = {'gpt-6.2-sol': {'cli': 'codex', 'canonical': 'openai/gpt-6.2-sol'},
+              'gpt-6.2-astra': {'cli': 'codex', 'canonical': 'openai/gpt-6.2-astra'},
+              'gpt-6.3-astra': {'cli': 'codex', 'canonical': 'openai/gpt-6.3-astra'},
+              'claude-opus-5-5': {'cli': 'claude', 'canonical': 'anthropic/claude-opus-5.5'}}
+    data = {'routes': routes}
+    for role in ('review', 'judge', 'audit'):
+        assert wm.provider_default('codex', role, data) == 'gpt-6.3-astra'
+        assert wm.escalation_astra(role, ['gpt-6.2-astra', 'claude-opus-5-5'], routes) == ['gpt-6.3-astra', 'claude-opus-5-5']
+    for role in ('taste', 'design', 'ideation'):
+        assert wm.provider_default('codex', role, data) == 'gpt-6.2-astra'
+        assert wm.escalation_astra(role, ['gpt-6.2-astra'], routes) == ['gpt-6.2-astra']
+    assert wm.provider_default('codex', 'builder', data) == 'gpt-6.2-sol'
+    assert wm.codex_pick('proof', data, [], frozenset(), {'codex'}) == 'gpt-6.3-astra'
+    assert wm.codex_pick('builder', data, [], frozenset(), {'codex'}, lane='math') == 'gpt-6.3-astra'
+    assert wm.codex_pick('builder', data, [], frozenset(), {'codex'}) == 'gpt-6.2-sol'
+    old = {m: r for m, r in routes.items() if m != 'gpt-6.3-astra'}
+    assert wm.provider_default('codex', 'review', {'routes': old}) == 'gpt-6.2-astra'
+    assert wm.codex_pick('proof', {'routes': old}, [], frozenset(), {'codex'}) == 'gpt-6.2-astra'
+    # End to end: a review of Opus work whose leaderboard pick is 6.2 Astra runs on 6.3.
+    p = tmp_path / 'roles.json'
+    p.write_text(json.dumps({'roles': {'review': ['gpt-6.2-astra', 'claude-opus-5-5'],
+                                       'taste': ['gpt-6.2-astra', 'claude-opus-5-5']}, 'routes': routes}))
+    monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'codex,claude')
+    monkeypatch.setenv('RH_HEADROOM_ROUTING', '0')
+    monkeypatch.setenv('RH_DELEGATE_ROLES', '')
+    got = wm.select('review', 'codex', path=p, made_by='claude-opus-5-5')
+    assert (got['model'], got['executor']) == ('gpt-6.3-astra', 'codex'), got

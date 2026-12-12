@@ -25,6 +25,7 @@ Since 2026-11-19 every role routes to a subscription (claude -p, codex exec, or 
 | anthropic/claude-opus-5.5 | daily driver, anything long | taste, review, builder, writing |
 | deepseek/deepseek-v4.1-flash-1017 | history only (OpenRouter, pay-as-you-go) | - |
 | moonshotai/kimi-k3.1-pro | history only (OpenRouter, pay-as-you-go) | - |
+| openai/gpt-6.3-astra | escalation reviewer (disputed and high-stakes checks: review, judge, audit) and math expert (proofs, bounds, Lean, math lanes), since 2026-12-12 | review |
 | openai/gpt-6-astra | hard reviews | review |
 | openai/gpt-6.1-sol | Codex side, debugging you can check | review, mechanical, builder, batch |
 | z-ai/glm-5.3-flash | history only (OpenRouter, pay-as-you-go) | - |
@@ -37,7 +38,7 @@ Since 2026-11-19 every role routes to a subscription (claude -p, codex exec, or 
 | openai/gpt-6.1-terra | untested cheap candidate | - |
 | x-ai/grok-4.6 | fast implementation | - |
 
-Escalate at fixed checkpoints, never on the cheap model's own say-so: cheap executor to the mid tier when a deterministic check fails twice or the task needs a causal diagnosis; mid tier to a top reviewer for a pre-merge review of anything safety-relevant, a disputed number, or a go/no-go call. Anything going out in the owner's name, and interactive orchestration, stays on the top builder.
+Escalate at fixed checkpoints, never on the cheap model's own say-so: cheap executor to the mid tier when a deterministic check fails twice or the task needs a causal diagnosis; mid tier to a top reviewer for a pre-merge review of anything safety-relevant, a disputed number, or a go/no-go call. On the Codex side that escalation reviewer is GPT-6.3 Astra (`gpt-6.3-astra`, from 2026-12-12), which is also the math expert; GPT-6.2 Sol stays the Codex default. Anything going out in the owner's name, and interactive orchestration, stays on the top builder.
 
 ## Price, dearest first
 

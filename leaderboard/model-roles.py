@@ -30,7 +30,9 @@ MIN_N, MIN_DAYS, SEED_RATE, LIFT_N, SETTLE_DAYS, Z = 5, 2, 0.75, 20, 14, 1.96
 # 11-27 (Ricardo, via general 1127j: "Yes"): Astra up to #2, Fable 5.2 down to #3.
 # 11-28 Ricardo's final 8 (owner decision via general 1128j). Every Gemini effort tier of a ranked model shares its rank;
 # '—' marks a model he left unranked (Kimi retired here, Hydrogen too low at 30.3%, GLM and DeepSeek n=1).
-OWNER_RANK = {'anthropic/claude-opus-5.5': 1, 'openai/gpt-6.2-astra': 2, 'anthropic/claude-fable-5.2': 3,
+# 12-12: GPT-6.3 Astra is the current Astra (Ricardo 12-11: "change the leaderboard and the harness... to 6.3"); 6.2's
+# rows stay as history. It inherits no evidence (worker_models.escalation_astra moves only its two roles).
+OWNER_RANK = {'anthropic/claude-opus-5.5': 1, 'openai/gpt-6.3-astra': 2, 'openai/gpt-6.2-astra': 2, 'anthropic/claude-fable-5.2': 3,
               'openai/gpt-6.2-sol': 4, 'anthropic/claude-sonnet-5.5': 5,
               **{f'google/gemini-4-{m}{t}': r for m, r in (('neon', 1), ('argon', '6-7'), ('carbon', '6-7'), ('hydrogen', '—'))
                  for t in ('', '-low', '-medium', '-high')},
@@ -38,6 +40,9 @@ OWNER_RANK = {'anthropic/claude-opus-5.5': 1, 'openai/gpt-6.2-astra': 2, 'anthro
 OWNER_RANK_DATE = '2026-11-28'
 OWNER_RANK_LINE = ("Ricardo's own rank (" + OWNER_RANK_DATE + "): just use Opus 5.5 or Gemini 4 Neon. Opus 5.5 and Neon tied #1, "
                    "Astra #2, Fable 5.2 #3, Sol #4, Sonnet 5.5 #5, Argon and Carbon #6-7; the rest are unranked.")
+CODEX_LINE = ("Current Codex models (2026-12-12): GPT-6.3 Astra (gpt-6.3-astra) is the escalation reviewer (review, judge, audit) "
+              "and the math expert (proof, math lanes); GPT-6.2 Sol stays the Codex default, and GPT-6.2 Astra keeps "
+              "taste, design, ideation and biology. GPT-6.2 Astra's rows below are history for the roles 6.3 took over.")
 MIN_LABS = {'ideation': 2}
 OVERRIDES = {}  # Set via a private MODEL_OVERRIDES config file; never included in export.
 if os.environ.get('MODEL_OVERRIDES'):
@@ -891,7 +896,7 @@ def public(data, path, observations=(), previous=None, days=30):
         dates = {run_grades.run_costs.valid_date(plan.get('calibration_as_of'))
                  for plan in run_grades.run_costs.config('plans').values() if isinstance(plan, dict)} - {None}
     lines = ['# Model leaderboard', '',
-             OWNER_RANK_LINE, '',
+             OWNER_RANK_LINE, '', CODEX_LINE, '',
              "Everyday work over {} days: {} through {} (UTC). The window uses run start time when available and grade time or date for historical grades. This table uses eligible grades from the scorer's grade ledgers, including mirrors. The weighted score uses pass=1, partial=half and fail=0. The daily grades-feed tally uses observation dates and reports each verdict separately. Routing positions below may use inherited evidence. Each weighted score here uses grades for the displayed model version.".format(
                  days, (stamp - dt.timedelta(days=days)).date().isoformat(), stamp.date().isoformat()), '',
              'Runs includes ungraded work. The score denominator n counts eligible pass, partial and fail grades, including historical grades without a run record, so n can exceed Runs. Within-role ranks use the Wilson lower bound and require n>=20. Owner ranks retain taste + cost. The intervals describe these observations. Task mix, correlated jobs and subjective grades limit comparisons.', '',

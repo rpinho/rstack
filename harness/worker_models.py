@@ -133,10 +133,22 @@ def retirement_note(old, new):
     return 'retired model {} replaced by {}'.format(old, new)
 
 # 11-26 (Ricardo, via general: "Cinna Davis: best math model"): math producer and builder jobs, and proof work in
-# any lane, run on Codex's Astra 6.2, not throttled for its faster burn (the Codex credits are there to spend).
+# any lane, run on Codex's Astra, not throttled for its faster burn (the Codex credits are there to spend).
 # Carbon-high stays math's referee, another family from Astra, so the producer never grades itself, and takes
 # the producer work only when Codex is closed.
-ASTRA, ASTRA_ROLES, ASTRA_LANES = 'gpt-6.2-astra', ('proof',), ('math',)
+# 12-12 (Ricardo, 12-11: "Astra is the escalator reviewer and also the math expert"): GPT-6.3 Astra takes the
+# math expert work (proof, math lanes) and the escalation reviewer roles (ESCALATION_REVIEW: the independent
+# review, judge and audit jobs that disputed and high-stakes checks go to). Every other Astra role (taste, design,
+# ideation, biology) keeps ASTRA_PREV. Sol 6.2 stays Codex's default.
+ASTRA, ASTRA_ROLES, ASTRA_LANES = 'gpt-6.3-astra', ('proof',), ('math',)
+ASTRA_PREV, ESCALATION_REVIEW = 'gpt-6.2-astra', INDEPENDENT
+
+
+def escalation_astra(role, ranked, routes):
+    """The role's ranked picks with ASTRA_PREV moved to ASTRA for an escalation review role, when ASTRA has a route."""
+    if role not in ESCALATION_REVIEW or not isinstance(routes.get(ASTRA), dict):
+        return ranked
+    return list(dict.fromkeys(ASTRA if m == ASTRA_PREV else m for m in ranked))
 
 
 def astra_job(role, lane=''):
@@ -209,8 +221,8 @@ def gemini_pick(role, data, excluded, families, run, lane=''):
 
 def codex_pick(role, data, excluded, families, run, lane=''):
     """Codex's default for the role (Sol, Astra for judgment roles, math producers and proof), else None."""
-    pick = (ASTRA if astra_job(role, lane) and isinstance(data['routes'].get(ASTRA), dict)
-            else provider_default('codex', role, data))
+    astra = next((m for m in (ASTRA, ASTRA_PREV) if isinstance(data['routes'].get(m), dict)), None)
+    pick = astra if astra_job(role, lane) and astra else provider_default('codex', role, data)
     r = data['routes'].get(pick)
     if ('codex' in run and isinstance(r, dict) and r.get('cli') == 'codex' and pick not in excluded
             and r.get('canonical') not in excluded and maker(pick, r.get('canonical')) not in families):
@@ -285,11 +297,13 @@ def producer_families(made_by='', workdir='', lane_dir=''):
 PROVIDER_DEFAULT = {
     'claude': {'batch': 'claude-sonnet-5-5', 'mechanical': 'claude-sonnet-5-5', 'cheap': 'claude-sonnet-5-5',
                '*': 'claude-opus-5-5'},
-    'codex': {'review': 'gpt-6.2-astra', 'judge': 'gpt-6.2-astra', 'audit': 'gpt-6.2-astra', 'taste': 'gpt-6.2-astra',
-              'design': 'gpt-6.2-astra', 'ideation': 'gpt-6.2-astra', '*': 'gpt-6.2-sol'}}
+    'codex': {'review': ASTRA, 'judge': ASTRA, 'audit': ASTRA, 'taste': ASTRA_PREV,
+              'design': ASTRA_PREV, 'ideation': ASTRA_PREV, '*': 'gpt-6.2-sol'}}
 def provider_default(provider, role, data):
     """The provider's default for the role when the leaderboard routes it, else its '*' default."""
     pick = PROVIDER_DEFAULT[provider].get(role)
+    if pick == ASTRA and not isinstance(data['routes'].get(pick), dict):
+        pick = ASTRA_PREV   # a leaderboard written before 12-12 has no 6.3 route: keep the role on Astra
     return pick if pick and isinstance(data['routes'].get(pick), dict) else PROVIDER_DEFAULT[provider]['*']
 
 
@@ -528,7 +542,7 @@ def trial_report(name, ledgers, roles_file=None):
 def gemini_first(role, data, excluded, top, families=frozenset(), executors=('codex', 'claude', 'agy'),
                  quota=None, skipped=None, job='', lane=''):
     """(model, note) for an unpinned job that would run on Codex or agy, or leave Claude (Claude off by default in this
-    role): Codex's Astra 6.2 for math producers and proof, else agy's Neon-high (Hydrogen-high for batch and
+    role): Codex's Astra 6.3 for math producers and proof, else agy's Neon-high (Hydrogen-high for batch and
     mechanical, Carbon-high for math referees and math or proof work when Codex is closed), else Codex's default for the role when agy's
     model is quota-blocked, closed for this job (RH_AGY_CLOSED) or excluded for the producer's family. The paired
     trial comes first. None when the pick stays (another provider, or neither is open)."""
@@ -542,7 +556,7 @@ def gemini_first(role, data, excluded, top, families=frozenset(), executors=('co
     if astra_job(role, lane) and not os.environ.get('RH_CODEX_CLOSED'):
         astra = codex_pick(role, data, excluded, families, executors, lane=lane)
         if astra:
-            return astra, 'math producer and proof on Astra 6.2 (Ricardo 11-26): {} instead of the leaderboard pick {}'.format(
+            return astra, 'math producer and proof on Astra (Ricardo 11-26; 6.3 from 12-12): {} instead of the leaderboard pick {}'.format(
                 astra, top)
     gemini = gemini_pick(role, data, excluded, families, executors, lane=lane)
     held = gemini and quota and agy_quota.blocked_until(gemini, os.environ.get('LAUNCH_EFFORT'), table=quota)
@@ -594,7 +608,7 @@ def select(role, executor, model='', override='', path=None, made_by='', job='',
     ranked_origins = {}
     for candidate in ranked:
         ranked_origins.setdefault(successor_model(candidate, routes), candidate)
-    ranked = list(ranked_origins)
+    ranked = escalation_astra(role, list(ranked_origins), routes)
     excluded = data.get('overrides', {}).get(row, {}).get('exclude', [])
     excluded = excluded + data.get('overrides', {}).get(role, {}).get('exclude', [])
     eligible = ranked
