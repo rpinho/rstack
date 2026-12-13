@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Cross-harness persistent swarm watchdog for rstack (Antigravity, Claude, Codex).
+
+Scans one or more swarm root directories, classifies every research lane as
+DONE / ACTIVE / STALLED / NO_FREEZE based on SWARM_IT_RULES.md artifacts and
+file modification recency, reports local (+ optional remote SSH) load, and
+exits 2 if any lane is STALLED so cron/launchd/schedule loops can self-heal.
+
+Usage:
+  swarm-watchdog --root /path/to/swarm [--stale-mins 45] [--remote user@host] [--json]
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+DONE_MARKERS = ("FRESH_CLONE_EXACT_MATCH", "COMPLETE", "fresh-clone rerun: PASS", "fresh_clone_exact_match")
+IGNORE_DIRS = {".git", ".venv", "__pycache__", "node_modules", ".pytest_cache"}
+
+
+def newest_mtime(lane_dir: Path) -> float:
+    newest = lane_dir.stat().st_mtime
+    for root, dirs, files in os.walk(lane_dir):
+        dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
+        for fn in files:
+            p = Path(root) / fn
+            try:
+                mt = p.stat().st_mtime
+                if mt > newest:
+                    newest = mt
+            except OSError:
+                continue
+    return newest
+
+
+def classify_lane(lane_dir: Path, now_ts: float, stale_mins: float) -> dict:
+    has_freeze = (lane_dir / "FREEZE.md").exists() or (lane_dir / "FREEZE.txt").exists()
+    has_grief = (lane_dir / "GRIEF.md").exists()
+    has_assumptions = (lane_dir / "ASSUMPTIONS.md").exists()
+    status_path = lane_dir / "STATUS.md"
+    status_text = status_path.read_text(errors="replace") if status_path.exists() else ""
+    done_hit = has_grief and any(m.lower() in status_text.lower() for m in DONE_MARKERS)
+
+    mt = newest_mtime(lane_dir)
+    age_mins = max(0.0, (now_ts - mt) / 60.0)
+
+    if done_hit:
+        state = "DONE"
+    elif not has_freeze and age_mins > stale_mins:
+        state = "NO_FREEZE_STALLED"
+    elif age_mins > stale_mins:
+        state = "STALLED"
+    else:
+        state = "ACTIVE"
+
+    return {
+        "lane": lane_dir.name,
+        "path": str(lane_dir),
+        "state": state,
+        "age_mins": round(age_mins, 1),
+        "has_freeze": has_freeze,
+        "has_assumptions": has_assumptions,
+        "has_grief": has_grief,
+    }
+
+
+def scan_root(root: Path, now_ts: float, stale_mins: float) -> list[dict]:
+    if not root.exists():
+        return []
+    out = []
+    for child in sorted(root.iterdir()):
+        if not child.is_dir() or child.name.startswith(".") or child.name in IGNORE_DIRS:
+            continue
+        out.append(classify_lane(child, now_ts, stale_mins))
+    return out
+
+
+def remote_load(target: str, key: str | None = None) -> str:
+    cmd = ["ssh", "-o", "ConnectTimeout=4", "-o", "BatchMode=yes"]
+    if key:
+        cmd += ["-i", str(Path(key).expanduser())]
+    cmd += [target, "uptime"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
+        return r.stdout.strip() if r.returncode == 0 else f"unreachable ({r.stderr.strip()[:80]})"
+    except Exception as exc:
+        return f"error ({exc})"
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Cross-harness SWARM_IT_RULES watchdog")
+    ap.add_argument("--root", action="append", required=True, help="Swarm directory containing lane folders")
+    ap.add_argument("--stale-mins", type=float, default=45.0, help="Minutes without file activity before STALLED")
+    ap.add_argument("--remote", action="append", default=[], help="Optional user@host to check uptime via SSH")
+    ap.add_argument("--ssh-key", default="~/.ssh/id_ed25519", help="SSH identity file for --remote")
+    ap.add_argument("--json", action="store_true", help="Emit JSON report")
+    args = ap.parse_args(argv)
+
+    now_ts = dt.datetime.now(dt.timezone.utc).timestamp()
+    lanes = []
+    for r in args.root:
+        lanes.extend(scan_root(Path(r).expanduser(), now_ts, args.stale_mins))
+
+    loadavg = os.getloadavg() if hasattr(os, "getloadavg") else (0.0, 0.0, 0.0)
+    remotes = {h: remote_load(h, args.ssh_key) for h in args.remote}
+    stalled = [x for x in lanes if "STALLED" in x["state"]]
+
+    report = {
+        "utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "local_loadavg": [round(x, 2) for x in loadavg],
+        "remotes": remotes,
+        "counts": {
+            "total": len(lanes),
+            "done": sum(1 for x in lanes if x["state"] == "DONE"),
+            "active": sum(1 for x in lanes if x["state"] == "ACTIVE"),
+            "stalled": len(stalled),
+        },
+        "lanes": lanes,
+    }
+
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(f"SWARM WATCHDOG {report['utc']} | local load={report['local_loadavg']} | "
+              f"total={report['counts']['total']} done={report['counts']['done']} "
+              f"active={report['counts']['active']} stalled={report['counts']['stalled']}")
+        for h, u in remotes.items():
+            print(f"  remote {h}: {u}")
+        for x in lanes:
+            flags = f"F={'Y' if x['has_freeze'] else 'N'} A={'Y' if x['has_assumptions'] else 'N'} G={'Y' if x['has_grief'] else 'N'}"
+            print(f"  [{x['state']:17s}] {x['lane']:28s} age={x['age_mins']:5.1f}m  {flags}")
+
+    return 2 if stalled else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
