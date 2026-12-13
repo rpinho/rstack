@@ -15,6 +15,17 @@ By default, pick work that runs on the Claude, Codex and Gemini subscriptions on
 and other metered spend are the exception: use them only when a result justifies it, and say which result in
 the `I will:` line. A run already paid for still goes ahead. This is a preference, not a gate.
 
+**Swarm it, make no mistakes (Ricardo, 12-13; adapted from poteto's 12-12 "rageprompt" list).** Every line is a check, not a mood:
+1. **Swarm it.** Run several independent versions of the analysis in parallel (different code paths, models or seeds); keep the one that survives the referee and record why the others lost.
+2. **Swarm the nulls.** Random pairs, injected signals and scrambled controls by the thousand. The pipeline must recover the injections and reject the controls before any real target counts.
+3. **Effort max.** List every implicit assumption in the method. For each: prove it, or produce a counterexample.
+4. **Every bug becomes a permanent test,** so the next run cannot bring it back.
+5. **Never write "it works."** Run it, check it against the data, report the number.
+6. **Grief your own result.** Before the referee sees it, attack it as the harshest referee would and fix or disclose what breaks.
+7. **Rerun from a fresh clone.** Same numbers from a clean checkout, or it is not done.
+8. **Spend compute on checks, not prose.**
+9. **No idle lane with steps left.** When a step finishes and the next one is in the plan, start it.
+
 **Restate the ask.** The first line of each round, job or campaign note is
 `You asked: <the ask, in the spec's or Ricardo's words>. I will: <what this run does differently from the last one>.`
 A run whose difference from the previous one cannot be named is a repeat and must not start.
