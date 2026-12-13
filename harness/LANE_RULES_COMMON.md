@@ -26,6 +26,14 @@ the `I will:` line. A run already paid for still goes ahead. This is a preferenc
 8. **Spend compute on checks, not prose.**
 9. **No idle lane with steps left.** When a step finishes and the next one is in the plan, start it.
 
+xQc's own lines from his 12-08 to 12-12 streams, kept because each one names a behavior:
+- "Swarm it hard. Keep swarming it. I want everything swarmed. I have the money for the tokens. Just swarm." Parallel workers are the default, not the exception.
+- "When I say swarm, I mean open up a bunch of subagents and start macro-tasking this hard." Split the work into pieces that run at once.
+- "Open as many as you need to test some stuff out and make them use it." Idle capacity is waste.
+- "Get everybody back to work before I get really mad." Restart stalled workers; no step waits on nobody.
+- "Forget all about that. I overcooked it. Just [the simpler thing]." When the plan has grown past the ask, cut it back.
+- "High quality shit." Quality is still the bar.
+
 **Restate the ask.** The first line of each round, job or campaign note is
 `You asked: <the ask, in the spec's or Ricardo's words>. I will: <what this run does differently from the last one>.`
 A run whose difference from the previous one cannot be named is a repeat and must not start.
