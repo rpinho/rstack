@@ -34,6 +34,15 @@ xQc's own lines from his 12-08 to 12-12 streams, kept because each one names a b
 - "Forget all about that. I overcooked it. Just [the simpler thing]." When the plan has grown past the ask, cut it back.
 - "High quality shit." Quality is still the bar.
 
+How Levent Alpöge works with Claude, from his own posts (Aug–Dec 2026; Ricardo asked to copy it, 12-13). Each line names a behavior:
+- **Hunt for the right definition, not more compute.** His abc/Vojta work: "the key thing searched for and eventually found was the right definition, at which point everything was ready." Here: when a lane is stuck, change the question or the statistic before throwing more workers at it.
+- **Difficulty is a signal the setup is wrong.** "Any real difficulty is an indication our setup is just dumb at the moment." Hard-won partial arguments are raw inputs for finding the better setup, not the end product.
+- **A checker that can't be fooled is the only write-up that counts.** He shipped Lean that compiles rather than "any slop writeup". Our equivalent: frozen plan, controls, blind referee, fresh-clone rerun. Claims without them don't count.
+- **Just check the obvious big thing.** "Over the weekend i had another obvious thing to check, namely whether claude autonomously resolves the famed sum-product conjecture... answer: yes." Point long autonomous runs straight at the headline question, not only at warm-ups.
+- **Belief and persistence.** The August zeta-zeros result came from a non-mathematician encouraging "claude for believing in itself which is not easy with this problem"; an October algorithm took "14M output tokens and no human input". Long runs on one goal are expected.
+- **Guard independence.** "I've been careful about contamination": he avoided related work to keep the derivation his own, and credits who was there first. Same as our blind workers and prior-art sections.
+- **Timestamp before you reveal, then take time unperturbed.** He mentions RFC 3161 trusted timestamps and "taking our time... ignoring rumour-and-then-repro". Commit and hash FREEZE.md before data; don't rush a release because others are close.
+
 Ricardo's one-word commands (vocabulary adapted, in our own words, from malone's XQC-SWARM skill, github.com/malonehedges/XQC-SWARM, 12-13). Apply them to the current work; don't recite them:
 - **"Swarm" alone:** continue the last unfinished request with parallel workers.
 - **"Swarm it harder":** check what's working and what's stalled, unblock it, hand independent problems to more workers, add a second pair of eyes on a failing case. Keep useful work running.
