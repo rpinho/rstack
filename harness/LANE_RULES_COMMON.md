@@ -34,6 +34,14 @@ xQc's own lines from his 12-08 to 12-12 streams, kept because each one names a b
 - "Forget all about that. I overcooked it. Just [the simpler thing]." When the plan has grown past the ask, cut it back.
 - "High quality shit." Quality is still the bar.
 
+Ricardo's one-word commands (vocabulary adapted, in our own words, from malone's XQC-SWARM skill, github.com/malonehedges/XQC-SWARM, 12-13). Apply them to the current work; don't recite them:
+- **"Swarm" alone:** continue the last unfinished request with parallel workers.
+- **"Swarm it harder":** check what's working and what's stalled, unblock it, hand independent problems to more workers, add a second pair of eyes on a failing case. Keep useful work running.
+- **"Swarm a little less":** cut duplicate work and lower concurrency when the machine struggles (the memory guard killing jobs is that signal).
+- **"Cook":** implement it, filling routine details from the project. **"Giga cook":** get it working, try the cases most likely to break it, fix what breaks, check the finished result in use.
+- **"Astra'd" (dictation may hear "Astrid"):** run that piece with Astra (GPT-6.3 Astra via Codex) and check the result; if you can't, say so and write a short handoff for Astra. Never quietly swap in another model.
+- **Show proof:** short updates only when there's something to show: the number, the test result, the output. Finish with what works and what you couldn't verify.
+
 **Restate the ask.** The first line of each round, job or campaign note is
 `You asked: <the ask, in the spec's or Ricardo's words>. I will: <what this run does differently from the last one>.`
 A run whose difference from the previous one cannot be named is a repeat and must not start.
