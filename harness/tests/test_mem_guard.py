@@ -414,6 +414,8 @@ def test_dry_run_kills_nothing(tmp_path, monkeypatch, capsys):
     'Versions/1/Helpers/Google Chrome Helper (Renderer).app/Contents/MacOS/x',
     '/opt/homebrew/bin/tmux',
     '/Users/u/.local/bin/tmux',
+    '/Applications/Antigravity.app/Contents/Resources/bin/language_server',
+    '/Applications/Codex.app/Contents/Resources/codex',
 ])
 def test_the_named_never_kill_list(path):
     """general's list: never the window server, Claude Code, Chrome or the tmux server."""

@@ -106,6 +106,8 @@ SPARE = [
     r'/\.local/(bin|share)/claude(/|$)',  # Claude Code: the launcher and its versioned binaries
     r'/claude/versions/',
     r'/Google Chrome[^/]*\.app/',
+    r'/Antigravity\.app/',               # the Antigravity agent harness; its language_server lives in Contents/Resources/bin (killed 5x on 12-13)
+    r'/Codex\.app/',                     # the Codex desktop app, same reason
     r'/tmux$',
 ]
 
