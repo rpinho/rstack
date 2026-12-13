@@ -62,3 +62,35 @@ def test_main_exit_code_zero_when_healthy(tmp_path):
     lane.mkdir()
     (lane / "FREEZE.md").write_text("frozen")
     assert wd.main(["--root", str(tmp_path), "--stale-mins", "60"]) == 0
+
+
+def test_only_current_lanes_and_skips_data(tmp_path):
+    wd = _load_watchdog()
+    now = 1_700_000_000.0
+    old = tmp_path / "old_lane_1101"
+    old.mkdir()
+    (old / "STATUS.md").write_text("x")
+    for p in list(old.iterdir()) + [old]:
+        os.utime(p, (now - 30 * 86400, now - 30 * 86400))
+    cur = tmp_path / "cur_lane_1213"
+    cur.mkdir()
+    (cur / "FREEZE.md").write_text("frozen")
+    data = cur / "data"
+    data.mkdir()
+    (data / "huge.bin").write_text("x")
+    os.utime(data / "huge.bin", (now, now))  # fresh data file must NOT count as lane activity
+    for p in [cur / "FREEZE.md", cur]:
+        os.utime(p, (now - 3600, now - 3600))
+    os.utime(data, (now - 3600, now - 3600))
+    ref = tmp_path / "cur_lane_1213_referee"
+    ref.mkdir()
+    (ref / "x.md").write_text("x")
+
+    res = {r["lane"]: r for r in wd.scan_root(tmp_path, now_ts=now, stale_mins=45.0)}
+    assert set(res) == {"cur_lane_1213"}            # old lane and referee sibling excluded
+    assert res["cur_lane_1213"]["state"] == "STALLED"  # data/ activity ignored
+
+    res = wd.scan_root(tmp_path, now_ts=now, stale_mins=45.0, match=["old_*"])
+    assert [r["lane"] for r in res] == ["old_lane_1101"]
+    res = wd.scan_root(tmp_path, now_ts=now, stale_mins=45.0, lanes={"cur_lane_1213_referee"})
+    assert [r["lane"] for r in res] == ["cur_lane_1213_referee"]

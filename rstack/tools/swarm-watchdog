@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fnmatch
 import json
 import os
 from pathlib import Path
@@ -21,12 +22,20 @@ import sys
 
 DONE_MARKERS = ("FRESH_CLONE_EXACT_MATCH", "COMPLETE", "fresh-clone rerun: PASS", "fresh_clone_exact_match")
 IGNORE_DIRS = {".git", ".venv", "__pycache__", "node_modules", ".pytest_cache"}
+# Bulk data folders: never walked (a TESS or opacity cache can hold 10^5+ files and 100 GB).
+DATA_DIRS = {"data", "raw", "lc", "cache", "data_poseidon", "data_ephem", "ext", "POSEIDON_output", "downloads"}
+# Sibling folders that belong to a lane but are not lanes themselves.
+NON_LANE_SUFFIXES = ("_referee", "_referee1", "_referee2", "_referee3", "_release", "_zenodo", "_repo", "_bundle", "_freshclone")
+MAX_DEPTH = 3
 
 
 def newest_mtime(lane_dir: Path) -> float:
+    """Newest mtime under the lane, skipping bulk data folders and stopping at MAX_DEPTH."""
     newest = lane_dir.stat().st_mtime
+    base_depth = len(lane_dir.parts)
     for root, dirs, files in os.walk(lane_dir):
-        dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
+        depth = len(Path(root).parts) - base_depth
+        dirs[:] = [d for d in dirs if d not in IGNORE_DIRS and d not in DATA_DIRS and depth < MAX_DEPTH]
         for fn in files:
             p = Path(root) / fn
             try:
@@ -69,13 +78,40 @@ def classify_lane(lane_dir: Path, now_ts: float, stale_mins: float) -> dict:
     }
 
 
-def scan_root(root: Path, now_ts: float, stale_mins: float) -> list[dict]:
+def is_current(lane_dir: Path, now_ts: float, current_hours: float) -> bool:
+    """Cheap test: the lane folder or a top-level file changed within current_hours (no deep walk)."""
+    cutoff = now_ts - current_hours * 3600
+    try:
+        if lane_dir.stat().st_mtime >= cutoff:
+            return True
+        for p in lane_dir.iterdir():
+            if p.stat().st_mtime >= cutoff:
+                return True
+    except OSError:
+        return False
+    return False
+
+
+def scan_root(root: Path, now_ts: float, stale_mins: float, current_hours: float = 48.0,
+              match: list[str] | None = None, lanes: set[str] | None = None) -> list[dict]:
+    """Classify only current lanes: named in `lanes`, else matching a `match` glob, else active within current_hours."""
     if not root.exists():
         return []
     out = []
     for child in sorted(root.iterdir()):
-        if not child.is_dir() or child.name.startswith(".") or child.name in IGNORE_DIRS:
+        name = child.name
+        if not child.is_dir() or name.startswith((".", "_")) or name in IGNORE_DIRS:
             continue
+        if lanes is not None:
+            if name not in lanes:
+                continue
+        else:
+            if name.endswith(NON_LANE_SUFFIXES):
+                continue
+            if match and not any(fnmatch.fnmatch(name, g) for g in match):
+                continue
+            if not match and not is_current(child, now_ts, current_hours):
+                continue
         out.append(classify_lane(child, now_ts, stale_mins))
     return out
 
@@ -96,6 +132,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Cross-harness SWARM_IT_RULES watchdog")
     ap.add_argument("--root", action="append", required=True, help="Swarm directory containing lane folders")
     ap.add_argument("--stale-mins", type=float, default=45.0, help="Minutes without file activity before STALLED")
+    ap.add_argument("--current-hours", type=float, default=48.0,
+                    help="Only lanes whose folder or top-level files changed in this many hours (default 48)")
+    ap.add_argument("--match", action="append", default=[], help="Glob for lane folder names, e.g. '*_1213' (repeatable)")
+    ap.add_argument("--lanes-file", help="File with one lane folder name per line; overrides --match and --current-hours")
     ap.add_argument("--remote", action="append", default=[], help="Optional user@host to check uptime via SSH")
     ap.add_argument("--ssh-key", default="~/.ssh/id_ed25519", help="SSH identity file for --remote")
     ap.add_argument("--json", action="store_true", help="Emit JSON report")
@@ -103,8 +143,13 @@ def main(argv: list[str] | None = None) -> int:
 
     now_ts = dt.datetime.now(dt.timezone.utc).timestamp()
     lanes = []
+    named = None
+    if args.lanes_file:
+        named = {ln.strip() for ln in Path(args.lanes_file).expanduser().read_text().splitlines()
+                 if ln.strip() and not ln.startswith("#")}
     for r in args.root:
-        lanes.extend(scan_root(Path(r).expanduser(), now_ts, args.stale_mins))
+        lanes.extend(scan_root(Path(r).expanduser(), now_ts, args.stale_mins,
+                               current_hours=args.current_hours, match=args.match or None, lanes=named))
 
     loadavg = os.getloadavg() if hasattr(os, "getloadavg") else (0.0, 0.0, 0.0)
     remotes = {h: remote_load(h, args.ssh_key) for h in args.remote}

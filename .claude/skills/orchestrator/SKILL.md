@@ -61,4 +61,4 @@ The equivalent of a "persistent reasoning" mode (work on one goal for up to 24 h
 - Worker reports and background-task notifications wake the loop. `ScheduleWakeup` at 1200–1800 s is only a fallback heartbeat; don't poll.
 - Steering is an ordinary chat message and doesn't change the deadline. To set a new deadline, start a new `/loop`.
 - Keep durable state in a handoff file, not in the transcript.
-- Each round can start with `rstack/tools/swarm-watchdog --root <lanes dir>`: it classifies each lane as DONE, ACTIVE or STALLED from its FREEZE, GRIEF and STATUS files, and exits 2 when any lane is stalled.
+- Each round can start with `rstack/tools/swarm-watchdog --root <lanes dir> --lanes-file <list>` (or `--match '*_1213'`; by default only lanes active in the last 48 h, data folders skipped): it classifies each lane as DONE, ACTIVE or STALLED from its FREEZE, GRIEF and STATUS files, and exits 2 when any lane is stalled.
