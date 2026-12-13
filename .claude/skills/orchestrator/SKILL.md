@@ -51,3 +51,14 @@ Keep the full context window and reduce wakes. See [cost math](references/cost-m
 
 Report the shipped result, evidence and limitations from `REPORT.md`. Surface new owner
 decisions once and preserve the durable queue across compaction.
+
+## Persistent loop with a deadline
+
+The equivalent of a "persistent reasoning" mode (work on one goal for up to 24 hours, retrying and checking progress until a cutoff), built from Claude Code parts:
+
+- Start `/loop` with no interval, so it paces itself. Put the goal and an absolute UTC deadline in the prompt: `/loop Orchestrate <goal> until <YYYY-MM-DDTHH:MMZ>; check date -u each round and stop after it. Each round: read worker reports, restart stalled workers, start the next piece when one finishes, move verified results forward, update the handoff file, report only results or decisions.`
+- The clock is `date -u`. Because the deadline is written in the prompt, it survives compaction. At the deadline, stop with `ScheduleWakeup` `stop: true`.
+- Worker reports and background-task notifications wake the loop. `ScheduleWakeup` at 1200–1800 s is only a fallback heartbeat; don't poll.
+- Steering is an ordinary chat message and doesn't change the deadline. To set a new deadline, start a new `/loop`.
+- Keep durable state in a handoff file, not in the transcript.
+- Each round can start with `rstack/tools/swarm-watchdog --root <lanes dir>`: it classifies each lane as DONE, ACTIVE or STALLED from its FREEZE, GRIEF and STATUS files, and exits 2 when any lane is stalled.
