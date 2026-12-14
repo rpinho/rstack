@@ -7,7 +7,9 @@ description: Unified outreach and publication router for Ricardo's open-science 
 
 Single entry point for taking a verified open-science result from blind referee acceptance to full multi-channel distribution, with executable gates at every step.
 
-## Hard Global Guards (Non-Negotiable)
+## Hard Global Guards
+- **Hub-Repo Rule (Ricardo, 2026-12-14):** Do not create one new GitHub repository per study. Route all new Alien Life studies into clean subfolders of `rpinho/aliens` and all new MH370 studies into clean subfolders of `rpinho/mh370` (with a master README index and Zenodo DOI badges, like `rpinho/planet-hunt`). Leave existing single-study repos intact so live DOIs never break; upload subfolder release bundles directly to Zenodo for genuine discoveries.
+ (Non-Negotiable)
 
 1. **MH370 Social Embargo:** Zero X, Instagram, TikTok, or other social posts — and zero external outreach — for MH370 until Ricardo gives an explicit green light. Enforced in code by `scripts/blitz_lint.py` and `scripts/zernio_publish.py` (blocked by default unless `--allow-mh370` is explicitly passed after approval).
 2. **Discovery-Only Publishing Mode:** Run the full Zenodo + video + social launch funnel ONLY for verified real discoveries and major breakthroughs (`CLEAN_ROOM` blind referee `VERDICT: ACCEPT`). Routine null results stay local verified notes — never spam feeds with routine nulls.
