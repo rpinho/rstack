@@ -74,3 +74,10 @@ Append one JSON line per posted reply to `~/.codex/skills/science-outreach/blitz
 ```json
 {"timestamp_utc": "2026-12-14T14:00:00Z", "campaign": "tatooine_circumbinary", "root_url": "https://x.com/rpinho_sci/status/...", "target_handle": "@example_astro", "target_url": "https://x.com/example_astro/status/...", "reply_url": "https://x.com/rpinho_sci/status/...", "text": "...", "http_status": 200}
 ```
+
+
+## High-Reach & Recency Rules (Ricardo, 2026-12-14 — CRITICAL)
+
+- **Recency first (`< 6 hours`, ideally `< 2 hours`):** Never reply to 3–6 day old dead threads whose algorithmic distribution window has closed. Only target posts published in the **last 1–6 hours** while the reply stream is still hot.
+- **High-reach / big accounts (`50K+`–`10M+` followers or `>20K` views in the first few hours):** Prioritize major science, space, physics, math, tech, and viral accounts (`@Rainmaker1973`, `@wonderofscience`, `@MAstronomers`, `@latestinspace`, `@universetoday`, `@fermatslibrary`, `@physicsJ`, `@NASA`, `@ESA`, `@SpaceX`, or `min_faves:200` on fresh `<6h` space/physics/science posts) over tiny hyper-niche accounts.
+- **Broader topical fit + unique visual loop per reply:** Don't over-index on narrow keyword overlap at the expense of reach. Attach a **different seamless 5-second glowing cinema/simulation loop MP4** to each blitz reply (e.g., different orbit ratios `4:5`, `10:10`, `11:12`, `5:5`, `3:4`) so every reply stops scrolls in high-velocity threads.
