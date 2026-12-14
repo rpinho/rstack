@@ -1,0 +1,76 @@
+# Reply-Guy Blitz SOP (`@rpinho_sci`, `$0`-API Chrome)
+
+Targeted, value-adding reply distribution on X/Twitter after a verified discovery is live on `@rpinho_sci`. Zero X API spend — all discovery and posting happens through the logged-in Chrome browser.
+
+## Hard Pre-Flight Conditions
+
+1. **Live Root Post:** Confirm the discovery's root thread is live on `@rpinho_sci` and copy its exact native URL: `https://x.com/rpinho_sci/status/<ID>`.
+2. **MH370 Social Embargo:** NEVER run a blitz for MH370 unless Ricardo explicitly gives a green light (enforced by `blitz_lint.py`).
+3. **On-Topic Only:** Every target thread must be genuinely about the same scientific phenomenon, instrument, or dataset. Never spam unrelated viral posts, politics, or tragedies.
+
+## Step 1 — Run 3 Targeted Search Queries in Chrome
+
+Open X Search in the logged-in Chrome session and run **3 distinct, on-topic queries** (check both **Top** and **Latest** tabs):
+
+1. **Phenomenon query** (e.g., `"circumbinary" OR "Tatooine planet" OR "two suns"`)
+2. **Survey / instrument query** (e.g., `"Gaia DR4" OR "TESS" OR "JWST"` + topic keyword)
+3. **Community / explainer query** (e.g., high-signal astronomy/physics accounts discussing the exact anomaly or paper)
+
+## Step 2 — Filter for High-Reach, High-Signal Target Threads
+
+Select **5 target posts** that meet all of these criteria:
+- Posted recently (ideally within the last 24–72 hours, or an actively discussed thread).
+- High-reach or domain-relevant account (active astronomers, science communicators, physics educators, telescope builders, or space news accounts with real engagement).
+- Distinct authors (do not reply twice to the same author in one blitz).
+- Clear conversational hook where our finding directly answers a question, adds a fresh data point, or extends the exact point being discussed.
+
+## Step 3 — Draft 5 Unique, Non-Slop Replies
+
+Write 5 completely distinct replies (one per target thread):
+- **Strict `"I"` voice:** Never `"we"`, `"our"`, or `"us"`.
+- **Humble, grounded tone:** Match `@RadiantPhysics` / `@AirlinePilotmax` benchmark — no hype, no exclamation marks, no em-dashes, no hashtags, no emojis, no AI-slop antithesis (`"isn't X, it's Y"`).
+- **Specific to the parent post:** Reference the actual detail the author raised — never paste a generic blurb.
+- **Native X link only:** When linking our discovery, link ONLY `https://x.com/rpinho_sci/status/<ID>` so X keeps traffic native (never drop external GitHub/Zenodo URLs into casual blitz replies).
+- **Length:** `<= 240` characters per reply.
+
+Save the 5 drafts to a temporary JSON file (e.g., `candidates.json`):
+
+```json
+[
+  {
+    "target_handle": "@example_astro",
+    "target_url": "https://x.com/example_astro/status/1234567890",
+    "text": "I ran into a similar pattern scanning Gaia DR4 and turned up a strong candidate here: https://x.com/rpinho_sci/status/9999999999"
+  }
+]
+```
+
+## Step 4 — Mandatory `blitz_lint.py` Gate
+
+Run the linter BEFORE posting a single reply:
+
+```bash
+python3 ~/.codex/skills/science-outreach/scripts/blitz_lint.py candidates.json
+```
+
+`blitz_lint.py` enforces:
+- `xlint.py --reply` on every reply (`"I"` voice, anti-slop, length `<= 240`, no em-dash/emoji/hashtag/exclamation).
+- **Pairwise uniqueness:** Blocks copy-pasted or near-duplicate replies via unigram and bigram Jaccard similarity checks.
+- **Native X-link rule:** Blocks external non-X URLs in blitz replies.
+- **MH370 embargo guard:** Blocks MH370 social leaks unless `--allow-mh370` is explicitly passed.
+
+Do not post until `blitz_lint.py` exits `0`.
+
+## Step 5 — Post via `$0`-API Chrome & Verify HTTP 200
+
+1. Open each target post in Chrome, confirm the thread context still makes sense, and post the exact lint-passed reply.
+2. Copy each live reply URL (`https://x.com/rpinho_sci/status/<REPLY_ID>`).
+3. Verify each live reply loads cleanly (HTTP 200 / visible in thread).
+
+## Step 6 — Log to `blitz_log.jsonl`
+
+Append one JSON line per posted reply to `~/.codex/skills/science-outreach/blitz_log.jsonl`:
+
+```json
+{"timestamp_utc": "2026-12-14T14:00:00Z", "campaign": "tatooine_circumbinary", "root_url": "https://x.com/rpinho_sci/status/...", "target_handle": "@example_astro", "target_url": "https://x.com/example_astro/status/...", "reply_url": "https://x.com/rpinho_sci/status/...", "text": "...", "http_status": 200}
+```

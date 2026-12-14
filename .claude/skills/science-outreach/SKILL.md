@@ -1,0 +1,71 @@
+---
+name: science-outreach
+description: Unified outreach and publication router for Ricardo's open-science discoveries across GitHub, Zenodo DOI, Skydex, pure-cinema 16:9/9:16 videos, X/Twitter (@rpinho_sci) launch funnels, Reply-Guy Blitzes, Instagram Reels/Stories, TikTok via Zernio, and scientist email outreach. Use whenever releasing, promoting, or distributing a verified scientific result across any channel.
+---
+
+# Science Outreach & Publication Router
+
+Single entry point for taking a verified open-science result from blind referee acceptance to full multi-channel distribution, with executable gates at every step.
+
+## Hard Global Guards (Non-Negotiable)
+
+1. **MH370 Social Embargo:** Zero X, Instagram, TikTok, or other social posts — and zero external outreach — for MH370 until Ricardo gives an explicit green light. Enforced in code by `scripts/blitz_lint.py` and `scripts/zernio_publish.py` (blocked by default unless `--allow-mh370` is explicitly passed after approval).
+2. **Discovery-Only Publishing Mode:** Run the full Zenodo + video + social launch funnel ONLY for verified real discoveries and major breakthroughs (`CLEAN_ROOM` blind referee `VERDICT: ACCEPT`). Routine null results stay local verified notes — never spam feeds with routine nulls.
+3. **Tone & Anti-Slop:** Strict `"I"` voice (never `"we"`, `"our"`, `"us"`), humble and respectful tone (`@RadiantPhysics` / `@AirlinePilotmax` benchmark), zero AI slop, zero bare astronomy jargon in mass-audience hooks. Enforced in code by `xlint.py` and `scripts/blitz_lint.py`.
+4. **Never Print Secrets:** Never echo, log, or paste API keys or tokens from `~/.config/zenodo` or `~/.config/instagram/zernio.env`.
+
+## Channel Routing Table
+
+| Channel / Action | Sub-Skill / Reference | Hard Gate | Executable Script / Tool |
+|---|---|---|---|
+| **GitHub + Zenodo DOI + Skydex** | `science-publish` | Blind `CLEAN_ROOM` referee `VERDICT: ACCEPT`; `egress-gate scan` PASS; Zenodo author `Pinho, Ricardo`, ORCID `0009-0006-2744-2599`, `CC-BY-4.0`, truthful AI disclosure; `doi.org/10.5281/zenodo.*` returns HTTP 200 | `~/.local/share/research-harness/rstack/tools/egress-gate` |
+| **Cinema Video (`16:9` + `9:16`)** | `gemini-api-cli` / `gemini-omni-flash-api` | `xlint.py --video` PASS (`<= 52` words, zero jargon, `"I"` voice, plain-English glosses, 1-sentence human payoff); `Charon` TTS; pure cinema / **ZERO** technical graphs; `ffprobe` stream check + 6-frame storyboard visual QC; `x-media-gate --platform x-root` PASS on `16:9` | `~/.codex/skills/x-rpinho-sci/scripts/xlint.py --video` + `~/.local/share/research-harness/rstack/tools/x-media-gate` |
+| **X / Twitter Launch Funnel (`@rpinho_sci`)** | `x-rpinho-sci` | `xlint.py` PASS on root & replies; Scroll-Stopper root (cinema media, 1-sentence deadpan normie caption, **zero external links**) → plain-English story beat(s) (+ narrated video) → final receipts reply (technical plot, stats, GitHub, Skydex, Zenodo DOI) | `~/.codex/skills/x-rpinho-sci/scripts/xlint.py` + `$0`-API Chrome browser |
+| **Reply-Guy Blitz (`@rpinho_sci`)** | [references/reply-guy-blitz.md](references/reply-guy-blitz.md) | `blitz_lint.py` PASS (`xlint.py --reply`, pairwise uniqueness, native `x.com` link only, MH370 embargo); 5 unique on-topic replies on high-reach threads where our finding genuinely adds value; never spam unrelated threads | `scripts/blitz_lint.py` + `$0`-API Chrome browser |
+| **Instagram Reels + IG Stories + TikTok** | This skill (`zernio_publish.py`) | Copyright-safe `9:16` cinema video (`1080x1920`, audio + burned-in captions); MH370 embargo gate; IG Reel (`contentType: "reel"`, `shareToFeed: true`) + IG Story (`contentType: "story"`) + TikTok (`is_aigc: true`, `PUBLIC_TO_EVERYONE`) via `~/.config/instagram/zernio.env` | `scripts/zernio_publish.py` |
+| **Scientist / Collaborator Email** | `email-sweep` + `ricardo-voice` | Inline Gmail reply in browser (never API drafts on warm threads); explicit approval from Ricardo before sending | Chrome Gmail UI (`ricardo-voice` gate) |
+
+## End-to-End Discovery Launch Sequence
+
+When a real discovery clears blind referee (`VERDICT: ACCEPT`):
+
+1. **Permanent Scientific Record (`science-publish`):**
+   - Run `egress-gate scan` on the clean release bundle.
+   - Push public GitHub repo, mint Zenodo DOI (`ORCID 0009-0006-2744-2599`, `CC-BY-4.0`), verify `doi.org/10.5281/zenodo.*` returns HTTP 200, and add the DOI badge/citation to `README.md` (and Skydex PR if applicable).
+2. **Pure-Cinema Media (`16:9` + `9:16`):**
+   - Lint voiceover script with `~/.codex/skills/x-rpinho-sci/scripts/xlint.py --video`.
+   - Generate real animated cinema footage (`gemini-omni-1.2-flash`, ZERO graphs/plots) + `Charon` TTS narration + synced burned-in captions.
+   - Verify streams with `ffprobe`, visually inspect a 6-frame storyboard, and run `x-media-gate --platform x-root` on the `16:9` cut.
+3. **X Launch Funnel (`x-rpinho-sci`, `$0`-API Chrome):**
+   - Lint root post (`xlint.py`) and every reply (`xlint.py --reply`).
+   - Post Scroll-Stopper root (zero links, zero jargon) → plain-English story beat(s) → final technical receipts reply (GitHub + Skydex + Zenodo DOI).
+   - Capture the live root URL (`https://x.com/rpinho_sci/status/<id>`).
+4. **Reply-Guy Blitz (`references/reply-guy-blitz.md`):**
+   - Follow the SOP in `references/reply-guy-blitz.md`.
+   - Pre-flight all 5 candidate replies with `scripts/blitz_lint.py` before opening the composer.
+   - Post via `$0`-API Chrome, verify HTTP 200, and append to `~/.codex/skills/science-outreach/blitz_log.jsonl`.
+5. **Instagram Reel + IG Story + TikTok (`scripts/zernio_publish.py`):**
+   - Run `--dry-run` first, then publish all three targets in one command:
+     ```bash
+     python3 ~/.codex/skills/science-outreach/scripts/zernio_publish.py \
+       --video /path/to/discovery_reel_9x16.mp4 \
+       --caption "Plain-English caption..." \
+       --platforms ig_reel,ig_story,tiktok
+     ```
+   - Optional: pass `--tiktok-video /path/to/discovery_tiktok_9x16.mp4` when using a tighter TikTok cut.
+6. **Scientist / Collaborator Email (`email-sweep` + `ricardo-voice`):**
+   - Draft in Ricardo's voice, get explicit approval, and send inline in Gmail browser (never API drafts on warm threads).
+
+## Quick Script Reference
+
+```bash
+# 1. Pre-flight lint a Reply-Guy Blitz batch
+python3 ~/.codex/skills/science-outreach/scripts/blitz_lint.py candidates.json
+
+# 2. Dry-run Zernio Reel + Story + TikTok publish (no network calls, no secrets printed)
+python3 ~/.codex/skills/science-outreach/scripts/zernio_publish.py \
+  --video /path/to/clip_9x16.mp4 \
+  --caption "Caption text" \
+  --platforms ig_reel,ig_story,tiktok \
+  --dry-run
+```
