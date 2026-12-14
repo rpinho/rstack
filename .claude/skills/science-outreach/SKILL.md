@@ -7,6 +7,11 @@ description: Unified outreach and publication router for the owner's open-scienc
 
 Single entry point for taking a verified open-science result from blind referee acceptance to full multi-channel distribution, with executable gates at every step.
 
+
+## Local Sidecar Configuration
+
+Before running any channel step, read the local (uncommitted) sidecar at `~/.config/rstack/outreach.local.md` (or `<skill_dir>/LOCAL.md`) if present to load the owner's X handle, ORCID, hub-repo names, and local KB playbook paths. Never commit sidecar files.
+
 ## Hard Global Guards
 - **Hub-Repo Rule (the owner, 2026-12-14):** Do not create one new GitHub repository per study. Route all new Alien Life studies into clean subfolders of `<owner>/aliens` and all new MH370 studies into clean subfolders of `<owner>/mh370` (with a master README index and Zenodo DOI badges, like `<owner>/planet-hunt`). Leave existing single-study repos intact so live DOIs never break; upload subfolder release bundles directly to Zenodo for genuine discoveries.
  (Non-Negotiable)
