@@ -111,7 +111,7 @@ def api_request(base: str, api_key: str, method: str, path: str, payload: dict |
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {
         "Authorization": f"Bearer {api_key}",
-        "User-Agent": "rpinho-cli/1.0",
+        "User-Agent": "rstack-outreach/1.0",
     }
     if data is not None:
         headers["Content-Type"] = "application/json"

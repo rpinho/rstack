@@ -206,7 +206,7 @@ def run_self_test(xlint_path: str) -> int:
     tests.append(("allows_mh370_with_flag", ok_allowed, errs_allowed))
 
     # 4. External non-X link should fail
-    ext = ["I posted the full notebook on https://github.com/rpinho/example-repo if you want to check."]
+    ext = ["I posted the full notebook on https://github.com/example/example-repo if you want to check."]
     ok, errs = lint_batch(ext, xlint_path=xlint_path)
     tests.append(("blocks_external_non_x_link", (not ok) and any("external non-X link" in e for e in errs), errs))
 

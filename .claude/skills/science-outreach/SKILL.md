@@ -25,7 +25,7 @@ Single entry point for taking a verified open-science result from blind referee 
 | **X / Twitter Launch Funnel (`<your-x-handle>`)** | `x-publish` | `xlint.py` PASS on root & replies; Scroll-Stopper root (cinema media, 1-sentence deadpan normie caption, **zero external links**) → plain-English story beat(s) (+ narrated video) → final receipts reply (technical plot, stats, GitHub, Skydex, Zenodo DOI) | `~/.codex/skills/x-publish/scripts/xlint.py` + `$0`-API Chrome browser |
 | **Reply-Guy Blitz (`<your-x-handle>`)** | [references/reply-guy-blitz.md](references/reply-guy-blitz.md) | `blitz_lint.py` PASS (`xlint.py --reply`, pairwise uniqueness, native `x.com` link only, MH370 embargo); 5 unique on-topic replies on high-reach threads where our finding genuinely adds value; never spam unrelated threads | `scripts/blitz_lint.py` + `$0`-API Chrome browser |
 | **Instagram Reels + IG Stories + TikTok** | This skill (`zernio_publish.py`) | Copyright-safe `9:16` cinema video (`1080x1920`, audio + burned-in captions); MH370 embargo gate; IG Reel (`contentType: "reel"`, `shareToFeed: true`) + IG Story (`contentType: "story"`) + TikTok (`is_aigc: true`, `PUBLIC_TO_EVERYONE`) via `~/.config/instagram/zernio.env` | `scripts/zernio_publish.py` |
-| **Scientist / Collaborator Email** | `email-sweep` + `ricardo-voice` | Inline Gmail reply in browser (never API drafts on warm threads); explicit approval from the owner before sending | Chrome Gmail UI (`ricardo-voice` gate) |
+| **Scientist / Collaborator Email** | `email-sweep` + `author-voice` | Inline Gmail reply in browser (never API drafts on warm threads); explicit approval from the owner before sending | Chrome Gmail UI (`author-voice` gate) |
 
 ## End-to-End Discovery Launch Sequence
 
@@ -55,7 +55,7 @@ When a real discovery clears blind referee (`VERDICT: ACCEPT`):
        --platforms ig_reel,ig_story,tiktok
      ```
    - Optional: pass `--tiktok-video /path/to/discovery_tiktok_9x16.mp4` when using a tighter TikTok cut.
-6. **Scientist / Collaborator Email (`email-sweep` + `ricardo-voice`):**
+6. **Scientist / Collaborator Email (`email-sweep` + `author-voice`):**
    - Draft in the owner's voice, get explicit approval, and send inline in Gmail browser (never API drafts on warm threads).
 
 ## Quick Script Reference
