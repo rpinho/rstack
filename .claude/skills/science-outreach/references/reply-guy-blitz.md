@@ -1,11 +1,11 @@
-# Reply-Guy Blitz SOP (`@rpinho_sci`, `$0`-API Chrome)
+# Reply-Guy Blitz SOP (`<your-x-handle>`, `$0`-API Chrome)
 
-Targeted, value-adding reply distribution on X/Twitter after a verified discovery is live on `@rpinho_sci`. Zero X API spend — all discovery and posting happens through the logged-in Chrome browser.
+Targeted, value-adding reply distribution on X/Twitter after a verified discovery is live on `<your-x-handle>`. Zero X API spend — all discovery and posting happens through the logged-in Chrome browser.
 
 ## Hard Pre-Flight Conditions
 
-1. **Live Root Post:** Confirm the discovery's root thread is live on `@rpinho_sci` and copy its exact native URL: `https://x.com/rpinho_sci/status/<ID>`.
-2. **MH370 Social Embargo:** NEVER run a blitz for MH370 unless Ricardo explicitly gives a green light (enforced by `blitz_lint.py`).
+1. **Live Root Post:** Confirm the discovery's root thread is live on `<your-x-handle>` and copy its exact native URL: `https://x.com/<your-x-handle>/status/<ID>`.
+2. **MH370 Social Embargo:** NEVER run a blitz for MH370 unless the owner explicitly gives a green light (enforced by `blitz_lint.py`).
 3. **On-Topic Only:** Every target thread must be genuinely about the same scientific phenomenon, instrument, or dataset. Never spam unrelated viral posts, politics, or tragedies.
 
 ## Step 1 — Run 3 Targeted Search Queries in Chrome
@@ -30,7 +30,7 @@ Write 5 completely distinct replies (one per target thread):
 - **Strict `"I"` voice:** Never `"we"`, `"our"`, or `"us"`.
 - **Humble, grounded tone:** Match `@RadiantPhysics` / `@AirlinePilotmax` benchmark — no hype, no exclamation marks, no em-dashes, no hashtags, no emojis, no AI-slop antithesis (`"isn't X, it's Y"`).
 - **Specific to the parent post:** Reference the actual detail the author raised — never paste a generic blurb.
-- **Native X link only:** When linking our discovery, link ONLY `https://x.com/rpinho_sci/status/<ID>` so X keeps traffic native (never drop external GitHub/Zenodo URLs into casual blitz replies).
+- **Native X link only:** When linking our discovery, link ONLY `https://x.com/<your-x-handle>/status/<ID>` so X keeps traffic native (never drop external GitHub/Zenodo URLs into casual blitz replies).
 - **Length:** `<= 240` characters per reply.
 
 Save the 5 drafts to a temporary JSON file (e.g., `candidates.json`):
@@ -40,7 +40,7 @@ Save the 5 drafts to a temporary JSON file (e.g., `candidates.json`):
   {
     "target_handle": "@example_astro",
     "target_url": "https://x.com/example_astro/status/1234567890",
-    "text": "I ran into a similar pattern scanning Gaia DR4 and turned up a strong candidate here: https://x.com/rpinho_sci/status/9999999999"
+    "text": "I ran into a similar pattern scanning Gaia DR4 and turned up a strong candidate here: https://x.com/<your-x-handle>/status/9999999999"
   }
 ]
 ```
@@ -64,7 +64,7 @@ Do not post until `blitz_lint.py` exits `0`.
 ## Step 5 — Post via `$0`-API Chrome & Verify HTTP 200
 
 1. Open each target post in Chrome, confirm the thread context still makes sense, and post the exact lint-passed reply.
-2. Copy each live reply URL (`https://x.com/rpinho_sci/status/<REPLY_ID>`).
+2. Copy each live reply URL (`https://x.com/<your-x-handle>/status/<REPLY_ID>`).
 3. Verify each live reply loads cleanly (HTTP 200 / visible in thread).
 
 ## Step 6 — Log to `blitz_log.jsonl`
@@ -72,11 +72,11 @@ Do not post until `blitz_lint.py` exits `0`.
 Append one JSON line per posted reply to `~/.codex/skills/science-outreach/blitz_log.jsonl`:
 
 ```json
-{"timestamp_utc": "2026-12-14T14:00:00Z", "campaign": "tatooine_circumbinary", "root_url": "https://x.com/rpinho_sci/status/...", "target_handle": "@example_astro", "target_url": "https://x.com/example_astro/status/...", "reply_url": "https://x.com/rpinho_sci/status/...", "text": "...", "http_status": 200}
+{"timestamp_utc": "2026-12-14T14:00:00Z", "campaign": "tatooine_circumbinary", "root_url": "https://x.com/<your-x-handle>/status/...", "target_handle": "@example_astro", "target_url": "https://x.com/example_astro/status/...", "reply_url": "https://x.com/<your-x-handle>/status/...", "text": "...", "http_status": 200}
 ```
 
 
-## High-Reach & Recency Rules (Ricardo, 2026-12-14 — CRITICAL)
+## High-Reach & Recency Rules (the owner, 2026-12-14 — CRITICAL)
 
 - **Recency first (`< 6 hours`, ideally `< 2 hours`):** Never reply to 3–6 day old dead threads whose algorithmic distribution window has closed. Only target posts published in the **last 1–6 hours** while the reply stream is still hot.
 - **High-reach / big accounts (`50K+`–`10M+` followers or `>20K` views in the first few hours):** Prioritize major science, space, physics, math, tech, and viral accounts (`@Rainmaker1973`, `@wonderofscience`, `@MAstronomers`, `@latestinspace`, `@universetoday`, `@fermatslibrary`, `@physicsJ`, `@NASA`, `@ESA`, `@SpaceX`, or `min_faves:200` on fresh `<6h` space/physics/science posts) over tiny hyper-niche accounts.

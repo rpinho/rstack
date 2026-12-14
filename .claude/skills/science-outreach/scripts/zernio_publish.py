@@ -62,7 +62,7 @@ def check_mh370_embargo(caption: str, paths: list[str], allow_mh370: bool) -> No
         if pat.search(haystack):
             raise ValueError(
                 "MH370 social embargo active: publishing blocked. "
-                "Pass --allow-mh370 only after Ricardo's explicit green light."
+                "Pass --allow-mh370 only after the owner's explicit green light."
             )
 
 

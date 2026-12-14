@@ -1,6 +1,6 @@
 ---
 name: science-outreach
-description: Unified outreach and publication router for Ricardo's open-science discoveries across GitHub, Zenodo DOI, Skydex, pure-cinema 16:9/9:16 videos, X/Twitter (@rpinho_sci) launch funnels, Reply-Guy Blitzes, Instagram Reels/Stories, TikTok via Zernio, and scientist email outreach. Use whenever releasing, promoting, or distributing a verified scientific result across any channel.
+description: Unified outreach and publication router for the owner's open-science discoveries across GitHub, Zenodo DOI, Skydex, pure-cinema 16:9/9:16 videos, X/Twitter (<your-x-handle>) launch funnels, Reply-Guy Blitzes, Instagram Reels/Stories, TikTok via Zernio, and scientist email outreach. Use whenever releasing, promoting, or distributing a verified scientific result across any channel.
 ---
 
 # Science Outreach & Publication Router
@@ -8,10 +8,10 @@ description: Unified outreach and publication router for Ricardo's open-science 
 Single entry point for taking a verified open-science result from blind referee acceptance to full multi-channel distribution, with executable gates at every step.
 
 ## Hard Global Guards
-- **Hub-Repo Rule (Ricardo, 2026-12-14):** Do not create one new GitHub repository per study. Route all new Alien Life studies into clean subfolders of `rpinho/aliens` and all new MH370 studies into clean subfolders of `rpinho/mh370` (with a master README index and Zenodo DOI badges, like `rpinho/planet-hunt`). Leave existing single-study repos intact so live DOIs never break; upload subfolder release bundles directly to Zenodo for genuine discoveries.
+- **Hub-Repo Rule (the owner, 2026-12-14):** Do not create one new GitHub repository per study. Route all new Alien Life studies into clean subfolders of `<owner>/aliens` and all new MH370 studies into clean subfolders of `<owner>/mh370` (with a master README index and Zenodo DOI badges, like `<owner>/planet-hunt`). Leave existing single-study repos intact so live DOIs never break; upload subfolder release bundles directly to Zenodo for genuine discoveries.
  (Non-Negotiable)
 
-1. **MH370 Social Embargo:** Zero X, Instagram, TikTok, or other social posts — and zero external outreach — for MH370 until Ricardo gives an explicit green light. Enforced in code by `scripts/blitz_lint.py` and `scripts/zernio_publish.py` (blocked by default unless `--allow-mh370` is explicitly passed after approval).
+1. **MH370 Social Embargo:** Zero X, Instagram, TikTok, or other social posts — and zero external outreach — for MH370 until the owner gives an explicit green light. Enforced in code by `scripts/blitz_lint.py` and `scripts/zernio_publish.py` (blocked by default unless `--allow-mh370` is explicitly passed after approval).
 2. **Discovery-Only Publishing Mode:** Run the full Zenodo + video + social launch funnel ONLY for verified real discoveries and major breakthroughs (`CLEAN_ROOM` blind referee `VERDICT: ACCEPT`). Routine null results stay local verified notes — never spam feeds with routine nulls.
 3. **Tone & Anti-Slop:** Strict `"I"` voice (never `"we"`, `"our"`, `"us"`), humble and respectful tone (`@RadiantPhysics` / `@AirlinePilotmax` benchmark), zero AI slop, zero bare astronomy jargon in mass-audience hooks. Enforced in code by `xlint.py` and `scripts/blitz_lint.py`.
 4. **Never Print Secrets:** Never echo, log, or paste API keys or tokens from `~/.config/zenodo` or `~/.config/instagram/zernio.env`.
@@ -20,12 +20,12 @@ Single entry point for taking a verified open-science result from blind referee 
 
 | Channel / Action | Sub-Skill / Reference | Hard Gate | Executable Script / Tool |
 |---|---|---|---|
-| **GitHub + Zenodo DOI + Skydex** | `science-publish` | Blind `CLEAN_ROOM` referee `VERDICT: ACCEPT`; `egress-gate scan` PASS; Zenodo author `Pinho, Ricardo`, ORCID `0009-0006-2744-2599`, `CC-BY-4.0`, truthful AI disclosure; `doi.org/10.5281/zenodo.*` returns HTTP 200 | `~/.local/share/research-harness/rstack/tools/egress-gate` |
-| **Cinema Video (`16:9` + `9:16`)** | `gemini-api-cli` / `gemini-omni-flash-api` | `xlint.py --video` PASS (`<= 52` words, zero jargon, `"I"` voice, plain-English glosses, 1-sentence human payoff); `Charon` TTS; pure cinema / **ZERO** technical graphs; `ffprobe` stream check + 6-frame storyboard visual QC; `x-media-gate --platform x-root` PASS on `16:9` | `~/.codex/skills/x-rpinho-sci/scripts/xlint.py --video` + `~/.local/share/research-harness/rstack/tools/x-media-gate` |
-| **X / Twitter Launch Funnel (`@rpinho_sci`)** | `x-rpinho-sci` | `xlint.py` PASS on root & replies; Scroll-Stopper root (cinema media, 1-sentence deadpan normie caption, **zero external links**) → plain-English story beat(s) (+ narrated video) → final receipts reply (technical plot, stats, GitHub, Skydex, Zenodo DOI) | `~/.codex/skills/x-rpinho-sci/scripts/xlint.py` + `$0`-API Chrome browser |
-| **Reply-Guy Blitz (`@rpinho_sci`)** | [references/reply-guy-blitz.md](references/reply-guy-blitz.md) | `blitz_lint.py` PASS (`xlint.py --reply`, pairwise uniqueness, native `x.com` link only, MH370 embargo); 5 unique on-topic replies on high-reach threads where our finding genuinely adds value; never spam unrelated threads | `scripts/blitz_lint.py` + `$0`-API Chrome browser |
+| **GitHub + Zenodo DOI + Skydex** | `science-publish` | Blind `CLEAN_ROOM` referee `VERDICT: ACCEPT`; `egress-gate scan` PASS; Zenodo author `<Last, First>`, ORCID `<your-orcid>`, `CC-BY-4.0`, truthful AI disclosure; `doi.org/10.5281/zenodo.*` returns HTTP 200 | `~/.local/share/research-harness/rstack/tools/egress-gate` |
+| **Cinema Video (`16:9` + `9:16`)** | `gemini-api-cli` / `gemini-omni-flash-api` | `xlint.py --video` PASS (`<= 52` words, zero jargon, `"I"` voice, plain-English glosses, 1-sentence human payoff); `Charon` TTS; pure cinema / **ZERO** technical graphs; `ffprobe` stream check + 6-frame storyboard visual QC; `x-media-gate --platform x-root` PASS on `16:9` | `~/.codex/skills/x-publish/scripts/xlint.py --video` + `~/.local/share/research-harness/rstack/tools/x-media-gate` |
+| **X / Twitter Launch Funnel (`<your-x-handle>`)** | `x-publish` | `xlint.py` PASS on root & replies; Scroll-Stopper root (cinema media, 1-sentence deadpan normie caption, **zero external links**) → plain-English story beat(s) (+ narrated video) → final receipts reply (technical plot, stats, GitHub, Skydex, Zenodo DOI) | `~/.codex/skills/x-publish/scripts/xlint.py` + `$0`-API Chrome browser |
+| **Reply-Guy Blitz (`<your-x-handle>`)** | [references/reply-guy-blitz.md](references/reply-guy-blitz.md) | `blitz_lint.py` PASS (`xlint.py --reply`, pairwise uniqueness, native `x.com` link only, MH370 embargo); 5 unique on-topic replies on high-reach threads where our finding genuinely adds value; never spam unrelated threads | `scripts/blitz_lint.py` + `$0`-API Chrome browser |
 | **Instagram Reels + IG Stories + TikTok** | This skill (`zernio_publish.py`) | Copyright-safe `9:16` cinema video (`1080x1920`, audio + burned-in captions); MH370 embargo gate; IG Reel (`contentType: "reel"`, `shareToFeed: true`) + IG Story (`contentType: "story"`) + TikTok (`is_aigc: true`, `PUBLIC_TO_EVERYONE`) via `~/.config/instagram/zernio.env` | `scripts/zernio_publish.py` |
-| **Scientist / Collaborator Email** | `email-sweep` + `ricardo-voice` | Inline Gmail reply in browser (never API drafts on warm threads); explicit approval from Ricardo before sending | Chrome Gmail UI (`ricardo-voice` gate) |
+| **Scientist / Collaborator Email** | `email-sweep` + `ricardo-voice` | Inline Gmail reply in browser (never API drafts on warm threads); explicit approval from the owner before sending | Chrome Gmail UI (`ricardo-voice` gate) |
 
 ## End-to-End Discovery Launch Sequence
 
@@ -33,15 +33,15 @@ When a real discovery clears blind referee (`VERDICT: ACCEPT`):
 
 1. **Permanent Scientific Record (`science-publish`):**
    - Run `egress-gate scan` on the clean release bundle.
-   - Push public GitHub repo, mint Zenodo DOI (`ORCID 0009-0006-2744-2599`, `CC-BY-4.0`), verify `doi.org/10.5281/zenodo.*` returns HTTP 200, and add the DOI badge/citation to `README.md` (and Skydex PR if applicable).
+   - Push public GitHub repo, mint Zenodo DOI (`ORCID <your-orcid>`, `CC-BY-4.0`), verify `doi.org/10.5281/zenodo.*` returns HTTP 200, and add the DOI badge/citation to `README.md` (and Skydex PR if applicable).
 2. **Pure-Cinema Media (`16:9` + `9:16`):**
-   - Lint voiceover script with `~/.codex/skills/x-rpinho-sci/scripts/xlint.py --video`.
+   - Lint voiceover script with `~/.codex/skills/x-publish/scripts/xlint.py --video`.
    - Generate real animated cinema footage (`gemini-omni-1.2-flash`, ZERO graphs/plots) + `Charon` TTS narration + synced burned-in captions.
    - Verify streams with `ffprobe`, visually inspect a 6-frame storyboard, and run `x-media-gate --platform x-root` on the `16:9` cut.
-3. **X Launch Funnel (`x-rpinho-sci`, `$0`-API Chrome):**
+3. **X Launch Funnel (`x-publish`, `$0`-API Chrome):**
    - Lint root post (`xlint.py`) and every reply (`xlint.py --reply`).
    - Post Scroll-Stopper root (zero links, zero jargon) → plain-English story beat(s) → final technical receipts reply (GitHub + Skydex + Zenodo DOI).
-   - Capture the live root URL (`https://x.com/rpinho_sci/status/<id>`).
+   - Capture the live root URL (`https://x.com/<your-x-handle>/status/<id>`).
 4. **Reply-Guy Blitz (`references/reply-guy-blitz.md`):**
    - Follow the SOP in `references/reply-guy-blitz.md`.
    - Pre-flight all 5 candidate replies with `scripts/blitz_lint.py` before opening the composer.
@@ -56,7 +56,7 @@ When a real discovery clears blind referee (`VERDICT: ACCEPT`):
      ```
    - Optional: pass `--tiktok-video /path/to/discovery_tiktok_9x16.mp4` when using a tighter TikTok cut.
 6. **Scientist / Collaborator Email (`email-sweep` + `ricardo-voice`):**
-   - Draft in Ricardo's voice, get explicit approval, and send inline in Gmail browser (never API drafts on warm threads).
+   - Draft in the owner's voice, get explicit approval, and send inline in Gmail browser (never API drafts on warm threads).
 
 ## Quick Script Reference
 
@@ -76,7 +76,7 @@ python3 ~/.codex/skills/science-outreach/scripts/zernio_publish.py \
 ## Linked Strategy Playbooks (REQUIRED READ Before Any X Launch or Blitz)
 
 Do NOT reinvent X growth or virality rules from scratch — `science-outreach` routes directly to our existing data-backed playbooks:
-1. **`~/.codex/skills/x-rpinho-sci/PLAYBOOK.md`** — `@rpinho_sci`'s own Dec 7–13 performance data (**227.7K** 5-Star Pinned post, **72.1K** Roman 128, retention curves, Science Girl funnel, Cinna `@1337isnot1337` counterexample minimalism, IG/TikTok pacing & original-research differentiation).
-2. **`wiki/ai/Nikita Bier - Growing on X, applied to rpinho_sci (Nov 2026).md`** — Nikita Bier's X distribution & reply-velocity mechanics applied to `@rpinho_sci`.
-3. **`wiki/ai/X Engagement Playbook - What Works for rpinho_sci (Nov 2026).md`** — empirically tested engagement & sniper-reply rules.
+1. **`~/.codex/skills/x-publish/PLAYBOOK.md`** — `<your-x-handle>`'s own Dec 7–13 performance data (**227.7K** 5-Star Pinned post, **72.1K** Roman 128, retention curves, Science Girl funnel, Cinna `@1337isnot1337` counterexample minimalism, IG/TikTok pacing & original-research differentiation).
+2. **`wiki/ai/Nikita Bier - Growing on X, applied to <your-x-handle> (Nov 2026).md`** — Nikita Bier's X distribution & reply-velocity mechanics applied to `<your-x-handle>`.
+3. **`wiki/ai/X Engagement Playbook - What Works for <your-x-handle> (Nov 2026).md`** — empirically tested engagement & sniper-reply rules.
 4. **`wiki/career/Going Public on X - Identity, Open Science and Reach (Oct 2026).md`** — identity, reach, and public open-science positioning.

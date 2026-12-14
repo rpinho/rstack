@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Pre-flight linter for @rpinho_sci Reply-Guy Blitz batches.
+"""Pre-flight linter for <your-x-handle> Reply-Guy Blitz batches.
 
 Enforces:
 1. xlint.py --reply on every candidate reply ("I" voice, anti-slop, <= 240 chars, etc.).
 2. Pairwise uniqueness check (unigram & bigram Jaccard similarity) to block copy-paste spam.
 3. MH370 social-embargo guard (blocked unless --allow-mh370 is explicitly passed).
-4. Native X-link rule (blocks external non-X URLs in blitz replies; prefers x.com/rpinho_sci/status/...).
+4. Native X-link rule (blocks external non-X URLs in blitz replies; prefers x.com/<your-x-handle>/status/...).
 
 Usage:
   blitz_lint.py candidates.json [--max-similarity 0.45] [--allow-mh370]
@@ -22,7 +22,7 @@ import subprocess
 import sys
 from urllib.parse import urlparse
 
-DEFAULT_XLINT = os.path.expanduser("~/.codex/skills/x-rpinho-sci/scripts/xlint.py")
+DEFAULT_XLINT = os.path.expanduser("~/.codex/skills/x-publish/scripts/xlint.py")
 
 STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "from",
@@ -74,7 +74,7 @@ def check_mh370(text: str, allow_mh370: bool) -> list[str]:
         return []
     for pat in MH370_PATTERNS:
         if pat.search(text):
-            return ["MH370 social embargo active: pass --allow-mh370 only after Ricardo's explicit green light"]
+            return ["MH370 social embargo active: pass --allow-mh370 only after the owner's explicit green light"]
     return []
 
 
@@ -86,7 +86,7 @@ def check_links(text: str) -> list[str]:
         if host not in ALLOWED_X_HOSTS:
             fails.append(
                 f"external non-X link blocked in blitz reply ({host or url}): "
-                "link our native x.com/rpinho_sci/status/... post instead"
+                "link our native x.com/<your-x-handle>/status/... post instead"
             )
     return fails
 
@@ -183,8 +183,8 @@ def run_self_test(xlint_path: str) -> int:
 
     # 1. Valid diverse batch with native X links
     good = [
-        "I noticed a similar dimming curve in Gaia DR4 last week and posted the light curve here: https://x.com/rpinho_sci/status/2000000000000000001",
-        "The transit timing jitter on tight binary pairs gets wild fast. I logged a fresh candidate in public TESS data: https://x.com/rpinho_sci/status/2000000000000000001",
+        "I noticed a similar dimming curve in Gaia DR4 last week and posted the light curve here: https://x.com/<your-x-handle>/status/2000000000000000001",
+        "The transit timing jitter on tight binary pairs gets wild fast. I logged a fresh candidate in public TESS data: https://x.com/<your-x-handle>/status/2000000000000000001",
         "Curious whether dust clumping or an occulting disk explains the reddening better in your sample.",
     ]
     ok, errs = lint_batch(good, xlint_path=xlint_path)
@@ -192,8 +192,8 @@ def run_self_test(xlint_path: str) -> int:
 
     # 2. Near-duplicate copy-paste batch should fail
     dupes = [
-        "I found a fading star in Gaia DR4 that dimmed ten times fainter since 2021: https://x.com/rpinho_sci/status/2000000000000000001",
-        "I found a fading star in Gaia DR4 that dimmed ten times fainter since 2021 too: https://x.com/rpinho_sci/status/2000000000000000001",
+        "I found a fading star in Gaia DR4 that dimmed ten times fainter since 2021: https://x.com/<your-x-handle>/status/2000000000000000001",
+        "I found a fading star in Gaia DR4 that dimmed ten times fainter since 2021 too: https://x.com/<your-x-handle>/status/2000000000000000001",
     ]
     ok, errs = lint_batch(dupes, xlint_path=xlint_path)
     tests.append(("blocks_near_duplicates", (not ok) and any("too similar" in e for e in errs), errs))
@@ -229,7 +229,7 @@ def run_self_test(xlint_path: str) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Pre-flight linter for @rpinho_sci Reply-Guy Blitz batches.")
+    parser = argparse.ArgumentParser(description="Pre-flight linter for <your-x-handle> Reply-Guy Blitz batches.")
     parser.add_argument("json_file", nargs="?", help="JSON file containing candidate replies")
     parser.add_argument("--json", dest="json_opt", help="JSON file containing candidate replies")
     parser.add_argument("--reply", action="append", default=[], help="Candidate reply text (repeatable)")
