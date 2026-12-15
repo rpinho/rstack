@@ -194,3 +194,22 @@ def test_a_digit_run_inside_a_hash_is_not_a_card(tmp_path):
     put(tmp_path / 'rel', 'pay.md', 'card ' + ' '.join(visa) + '\n')
     r = gate(conf, 'scan', str(tmp_path / 'rel'))
     assert r.returncode == 2 and '[card]' in r.stdout, r.stdout
+
+
+def npy_raw(descr, payload):
+    hdr = "{{'descr': '{}', 'fortran_order': False, 'shape': (1,), }}".format(descr)
+    hdr = hdr + ' ' * (118 - len(hdr) - 1) + '\n'
+    return b'\x93NUMPY\x01\x00' + struct.pack('<H', len(hdr)) + hdr.encode() + payload
+
+
+def test_numeric_npy_payloads_are_numbers_but_str_arrays_are_scanned(conf, tmp_path):
+    noise = (U + '/x').encode() + b'\x00' * 4
+    put(tmp_path / 'rel', 'f.npy', npy_raw('<f8', noise + b'\0' * (8 - len(noise) % 8)))
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w', zipfile.ZIP_STORED) as z:
+        z.writestr('f.npy', npy_raw('<i4', noise + b'\0' * (4 - len(noise) % 4)))
+    put(tmp_path / 'rel', 'arrs.npz', b.getvalue())
+    assert gate(conf, 'scan', str(tmp_path / 'rel')).returncode == 0
+    put(tmp_path / 'rel', 's.npy', npy_raw('<U20', (U + '/dev/x').ljust(20).encode('utf-32-le')))
+    r = gate(conf, 'scan', str(tmp_path / 'rel'))
+    assert r.returncode == 2 and '[home-path]' in r.stdout

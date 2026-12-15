@@ -255,12 +255,42 @@ def png_texts(b):
     return out
 
 
+NUMERIC_KINDS = set('biufcmM?')
+
+
+def npy_numeric_header(b):
+    """The header of an .npy whose dtype is plain numbers (or a str array's decoded text), else None. Its payload is numbers, not text:
+    random bytes there read as emails and cards, and scanning 20 MB of them took minutes (12-15)."""
+    if b[:6] != b'\x93NUMPY' or len(b) < 12:
+        return None
+    major = b[6]
+    start, hl = (10, struct.unpack('<H', b[8:10])[0]) if major == 1 else (12, struct.unpack('<I', b[8:12])[0])
+    header = b[start:start + hl].decode('latin-1')
+    try:
+        descr = ast.literal_eval(header).get('descr')
+    except (ValueError, SyntaxError, AttributeError):
+        return None
+    kind = descr.lstrip('<>|=')[:1] if isinstance(descr, str) else ''
+    if kind in NUMERIC_KINDS:
+        return header
+    if kind == 'U':                                 # UTF-32 text, which a strings scan cannot read
+        return header + '\n' + b[start + hl:].decode('utf-32-be' if descr.startswith('>') else 'utf-32-le', 'replace')
+    return None
+
+
 def views(name, b, depth=0):
     """Yield (where, text) pairs. Containers recurse; a container we cannot open is a Finding."""
-    yield name, b.decode('utf-8', 'replace')
+    header = npy_numeric_header(b)
+    if header is not None:
+        yield name + ' (npy header)', header        # string, object and structured arrays are scanned whole
+        return
+    text = is_text(b)
+    if text:
+        yield name, b.decode('utf-8', 'replace')
     for t in utf16_views(b):
         yield name + ' (utf-16)', t
-    if b'\0' in b[:8192] or not is_text(b):
+    is_zip = b[:4] in (b'PK\x03\x04', b'PK\x05\x06')
+    if (b'\0' in b[:8192] or not text) and not is_zip:     # a zip's members are scanned one by one below
         yield name + ' (strings)', binary_strings(b)
     if depth >= MAX_DEPTH:
         if zipfile.is_zipfile(io.BytesIO(b)) or b[:2] == b'\x1f\x8b':
@@ -373,10 +403,10 @@ def parse_problems(path, rel, b, src_b):
         elif e in ('.csv', '.tsv'):
             delim = '\t' if e == '.tsv' else ','
             w = csv_widths(b, delim)
-            if len(w) > 1:
+            sw = csv_widths(src_b, delim) if src_b is not None else None
+            if len(w) > 1 and w != sw:
                 return ['ragged: column counts {}'.format(sorted(w))]
-            if src_b is not None:
-                sw = csv_widths(src_b, delim)
+            if sw is not None:
                 if w != sw:
                     return ['columns {} but SRC has {}'.format(sorted(w), sorted(sw))]
     except (SyntaxError, ValueError, csv.Error, UnicodeDecodeError) as x:
@@ -651,7 +681,10 @@ def check(src, out, changed_list=None, patterns=None, write_manifest=True, allow
         s = src / rel
         a = s.read_bytes() if s.is_file() else None
         for msg in parse_problems(p, rel, b, a if a is not None and is_text(a) else None):
-            fail('parse', rel, msg)
+            if a == b:      # 12-15: the export did not break it (archive query output with comment rows)
+                ctx.infos.append(('parse-unchanged', rel, msg + ' (byte-identical to SRC)'))
+            else:
+                fail('parse', rel, msg)
         if rel != MANIFEST:
             if a is None:
                 if not declared(rel, globs) and not (rel == 'STAGING_CHANGES.tsv' and staging):

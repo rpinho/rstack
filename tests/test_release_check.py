@@ -493,3 +493,64 @@ def test_json_content_keys_of_lf_normalized_crlf_files_verify_as_info(pair):
         (root / 'expected.json').unlink()
         add_sums(root, [('data/k.csv', sha(crlf.replace(b'\r\n', b'\n')))])
     assert any(k == 'checksum' and r == 'inputs.sha256' for k, r, _ in kinds(src, out))
+
+
+def npy_raw(descr, payload, shape='(1,)'):
+    hdr = "{{'descr': '{}', 'fortran_order': False, 'shape': {}, }}".format(descr, shape)
+    hdr = hdr + ' ' * (118 - len(hdr) - 1) + '\n'
+    return b'\x93NUMPY\x01\x00' + struct.pack('<H', len(hdr)) + hdr.encode() + payload
+
+
+def test_numeric_npy_payloads_are_not_scanned_as_text(pair):
+    src, out = pair
+    noise = (b'\x01R' + b'@' + b'i.Rh\x02' + (U + '/x').encode() + b'\x00') * 4   # bytes that read as text
+    numeric = npy_raw('<f8', noise + b'\0' * (8 - len(noise) % 8))
+    for root in (src, out):
+        w(root, 'data/f.npy', numeric)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        z.writestr('f.npy', numeric)
+    for root in (src, out):
+        w(root, 'data/arrs.npz', buf.getvalue())
+    assert not kinds(src, out)
+    # a str (UTF-32) array and an object array are text: still scanned
+    text = npy_raw('<U20', (U + '/dev/x').ljust(20).encode('utf-32-le'))
+    for root in (src, out):
+        w(root, 'data/s.npy', text)
+    assert any(k == 'leak' and r == 'data/s.npy' for k, r, _ in kinds(src, out))
+
+
+def test_a_big_numeric_npz_scans_fast(pair):
+    import time
+    src, out = pair
+    big = npy_raw('<f8', os.urandom(20 * 1024 * 1024), '(2621440,)')
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_STORED) as z:
+        z.writestr('window.npy', big)
+    for root in (src, out):
+        w(root, 'data/window.npz', buf.getvalue())
+    t = time.time()
+    kinds(src, out)
+    assert time.time() - t < 20
+
+
+def test_a_ragged_csv_identical_to_src_is_info(pair):
+    src, out = pair
+    archive = '# query: archive x\n# rows: 2\nra,dec,mag\n1,2,3\n4,5,6\n'
+    for root in (src, out):
+        w(root, 'data/q.csv', archive)
+    assert not kinds(src, out)          # same raggedness as SRC: the export did not change the columns
+    # a parse failure the export did not cause (identical bytes) is INFO, not a finding
+    for root in (src, out):
+        w(root, 'results/broken.json', '{"truncated upstream": \n')
+    findings, _, infos = rc.check(src, out)
+    assert not findings and [k for k, _, _ in infos] == ['parse-unchanged']
+    for root in (src, out):
+        (root / 'results/broken.json').unlink()
+    (out / 'MANIFEST.sha256').unlink()             # written by the pass above
+    # changed but keeping the same raggedness as SRC: a declared edit passes
+    w(out, 'data/q.csv', archive.replace('archive x', 'archive y'))
+    assert not kinds(src, out, w(out.parent, 'c.txt', 'data/q.csv\n'))
+    # an export that breaks the columns still fails
+    w(out, 'data/q.csv', '# query: archive x\n# rows: 2\nra,dec,mag\n1,2\n4,5,6\n')
+    assert any(k == 'parse' for k, _, _ in kinds(src, out, out.parent / 'c.txt'))

@@ -464,15 +464,44 @@ def png_texts(b):
     return out
 
 
+NUMERIC_KINDS = set('biufcmM?')
+
+
+def npy_numeric_header(b):
+    """The header of an .npy whose dtype is plain numbers, else None: its payload is numbers, not text."""
+    import ast
+    import struct
+    if b[:6] != b'\x93NUMPY' or len(b) < 12:
+        return None
+    start, hl = (10, struct.unpack('<H', b[8:10])[0]) if b[6] == 1 else (12, struct.unpack('<I', b[8:12])[0])
+    header = b[start:start + hl].decode('latin-1')
+    try:
+        descr = ast.literal_eval(header).get('descr')
+    except (ValueError, SyntaxError, AttributeError):
+        return None
+    kind = descr.lstrip('<>|=')[:1] if isinstance(descr, str) else ''
+    if kind in NUMERIC_KINDS:
+        return header
+    if kind == 'U':                                 # UTF-32 text, which a strings scan cannot read
+        return header + '\n' + b[start + hl:].decode('utf-32-be' if descr.startswith('>') else 'utf-32-le', 'replace')
+    return None
+
+
 def text_views(name, b, depth=0):
     """(where, text) pairs for one file: the text, its UTF-16 decode, a binary's strings, a container's members."""
     import io
     import zipfile
+    header = npy_numeric_header(b)
+    if header is not None:
+        yield name + ' (npy header)', header          # string, object and structured arrays are scanned whole
+        return
     if b[:2] in (b'\xff\xfe', b'\xfe\xff'):
         try:
             yield name, b.decode('utf-16')
         except UnicodeDecodeError:
             yield name, b.decode('utf-8', 'replace')
+    elif b[:4] in (b'PK\x03\x04', b'PK\x05\x06'):
+        pass                                          # a zip's members are scanned one by one below
     elif b'\0' in b[:8192]:
         if b.count(b'\0') > len(b) // 4:
             yield name + ' (utf-16)', b[:len(b) - len(b) % 2].decode('utf-16-le', 'ignore')
