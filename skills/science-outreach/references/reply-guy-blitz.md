@@ -28,7 +28,7 @@ Select **5 target posts** that meet all of these criteria:
 
 Write 5 completely distinct replies (one per target thread):
 - **Strict `"I"` voice:** Never `"we"`, `"our"`, or `"us"`.
-- **Humble, grounded tone:** Match `@RadiantPhysics` / `@AirlinePilotmax` benchmark — no hype, no exclamation marks, no em-dashes, no hashtags, no emojis, no AI-slop antithesis (`"isn't X, it's Y"`).
+- **Humble, grounded tone:** Match the tone benchmark accounts listed in your local sidecar (pick 1-2 calm, expert accounts whose replies you admire) — no hype, no exclamation marks, no em-dashes, no hashtags, no emojis, no AI-slop antithesis (`"isn't X, it's Y"`).
 - **Specific to the parent post:** Reference the actual detail the author raised — never paste a generic blurb.
 - **Native X link only:** When linking our discovery, link ONLY `https://x.com/<your-x-handle>/status/<ID>` so X keeps traffic native (never drop external GitHub/Zenodo URLs into casual blitz replies).
 - **Length:** `<= 240` characters per reply.
@@ -79,10 +79,10 @@ Append one JSON line per posted reply to `~/.codex/skills/science-outreach/blitz
 ## High-Reach & Recency Rules (CRITICAL)
 
 - **Recency first (`< 6 hours`, ideally `< 2 hours`):** Never reply to 3–6 day old dead threads whose algorithmic distribution window has closed. Only target posts published in the **last 1–6 hours** while the reply stream is still hot.
-- **High-reach / big accounts (`50K+`–`10M+` followers or `>20K` views in the first few hours):** Prioritize major science, space, physics, math, tech, and viral accounts (`@Rainmaker1973`, `@wonderofscience`, `@MAstronomers`, `@latestinspace`, `@universetoday`, `@fermatslibrary`, `@physicsJ`, `@NASA`, `@ESA`, `@SpaceX`, or `min_faves:200` on fresh `<6h` space/physics/science posts) over tiny hyper-niche accounts.
+- **High-reach / big accounts (`50K+`–`10M+` followers or `>20K` views in the first few hours):** Prioritize major science, space, physics, math, tech, and viral accounts (large science curators, space agencies and space companies, kept as a target list in your local sidecar, or `min_faves:200` on fresh `<6h` space/physics/science posts) over tiny hyper-niche accounts.
 - **Broader topical fit + unique visual loop per reply:** Don't over-index on narrow keyword overlap at the expense of reach. Attach a **different seamless 5-second glowing cinema/simulation loop MP4** to each blitz reply (e.g., different orbit ratios `4:5`, `10:10`, `11:12`, `5:5`, `3:4`) so every reply stops scrolls in high-velocity threads.
 
-- **Max 1 reply per target `@handle` per 24 hours (HARD CAP):** Never hit the same curator/account (`@Rainmaker1973`, `@RocketLab`, etc.) multiple times in one day — it looks spammy. Spread every blitz across **distinct** accounts.
+- **Max 1 reply per target `@handle` per 24 hours (HARD CAP):** Never hit the same curator/account multiple times in one day — it looks spammy. Spread every blitz across **distinct** accounts.
 - **Strict topical match (no weak stretches):** Only reply when the target tweet is genuinely about the discovery's domain (e.g., orbits, stars, planets, exoplanets, three-body physics, telescopes — NOT stock/contract news or unrelated general trivia from a science curator).
 
 ## Visual-Loop Replies & Window Timing

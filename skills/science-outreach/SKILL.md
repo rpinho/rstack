@@ -18,7 +18,7 @@ Before running any channel step, read the local (uncommitted) sidecar at `~/.con
 
 1. **MH370 Social Embargo:** Zero X, Instagram, TikTok, or other social posts — and zero external outreach — for MH370 until the owner gives an explicit green light. Enforced in code by `scripts/blitz_lint.py` and `scripts/zernio_publish.py` (blocked by default unless `--allow-mh370` is explicitly passed after approval).
 2. **Discovery-Only Publishing Mode:** Run the full Zenodo + video + social launch funnel ONLY for verified real discoveries and major breakthroughs (`CLEAN_ROOM` blind referee `VERDICT: ACCEPT`). Routine null results stay local verified notes — never spam feeds with routine nulls.
-3. **Tone & Anti-Slop:** Strict `"I"` voice (never `"we"`, `"our"`, `"us"`), humble and respectful tone (`@RadiantPhysics` / `@AirlinePilotmax` benchmark), zero AI slop, zero bare astronomy jargon in mass-audience hooks. Enforced in code by `xlint.py` and `scripts/blitz_lint.py`.
+3. **Tone & Anti-Slop:** Strict `"I"` voice (never `"we"`, `"our"`, `"us"`), humble and respectful tone (match the tone benchmark accounts in your local sidecar), zero AI slop, zero bare astronomy jargon in mass-audience hooks. Enforced in code by `xlint.py` and `scripts/blitz_lint.py`.
 4. **Never Print Secrets:** Never echo, log, or paste API keys or tokens from `~/.config/zenodo` or `~/.config/instagram/zernio.env`.
 5. **Scientific Fidelity in Cinema Hooks & 3-Hour Launch Buffer:** Never dilute a real scientific result with a simpler toy visual — animate the real trajectories/phenomena cleanly stylized (still zero graphs/axes). Space major X video launches by **≥ 3 hours** so posts do not cannibalize each other's early velocity.
 
