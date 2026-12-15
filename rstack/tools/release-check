@@ -274,7 +274,11 @@ def npy_numeric_header(b):
     if kind in NUMERIC_KINDS:
         return header
     if kind == 'U':                                 # UTF-32 text, which a strings scan cannot read
-        return header + '\n' + b[start + hl:].decode('utf-32-be' if descr.startswith('>') else 'utf-32-le', 'replace')
+        text = b[start + hl:].decode('utf-32-be' if descr.startswith('>') else 'utf-32-le', 'replace')
+        return header + '\n' + re.sub('\x00+', '\n', text)
+    if kind == 'S':                                 # fixed-width bytes (FITS headers): text padded with NULs
+        # runs of 3+ blanks (FITS cards pad to 80 columns) shrink to two: same matches, a fraction of the scan
+        return header + '\n' + re.sub(' {3,}', '  ', re.sub('\x00+', '\n', b[start + hl:].decode('latin-1')))
     return None
 
 
@@ -338,7 +342,8 @@ def is_text(b):
 def leaks(rel, b, pats, allow):
     found, seen = [], set()
     for where, text in views(rel, b):
-        for t in (text, normalized(text)):
+        norm = normalized(text)
+        for t in ((text, norm) if norm != text else (text,)):
             for label, rx in pats:
                 for m in rx.finditer(t):
                     s = m.group().strip()

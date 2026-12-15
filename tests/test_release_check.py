@@ -554,3 +554,11 @@ def test_a_ragged_csv_identical_to_src_is_info(pair):
     # an export that breaks the columns still fails
     w(out, 'data/q.csv', '# query: archive x\n# rows: 2\nra,dec,mag\n1,2\n4,5,6\n')
     assert any(k == 'parse' for k, _, _ in kinds(src, out, out.parent / 'c.txt'))
+
+
+def test_a_bytes_array_of_headers_is_scanned_as_text(pair):
+    src, out = pair
+    card = ('HISTORY made in ' + U + '/dev/x').ljust(80).encode() + b'\0' * 160
+    for root in (src, out):
+        w(root, 'data/headers.npy', npy_raw('|S240', card))
+    assert any(k == 'leak' and r == 'data/headers.npy' and m.startswith('home-path') for k, r, m in kinds(src, out))
