@@ -53,7 +53,7 @@ python3 harness/rh.py --root .runtime/toy sweep toy --dry-run
 python3 -m pytest -q
 ```
 
-For a user-owned problem, follow [new-lane](../.claude/skills/new-lane/SKILL.md). `rh --root .runtime lane new NAME --help` lists the facts you have to supply, and the same command without `--help` creates the frozen v2 declarations; then lint and preview using the commands in [AGENTS.md](../AGENTS.md). New lanes keep real workers disabled and have at most 24 hours of setup lint grace; no external reading or results are claimed.
+For a user-owned problem, follow [new-lane](../skills/new-lane/SKILL.md). `rh --root .runtime lane new NAME --help` lists the facts you have to supply, and the same command without `--help` creates the frozen v2 declarations; then lint and preview using the commands in [AGENTS.md](../AGENTS.md). New lanes keep real workers disabled and have at most 24 hours of setup lint grace; no external reading or results are claimed.
 
 The demo creates an invented integer-sequence lane and previews search, read and kill-test instructions. Choose a fresh root on subsequent runs. A real sweep without `--dry-run` starts configured workers and can use remote sources. Do not enable workers until you have supplied your own access controls and lane policy.
 

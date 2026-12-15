@@ -1,6 +1,6 @@
 {
   "name": "science-publish",
-  "skill_path": ".claude/skills/science-publish/SKILL.md",
+  "skill_path": "skills/science-publish/SKILL.md",
   "description": "Verifies rstack-specific science-publish rules: 3-deliverable bundle with Zenodo version/concept DOI, 4-level status taxonomy + alphaXiv AI-track routing, and sidecar/announce-once gates.",
   "tasks": [
     {

@@ -15,7 +15,7 @@ What it gives you that a plain agent loop doesn't:
 - **A blind CLEAN_ROOM referee.** A second agent, on a different model, gets only the claim and the raw public data and checks it again with its own scripts. It does not get the code, the notes or the reasoning of the agent that found it. Run it under [`clean-room`](rstack/tools/clean-room), an empty identity with none of your context. Its verdict has to answer four questions, each with the file, command or count it checked: `CONTROLS`, `CONTRADICTING`, `LABELS` and `CLEAN_ROOM` (was the key step recomputed from the raw inputs alone?). A bare "no" is refused. [Referee prompt](harness/templates/paper_referee.md), [rubric](harness/verdict_rubric.py).
 - **Frozen criteria with positive controls.** `rh lane new` writes the problem, metric, test and pass bar to `LANE.json` before the first result, and lint fails if they change later. A changed assumption is a new lane. The test includes known objects the search has to find again blind: [planet-hunt](https://github.com/rpinho/planet-hunt) re-found 48 of 60 known TESS planet candidates (TOIs) used as controls, and the Gaia quintuple had 0 false positives in 500 quasar nulls.
 - **Credit and prior-art checks.** `rh lane new` searches GitHub, papers (OpenAlex, Semantic Scholar, Europe PMC, arXiv, Crossref) and leaderboards and writes what it finds to `OVERLAP.json`. A result needs a [prior-art receipt](docs/prior-art.md), and `rh publish-lint` checks credit before anything goes out. This one came from a real miss: three of four candidate reports from one lane had already been published by other people. The star systems were also crossmatched against other people's Skydex findings.
-- **A route to a citable result.** The [science-publish](.claude/skills/science-publish/SKILL.md) skill goes blind referee ACCEPT, then [`egress-gate`](rstack/tools/egress-gate) scan, then a Zenodo deposit with a version and concept DOI, your ORCID on the record and a truthful AI disclosure. Mine reads: "AI agents under my direction prepared the analysis, certificate, second verifier, referee passes and text; I have not checked them line by line." Status stays one of candidate, unrefereed, independently checked or expert-reviewed.
+- **A route to a citable result.** The [science-publish](skills/science-publish/SKILL.md) skill goes blind referee ACCEPT, then [`egress-gate`](rstack/tools/egress-gate) scan, then a Zenodo deposit with a version and concept DOI, your ORCID on the record and a truthful AI disclosure. Mine reads: "AI agents under my direction prepared the analysis, certificate, second verifier, referee passes and text; I have not checked them line by line." Status stays one of candidate, unrefereed, independently checked or expert-reviewed.
 - **A map of the layers.** When a rule keeps breaking it moves up a layer, from prose to a check that refuses. [The layer map](#the-layers-and-what-lives-here) is below.
 
 ### What I found with it this month
@@ -105,6 +105,16 @@ Or in two steps, which works on older versions: `/plugin marketplace add rpinho/
 The plugin gives you `/rstack:onboard`, the orchestrator and voice skills, and the guard hooks in
 [`rstack/hooks/`](rstack/hooks/README.md) (each refuses with a reason; none sends anything anywhere). The
 research harness itself is a clone and an install script, below.
+
+**Skills in every harness.** The skills live in [`skills/`](skills/). From a clone,
+`python3 scripts/install-skills.py` symlinks them into `~/.claude/skills` (Claude Code, which Cursor
+also reads), `~/.codex/skills` or `~/.agents/skills` (Codex), and Antigravity's
+`~/.gemini/config/plugins/rstack-harness/skills/` when that plugin is installed, skipping any name
+already in `~/.gemini/config/skills` so nothing loads twice. Because they are links, a `git pull`
+updates every harness. Keep your own private skills in `~/.config/rstack/skills` (or set
+`RSTACK_PRIVATE_SKILLS`); the script links those too, and a private skill with the same name replaces
+the public one. It never replaces anything that isn't already a link to one of these folders.
+Skill names listed in `~/.config/rstack/skills-exclude.txt` are not installed. `--dry-run` shows what would change.
 
 **New to coding agents?** You will not trust the AI from day one, so you have to start small. At first it does stuff bad, and then it starts doing stuff better, and your trust meter goes up. rstack is the harness I built over time around how I work: text files, Python scripts, shell scripts and hooks, with a yes or no gate for a lot of stuff that I do. They're not perfect, but you teach the AI how to catch itself. Most of this repo is more than you need. Install the plugin, or clone the repo and run `claude` in it, and
 type `/onboard` (`/rstack:onboard` from the plugin). It asks whether you're a beginner, intermediate or advanced, checks that with three

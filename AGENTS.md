@@ -17,18 +17,18 @@ The installed copy comes only from committed repo code; never edit it in place. 
 
 - Install with one command: `scripts/bootstrap.sh` (macOS/Linux, Python 3.9+).
 - Activate: `. .venv/bin/activate`. Run all tests: `python3 -m pytest -q`.
-- For installation requests, use [.claude/skills/install-harness/SKILL.md](.claude/skills/install-harness/SKILL.md); its script installs, tests and runs the offline toy demo.
-- Before creating the user's lane, read [.claude/skills/new-lane/SKILL.md](.claude/skills/new-lane/SKILL.md). Use facts already supplied; ask only for missing facts. For an unattended toy, record conservative provisional split assumptions; do not invent evidence or contact the user when the prompt already supplies the problem and rules.
+- For installation requests, use [skills/install-harness/SKILL.md](skills/install-harness/SKILL.md); its script installs, tests and runs the offline toy demo.
+- Before creating the user's lane, read [skills/new-lane/SKILL.md](skills/new-lane/SKILL.md). Use facts already supplied; ask only for missing facts. For an unattended toy, record conservative provisional split assumptions; do not invent evidence or contact the user when the prompt already supplies the problem and rules.
 - Create with `rh --root .runtime lane new NAME --help`; provide problem, metric, dev set, hidden test, split/reason, sealed set ID, deadline and submission rules. Use `--deadline-days 7` for seven days from creation. Then `rh --root .runtime lint NAME`.
 - New lanes freeze `LANE.json` and `SELECTION.json` before any result. If a provisional assumption or identifier changes, create a new lane; never edit frozen fields or recommend doing so. Leave `n_trials_total=0`, no measurements, no invented prior-art receipts. A setup-only 24h lint grace ends when work begins. A clean setup lint is not evidence of research progress.
-- Before previewing, load [.claude/skills/run-sweep/SKILL.md](.claude/skills/run-sweep/SKILL.md) (or invoke the `run-sweep` skill). Preview: `scripts/run-sweep.sh --root .runtime NAME`. It prints search/read/kill plans with no workers or network.
+- Before previewing, load [skills/run-sweep/SKILL.md](skills/run-sweep/SKILL.md) (or invoke the `run-sweep` skill). Preview: `scripts/run-sweep.sh --root .runtime NAME`. It prints search/read/kill plans with no workers or network.
 - For a real sweep, configure actual data/sources, compatible model routes and worker limits; review the preview, then set `workers_enabled = true` in the lane's `SWEEP.toml`. Run `AGENT_BACKEND=codex scripts/run-sweep.sh --root .runtime NAME --execute` (or `claude`). This may spend money. Dry-run requests authorize only a preview.
 - Config lives at `ROOT/lanes/NAME/{INTAKE,SWEEP,CADENCE,OUTREACH}.toml`; new lanes also have frozen declarations and `RULES.md`. Runtime default: `.runtime/`. See [configuration](docs/configuration.md) for executor auth, routes and explicit paths. Provider CLIs require their own account; never copy credential files into a clone.
 - Record actual browser outcomes: `rh intake x-search LANE --query Q [--subject S] --result none|hits --n N` (requires `x_local_file`; records locally without searching).
 - Use `AGENT_BACKEND=codex|claude`; there is no model/backend substitution. The offline demo requires neither CLI nor login.
 - Heavy jobs run where there is memory and disk, not on the controller: `tools/launch.sh JOB WORKDIR --host HOST` runs the executor on another machine over ssh, with the work dir at the same absolute path there. Status and receipts still read on the controller. A lane that always runs there says so once with `host` in its `SWEEP.toml` instead of repeating the flag; every precondition (disk floor, free memory, CPU headroom, and the work dir holding the lane rather than a directory at its path) is then measured on that machine, and refuses rather than falling back to the controller. See [configuration](docs/configuration.md).
 
-- For retros and cross-lane learning, use [run-retro](.claude/skills/run-retro/SKILL.md) and [lessons](docs/lessons.md).
+- For retros and cross-lane learning, use [run-retro](skills/run-retro/SKILL.md) and [lessons](docs/lessons.md).
 
 ## Hard rules
 
@@ -50,7 +50,7 @@ The installed copy comes only from committed repo code; never edit it in place. 
 | “Install”, “set this up” | Read and use `install-harness`; run its script, report tests and toy preview. |
 | “Use this for my problem”, “new competition” | Read and use `new-lane`; create frozen v2 declarations with `rh lane new`, then lint. |
 | “Sweep”, “dry run” | Read and use `run-sweep`; preview and show the plan; execute only when requested. |
-| “Compete”, “competitor mode” | Read and use [compete](.claude/skills/compete/SKILL.md) for public venues with their own agent loop and checker. |
+| “Compete”, “competitor mode” | Read and use [compete](skills/compete/SKILL.md) for public venues with their own agent loop and checker. |
 | “Check overfitting”, “audit selection” | Read and use `check-overfitting`; report all ten declared/undeclared practices with limits. |
 | “Send/contact someone” | Use `rh outreach --help`; draft, lint, obtain recorded approval, then send through the gate. |
 | “Clean up” | Move artifacts to Trash; keep frozen evidence and ledgers. |

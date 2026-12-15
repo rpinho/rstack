@@ -1,6 +1,6 @@
 {
   "name": "asks-panel",
-  "skill_path": ".claude/skills/asks-panel/SKILL.md",
+  "skill_path": "skills/asks-panel/SKILL.md",
   "description": "Verifies exact Asks side-panel line formatting, routed-session suffixes, and dropped-phrase suppression.",
   "tasks": [
     {

@@ -12,14 +12,15 @@ Single entry point for taking a verified open-science result from blind referee 
 
 Before running any channel step, read the local (uncommitted) sidecar at `~/.config/rstack/outreach.local.md` (or `<skill_dir>/LOCAL.md`) if present to load the owner's X handle, ORCID, hub-repo names, and local KB playbook paths. Never commit sidecar files.
 
-## Hard Global Guards
-- **Hub-Repo Rule (the owner, 2026-12-14):** Do not create one new GitHub repository per study. Route all new Alien Life studies into clean subfolders of `<owner>/aliens` and all new MH370 studies into clean subfolders of `<owner>/mh370` (with a master README index and Zenodo DOI badges, like `<owner>/planet-hunt`). Leave existing single-study repos intact so live DOIs never break; upload subfolder release bundles directly to Zenodo for genuine discoveries.
- (Non-Negotiable)
+## Hard Global Guards (Non-Negotiable)
+
+- **Hub-Repo Rule:** Do not create one new GitHub repository per study. Route all new Alien Life studies into clean subfolders of `<owner>/aliens` and all new MH370 studies into clean subfolders of `<owner>/mh370` (with a master README index and Zenodo DOI badges, like `<owner>/planet-hunt`). Leave existing single-study repos intact so live DOIs never break; upload subfolder release bundles directly to Zenodo for genuine discoveries.
 
 1. **MH370 Social Embargo:** Zero X, Instagram, TikTok, or other social posts — and zero external outreach — for MH370 until the owner gives an explicit green light. Enforced in code by `scripts/blitz_lint.py` and `scripts/zernio_publish.py` (blocked by default unless `--allow-mh370` is explicitly passed after approval).
 2. **Discovery-Only Publishing Mode:** Run the full Zenodo + video + social launch funnel ONLY for verified real discoveries and major breakthroughs (`CLEAN_ROOM` blind referee `VERDICT: ACCEPT`). Routine null results stay local verified notes — never spam feeds with routine nulls.
 3. **Tone & Anti-Slop:** Strict `"I"` voice (never `"we"`, `"our"`, `"us"`), humble and respectful tone (`@RadiantPhysics` / `@AirlinePilotmax` benchmark), zero AI slop, zero bare astronomy jargon in mass-audience hooks. Enforced in code by `xlint.py` and `scripts/blitz_lint.py`.
 4. **Never Print Secrets:** Never echo, log, or paste API keys or tokens from `~/.config/zenodo` or `~/.config/instagram/zernio.env`.
+5. **Scientific Fidelity in Cinema Hooks & 3-Hour Launch Buffer:** Never dilute a real scientific result with a simpler toy visual — animate the real trajectories/phenomena cleanly stylized (still zero graphs/axes). Space major X video launches by **≥ 3 hours** so posts do not cannibalize each other's early velocity.
 
 ## Channel Routing Table
 

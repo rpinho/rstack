@@ -1,6 +1,6 @@
 {
   "name": "author-voice",
-  "skill_path": ".claude/skills/author-voice/SKILL.md",
+  "skill_path": "skills/author-voice/SKILL.md",
   "description": "Anti-slop, em-dash, first-person singular, and conciseness checks for solo-author prose.",
   "tasks": [
     {
@@ -10,7 +10,7 @@
         {
           "type": "cmd",
           "label": "xlint --doc --singular",
-          "command": ["python3", ".claude/skills/x-publish/scripts/xlint.py", "--doc", "--singular"]
+          "command": ["python3", "skills/x-publish/scripts/xlint.py", "--doc", "--singular"]
         },
         {
           "type": "no_em_dash",
@@ -56,7 +56,7 @@
         {
           "type": "cmd",
           "label": "xlint --doc --singular",
-          "command": ["python3", ".claude/skills/x-publish/scripts/xlint.py", "--doc", "--singular"]
+          "command": ["python3", "skills/x-publish/scripts/xlint.py", "--doc", "--singular"]
         },
         {
           "type": "no_em_dash",
@@ -92,7 +92,7 @@
         {
           "type": "cmd",
           "label": "xlint --doc --singular",
-          "command": ["python3", ".claude/skills/x-publish/scripts/xlint.py", "--doc", "--singular"]
+          "command": ["python3", "skills/x-publish/scripts/xlint.py", "--doc", "--singular"]
         },
         {
           "type": "no_em_dash",

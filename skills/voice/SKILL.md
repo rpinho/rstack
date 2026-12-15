@@ -48,7 +48,7 @@ those and say why. Keep the banks private, like the corpus.
 ## 3. Keep a slop list
 
 Every time a draft reads wrong to you, write down the phrase that did it. That list is what the
-lint checks. [slop.example.txt](../../../rstack/tools/slop.example.txt)
+lint checks. [slop.example.txt](../../rstack/tools/slop.example.txt)
 has generic entries to start from; yours will be specific to you.
 
 ## 4. Gate every outbound text with a lint

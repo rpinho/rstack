@@ -1,6 +1,6 @@
 {
   "name": "x-publish",
-  "skill_path": ".claude/skills/x-publish/SKILL.md",
+  "skill_path": "skills/x-publish/SKILL.md",
   "description": "Deterministic checks for X posts and replies using xlint.py plus length and punctuation guards.",
   "tasks": [
     {
@@ -10,7 +10,7 @@
         {
           "type": "cmd",
           "label": "xlint --reply",
-          "command": ["python3", ".claude/skills/x-publish/scripts/xlint.py", "--reply"]
+          "command": ["python3", "skills/x-publish/scripts/xlint.py", "--reply"]
         },
         {
           "type": "no_em_dash",
@@ -51,7 +51,7 @@
         {
           "type": "cmd",
           "label": "xlint post",
-          "command": ["python3", ".claude/skills/x-publish/scripts/xlint.py"]
+          "command": ["python3", "skills/x-publish/scripts/xlint.py"]
         },
         {
           "type": "no_em_dash",
@@ -92,7 +92,7 @@
         {
           "type": "cmd",
           "label": "xlint --reply",
-          "command": ["python3", ".claude/skills/x-publish/scripts/xlint.py", "--reply"]
+          "command": ["python3", "skills/x-publish/scripts/xlint.py", "--reply"]
         },
         {
           "type": "no_em_dash",

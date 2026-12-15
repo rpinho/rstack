@@ -50,7 +50,7 @@ Review the field narrative against the evidence packet. Cover attempts, result a
 summaries, the hard parts of the field, missing data, what would help, open questions and named
 credits. Keep raw private text in the packet and agent/ops lessons in the candidate file.
 
-Use [run-retro](../.claude/skills/run-retro/SKILL.md) and the author's voice guidance to finish the narrative. Revise candidate rows into transferable findings and land each with `rh lessons add`. Human reading and an `egress-gate scan` PASS are required before public use.
+Use [run-retro](../skills/run-retro/SKILL.md) and the author's voice guidance to finish the narrative. Revise candidate rows into transferable findings and land each with `rh lessons add`. Human reading and an `egress-gate scan` PASS are required before public use.
 
 ## Backfill
 

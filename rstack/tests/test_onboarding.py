@@ -63,7 +63,7 @@ def test_each_track_but_the_last_ends_with_the_checks_that_move_you_up():
 
 
 def test_the_onboard_skill_asks_the_placement_question_and_points_at_real_tracks():
-    skill = (ROOT / '.claude/skills/onboard/SKILL.md').read_text()
+    skill = (ROOT / 'skills/onboard/SKILL.md').read_text()
     assert 'beginner, intermediate, or advanced' in skill
     for name in ('beginner', 'intermediate', 'advanced'):
         assert (ROOT / 'docs/onboarding' / (name + '.md')).is_file()
@@ -85,4 +85,4 @@ def test_the_beginner_track_starts_with_claude_science():
     assert 'Claude Science' in steps[0] and 'one of your papers' in steps[0]
     assert text.index('Claude Science') < text.index('install.sh')
     assert 'first step is the hardest' in text
-    assert 'Claude Science' in (ROOT / '.claude/skills/onboard/SKILL.md').read_text()
+    assert 'Claude Science' in (ROOT / 'skills/onboard/SKILL.md').read_text()

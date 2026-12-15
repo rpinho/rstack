@@ -15,7 +15,7 @@ spec = importlib.util.spec_from_loader('instruction_refs', loader)
 refs = importlib.util.module_from_spec(spec)
 loader.exec_module(refs)
 
-INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md', 'README.md', 'docs', '.claude/skills', 'rstack']
+INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md', 'README.md', 'docs', 'skills', 'rstack']
 
 
 def test_the_repos_instruction_files_name_nothing_stale():

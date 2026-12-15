@@ -76,11 +76,16 @@ Append one JSON line per posted reply to `~/.codex/skills/science-outreach/blitz
 ```
 
 
-## High-Reach & Recency Rules (the owner, 2026-12-14 — CRITICAL)
+## High-Reach & Recency Rules (CRITICAL)
 
 - **Recency first (`< 6 hours`, ideally `< 2 hours`):** Never reply to 3–6 day old dead threads whose algorithmic distribution window has closed. Only target posts published in the **last 1–6 hours** while the reply stream is still hot.
 - **High-reach / big accounts (`50K+`–`10M+` followers or `>20K` views in the first few hours):** Prioritize major science, space, physics, math, tech, and viral accounts (`@Rainmaker1973`, `@wonderofscience`, `@MAstronomers`, `@latestinspace`, `@universetoday`, `@fermatslibrary`, `@physicsJ`, `@NASA`, `@ESA`, `@SpaceX`, or `min_faves:200` on fresh `<6h` space/physics/science posts) over tiny hyper-niche accounts.
 - **Broader topical fit + unique visual loop per reply:** Don't over-index on narrow keyword overlap at the expense of reach. Attach a **different seamless 5-second glowing cinema/simulation loop MP4** to each blitz reply (e.g., different orbit ratios `4:5`, `10:10`, `11:12`, `5:5`, `3:4`) so every reply stops scrolls in high-velocity threads.
 
-- **Max 1 reply per target `@handle` per 24 hours (HARD CAP, Ricardo 2026-12-14):** Never hit the same curator/account (`@Rainmaker1973`, `@RocketLab`, etc.) multiple times in one day — it looks spammy. Spread every blitz across **distinct** accounts.
+- **Max 1 reply per target `@handle` per 24 hours (HARD CAP):** Never hit the same curator/account (`@Rainmaker1973`, `@RocketLab`, etc.) multiple times in one day — it looks spammy. Spread every blitz across **distinct** accounts.
 - **Strict topical match (no weak stretches):** Only reply when the target tweet is genuinely about the discovery's domain (e.g., orbits, stars, planets, exoplanets, three-body physics, telescopes — NOT stock/contract news or unrelated general trivia from a science curator).
+
+## Visual-Loop Replies & Window Timing
+
+- **Distinct visual loops per reply:** When the discovery has multiple real trajectories or visual states, render 4–5 distinct 5-second seamless glowing loops and attach a *different* loop to each blitz reply (pure visual scroll-stopper, zero self-links in the reply text).
+- **Wait for active windows; hold back rather than force:** On slow windows (e.g., early Monday morning), wait until target space/physics accounts have posted fresh `< 6h` high-velocity tweets. If only 3–4 tweets truly pass every guardrail, post only those and hold back the remaining loops — never lower topicality or velocity thresholds to hit a quota.

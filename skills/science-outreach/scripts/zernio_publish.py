@@ -23,8 +23,9 @@ import urllib.request
 
 DEFAULT_ENV_FILE = "~/.config/instagram/zernio.env"
 DEFAULT_API_BASE = "https://zernio.com/api/v1"
-DEFAULT_IG_ACCOUNT = "6b195a7df7e62141ed588215"
-DEFAULT_TIKTOK_ACCOUNT = "6b195ce0cca7726c22340fdb"
+# Account IDs come from --ig-account/--tiktok-account or ZERNIO_IG_ACCOUNT_ID/ZERNIO_TIKTOK_ACCOUNT_ID in the env file.
+DEFAULT_IG_ACCOUNT = ""
+DEFAULT_TIKTOK_ACCOUNT = ""
 VALID_PLATFORMS = ("ig_reel", "ig_story", "tiktok")
 
 MH370_PATTERNS = [
@@ -36,6 +37,7 @@ MH370_PATTERNS = [
 
 def load_env(path: str) -> dict[str, str]:
     env: dict[str, str] = {}
+    path = os.path.expanduser(path)
     if not os.path.isfile(path):
         raise FileNotFoundError(f"Zernio env file not found: {path}")
     with open(path, "r", encoding="utf-8") as f:
@@ -296,6 +298,9 @@ def main() -> int:
 
     ig_account = args.ig_account or env.get("ZERNIO_IG_ACCOUNT_ID") or DEFAULT_IG_ACCOUNT
     tiktok_account = args.tiktok_account or env.get("ZERNIO_TIKTOK_ACCOUNT_ID") or DEFAULT_TIKTOK_ACCOUNT
+    if not ig_account or not tiktok_account:
+        print("ERROR: set ZERNIO_IG_ACCOUNT_ID and ZERNIO_TIKTOK_ACCOUNT_ID in the env file (or pass --ig-account/--tiktok-account)", file=sys.stderr)
+        return 1
     is_aigc = not args.no_aigc
 
     video_meta = inspect_video_ffprobe(video_path)

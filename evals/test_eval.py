@@ -47,7 +47,7 @@ class TestDeterministicChecks(unittest.TestCase):
     def test_cmd_stdin_and_placeholder(self) -> None:
         stdin_check = {
             "type": "cmd",
-            "command": [sys.executable, ".claude/skills/x-publish/scripts/xlint.py", "--reply"],
+            "command": [sys.executable, "skills/x-publish/scripts/xlint.py", "--reply"],
         }
         self.assertTrue(run_eval.run_check(stdin_check, "Does this handle streaming inputs?")["passed"])
         self.assertFalse(run_eval.run_check(stdin_check, "Nice work! #AI")["passed"])

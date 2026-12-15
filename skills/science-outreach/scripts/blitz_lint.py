@@ -22,7 +22,9 @@ import subprocess
 import sys
 from urllib.parse import urlparse
 
-DEFAULT_XLINT = os.path.expanduser("~/.codex/skills/x-publish/scripts/xlint.py")
+# Prefer the sibling x-publish skill in this repo; fall back to an installed Codex copy.
+_SIBLING_XLINT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "x-publish", "scripts", "xlint.py")
+DEFAULT_XLINT = os.path.normpath(_SIBLING_XLINT) if os.path.isfile(_SIBLING_XLINT) else os.path.expanduser("~/.codex/skills/x-publish/scripts/xlint.py")
 
 STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "from",

@@ -39,7 +39,7 @@ The document carries what you know, not orders for the reader.
 
 ## Where the file lives and what it is called
 
-- Location: `docs/handoffs/` at the workspace root. When several workspaces
+- Location: `<workspace>/docs/handoffs/` (at the workspace root). When several workspaces
   share one machine, pick one shared handoffs directory that every local agent
   can read (some agents lack access to protected folders such as `~/Documents`)
   and keep orchestrator handoffs there. The takeover prompt uses
@@ -51,7 +51,7 @@ The document carries what you know, not orders for the reader.
   one document for a project adds a suffix: `<harness>-<topic>.md`. The author
   is the harness writing the file, not the intended reader. One file never
   covers two projects: work on two projects gets two files in two folders.
-  `docs/handoffs/README.md` lists the layout and, after a reorganization, maps
+  `<workspace>/docs/handoffs/README.md` lists the layout and, after a reorganization, maps
   old file names to their new paths.
 - The `-to-<reader>` suffix is retired. Handoffs are self-contained and anyone
   reads them; only authorship matters. Never rename a pre-existing `-to-*` file;

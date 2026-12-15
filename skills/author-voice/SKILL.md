@@ -60,7 +60,7 @@ Reject drafts containing:
 - Packaged lessons or method slogans ("biggest lesson so far", "worth noting", "delve", "leverage", "load-bearing").
 - Numbered threads (`1/7`), formal register inflation ("I would greatly appreciate"), or repeating back facts the recipient just told you.
 
-Keep a personal slop list in `$VOICE_DIR` and start from [slop.example.txt](../../../rstack/tools/slop.example.txt).
+Keep a personal slop list in `$VOICE_DIR` and start from [slop.example.txt](../../rstack/tools/slop.example.txt).
 
 ## 5. Layering per channel
 
@@ -68,7 +68,7 @@ Apply `author-voice` first, then layer the destination channel's skill:
 
 | Channel | Additional rules |
 |---|---|
-| X / Twitter | Apply `x-publish` and require `.claude/skills/x-publish/scripts/xlint.py` to PASS. |
+| X / Twitter | Apply `x-publish` and require `skills/x-publish/scripts/xlint.py` to PASS. |
 | Email / outreach | Run `rh outreach lint` with `RH_VOICE_BANKS` and `RH_VOICE_COMMAND` configured. |
 | Repo docs / science notes | Plain claims with numbers and links; mark candidate or unrefereed status explicitly; no hype adjectives. |
 
