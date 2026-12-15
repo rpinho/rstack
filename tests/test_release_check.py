@@ -472,3 +472,24 @@ def test_card_patterns_need_luhn_an_issuer_and_no_hex_run(pair, tmp_path, monkey
     w(out, 'pay.txt', card)
     assert any(k == 'leak' and r == 'pay.txt' and m.startswith('card') for k, r, m in kinds(src, out))
     assert rc.luhn(''.join(visa)) and not rc.luhn(''.join(visa)[:-1] + '2')
+
+
+def test_json_content_keys_of_lf_normalized_crlf_files_verify_as_info(pair):
+    src, out = pair
+    crlf = b'a,b\r\n1,2\r\n'
+    keys = json.dumps({"results": {"data/k.csv": sha(crlf.replace(b'\r\n', b'\n'))}})
+    for root in (src, out):
+        w(root, 'data/k.csv', crlf)
+        w(root, 'expected.json', keys)
+    findings, _, infos = rc.check(src, out)
+    assert not findings, findings
+    assert [k for k, _, _ in infos] == ['lf-normalized']
+    # a hash that matches neither the bytes nor the LF-normalized content still fails
+    for root in (src, out):
+        w(root, 'expected.json', json.dumps({"results": {"data/k.csv": sha(b'other')}}))
+    assert any(k == 'checksum' and r == 'expected.json' for k, r, _ in kinds(src, out))
+    # sha256sum files stay byte-exact
+    for root in (src, out):
+        (root / 'expected.json').unlink()
+        add_sums(root, [('data/k.csv', sha(crlf.replace(b'\r\n', b'\n')))])
+    assert any(k == 'checksum' and r == 'inputs.sha256' for k, r, _ in kinds(src, out))

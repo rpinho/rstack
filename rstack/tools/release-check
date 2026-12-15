@@ -42,6 +42,9 @@ What FAILs:
                --changed-list or STAGING_CHANGES.tsv (path, source_sha256, staged_sha256; read
                from OUT when present) where the recorded hash is the source's and the file is the
                staged version. A changed-list path has no staged hash: the source must be in SRC.
+               A {path: sha256} in JSON also verifies when it is the hash of the file's content with
+               CRLF read as LF (content keys from a replay script); that is INFO too. sha256sum-style
+               files stay byte-exact.
                Card patterns (label `card`) also need Luhn, an issuer prefix and no hex run of 32+;
                an email needs a real TLD and no code around it (B@np.linalg.lstsq is a matmul).
 
@@ -562,8 +565,16 @@ def json_checksum_problems(out, path, b, ctx=None):
         if target is None:
             continue
         cur = sha256(target)
-        if cur != h.lower() and not (ctx and ctx.scrubbed(rel, path.parent, p, h, cur)):
-            probs.append('{}: sha256 recorded for {} does not match (never rewrite a checksum; re-export)'.format(rel, p))
+        if cur == h.lower() or (ctx and ctx.scrubbed(rel, path.parent, p, h, cur)):
+            continue
+        # 12-15: a JSON key map may hold content keys, the hash of the file with CRLF read as LF (a replay script
+        # that hashes read_bytes().replace(b'\r\n', b'\n')). The bytes are unchanged, so it verifies; noted as INFO.
+        raw = target.read_bytes()
+        if b'\r\n' in raw and hashlib.sha256(raw.replace(b'\r\n', b'\n')).hexdigest() == h.lower():
+            if ctx:
+                ctx.infos.append(('lf-normalized', rel, 'sha256 recorded for {} is of its LF-normalized content'.format(p)))
+            continue
+        probs.append('{}: sha256 recorded for {} does not match (never rewrite a checksum; re-export)'.format(rel, p))
     return probs
 
 
