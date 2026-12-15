@@ -337,6 +337,22 @@
    "fix": "remove the flagged text (egress-gate scan PATH names it), then push again; never --no-verify"
   },
   {
+   "gate": "release-check",
+   "files": [
+    "rstack/tools/release-check"
+   ],
+   "class": "hard-line",
+   "kind": "tool",
+   "hard_line": "egress",
+   "added": "2026-12-15",
+   "why": "Refuses an exported release that does not parse, differs from its source undeclared, leaks a private path or address, carries a .git folder or dotfile, or has a checksum that does not verify.",
+   "sunset": false,
+   "last_changed_outcome": null,
+   "old": "none (new)",
+   "change": "none (hard line)",
+   "fix": "fix the export at its source and re-export (release-check SRC OUT names each finding); declare intended edits with --changed-list; never rewrite a checksum"
+  },
+  {
    "gate": "contact-gate",
    "files": [
     "harness/contacts_ledger.py"

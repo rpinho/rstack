@@ -1,0 +1,556 @@
+#!/usr/bin/env python3
+"""release-check: the check every export must pass before a push or a Zenodo upload.
+
+    release-check SRC OUT [--changed-list FILE] [--patterns FILE] [--quiet]
+
+SRC is the tree the release was exported from, OUT the exported tree. Exit 0 = PASS (and
+OUT/MANIFEST.sha256 is written), 2 = FAIL (one line per finding), 1 = usage error, 3 = the
+check itself broke. It fails closed: anything it cannot read or decide is a finding.
+
+Why: on 2026-12-14 a release shipped 48 broken files because an inline scrubber deleted to the
+end of the line at a marker. An audit of every release script then found CRLF and encoding
+damage, a publish step that rewrote checksums to match corrupted files, a staging regex that
+broke escaped quotes, and leaks the scrubbers missed through case, escaping, URL encoding,
+spaces and UTF-16. Each script had its own checks; this is the one check after all of them.
+
+What FAILs:
+  parse        a structured file that does not parse: .py (ast), .json/.geojson/.ipynb (json),
+               .jsonl (json per line), .sh (sh -n, or bash/zsh -n by shebang), .csv/.tsv (column
+               count constant, and equal to SRC's when SRC has the file).
+  changed      a file whose bytes differ from SRC and is not on --changed-list (one path or glob
+               per line, relative to OUT, # comments). A file new in OUT counts as changed.
+  declared     a declared change that alters the line count, the line endings (CRLF/LF counts),
+               the BOM or the UTF-8 decodability; or any change to a binary file.
+  leak         case-insensitive, in UTF-8 and UTF-16 decodes, JSON-escaped and URL-encoded forms,
+               zip/npz/gzip members, PNG text chunks, EXIF and pickle/npy strings: home paths
+               (/Users/NAME, /home/NAME, C:\\Users\\NAME, with or without a trailing slash),
+               /Volumes/ paths, temp and scratch paths, emails, user@host shell prompts, this
+               machine's hostname, embargo markers; plus private patterns from
+               ~/.config/rstack/release-check.patterns (or $RSTACK_RELEASE_CHECK_PATTERNS) and the
+               egress-gate pattern file ($RSTACK_EGRESS_DIR/patterns.txt). Those files are local:
+               a list of what must not be published is itself private.
+  layout       a .git folder, a dotfile (.env, .DS_Store; only .gitignore, .gitattributes,
+               .zenodo.json, .nojekyll, .editorconfig, .github/ pass), a symlink that points
+               outside OUT, a special file.
+  checksum     a line in any *sha256* / *checksum* file (sha256sum or BSD format), or a
+               {path: sha256} / {"path", "sha256"} pair in a JSON file, that does not verify.
+               It never rewrites a checksum: a stale one is a finding, fixed at the source.
+
+Private pattern file format: `label<TAB>python-regex` per line (# comments). Label `allow` makes
+an exception instead: a leak whose matched text also matches that regex is not a finding.
+"""
+import argparse
+import ast
+import csv
+import fnmatch
+import gzip
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import urllib.parse
+import zipfile
+import zlib
+
+MANIFEST = 'MANIFEST.sha256'
+ALLOWED_DOTFILES = {'.gitignore', '.gitattributes', '.zenodo.json', '.nojekyll', '.editorconfig', '.github'}
+BINARY_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.tif', '.tiff', '.pdf', '.zip', '.npz', '.npy',
+                   '.pkl', '.pickle', '.gz', '.parquet', '.h5', '.hdf5', '.fits', '.fit', '.pt', '.mp4',
+                   '.mov', '.wav', '.mp3', '.xlsx', '.docx', '.pptx', '.sqlite', '.db', '.feather', '.nc'}
+MAX_DEPTH = 4                    # nested containers (a zip in a zip in an npz ...)
+MAX_MEMBER = 512 * 1024 * 1024   # a member larger than this is a finding, not a silent skip
+PLACEHOLDER_USERS = r'(?:you|your[-_.]?name|yourname|user|username|name|me|example|someone|runner|shared|[a-z]|\$\w*|<)'
+
+# Built-in shapes: public formats, nobody's data. Split literals keep this file from matching itself.
+BUILTIN = [
+    ('home-path', r'(?<![\w.-])(?:[a-z]:)?[/\\]+(?:users|home)[/\\]+(?!' + PLACEHOLDER_USERS
+     + r'(?![a-z0-9._-]))[a-z0-9][a-z0-9._-]*'),
+    ('volumes-path', r'[/\\]+volumes[/\\]+[^/\\\s"\'<>]+'),
+    ('scratch-path', r'/private/(?:tmp|var)/[^\s"\'<>]|/var/folders/[a-z0-9_+-]{2}/|/tmp/claude-\d'),
+    ('email', r'[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}'),
+    ('shell-prompt', r'\b[a-z0-9._-]+@[a-z0-9-]*(?:-mac(?:book)?(?:-(?:pro|air|mini|studio))?|-imac)\b'
+     r'|\b[a-z0-9._-]+@[a-z0-9-]+\.local\b'),
+    ('embargo-marker', r'soc' + r'ial[\s_-]*embargo'),
+]
+# Emails that are public by construction, not anyone's address.
+BUILTIN_ALLOW = [r'noreply@', r'no-reply@', r'@users\.noreply\.github\.com', r'@example\.(?:com|org|net)\b',
+                 r'git@github\.com', r'@localhost\b', r'@\d+(?:\.\d+)?x\.(?:png|jpe?g|webp|gif|svg)\b']
+
+
+class Finding(Exception):
+    pass
+
+
+def load_patterns(extra=None):
+    pats = [(label, re.compile(rx, re.I)) for label, rx in BUILTIN]
+    allow = [re.compile(rx, re.I) for rx in BUILTIN_ALLOW]
+    host = socket.gethostname().split('.')[0]
+    if len(host) >= 5 and host.lower() != 'localhost':     # 'm5' is a word in prose, not an identity
+        pats.append(('hostname', re.compile(r'\b' + re.escape(host) + r'\b', re.I)))
+    home = str(Path.home())
+    if home not in ('/', '') and len(home) > 3:
+        pats.append(('home-path', re.compile(re.escape(home).replace(r'/', r'[/\\]+'), re.I)))
+    files = [Path(extra)] if extra else []
+    files.append(Path(os.environ.get('RSTACK_RELEASE_CHECK_PATTERNS')
+                      or '~/.config/rstack/release-check.patterns').expanduser())
+    files.append(Path(os.environ.get('RSTACK_EGRESS_DIR') or '~/.config/rstack/egress').expanduser()
+                 / 'patterns.txt')
+    loaded = []
+    for f in files:
+        if not f.exists():
+            if extra and str(f) == str(Path(extra)):
+                raise SystemExit('release-check: pattern file missing: {}'.format(f))
+            continue
+        for n, line in enumerate(f.read_text(encoding='utf-8').splitlines(), 1):
+            if not line.strip() or line.lstrip().startswith('#'):
+                continue
+            label, _, rx = line.partition('\t')
+            if not rx.strip():
+                continue
+            try:
+                c = re.compile(rx.strip(), re.I)
+            except re.error as e:
+                raise SystemExit('release-check: bad regex on {}:{}: {}'.format(f, n, e))
+            (allow.append(c) if label.strip() == 'allow' else pats.append((label.strip() or 'private', c)))
+        loaded.append(str(f))
+    return pats, allow, loaded
+
+
+# ---------- text views of a file: everything a reader of the release could recover ----------
+
+def normalized(text):
+    """JSON escapes, URL encoding, HTML entities for '/', doubled backslashes."""
+    t = text.replace('\\/', '/').replace('\\u002f', '/').replace('\\u002F', '/').replace('&#x2f;', '/')
+    t = t.replace('&#47;', '/').replace('\\\\', '\\')
+    try:
+        t2 = urllib.parse.unquote(urllib.parse.unquote(t))
+    except Exception:  # noqa: BLE001
+        t2 = t
+    return t2
+
+
+def utf16_views(b):
+    out = []
+    if b[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        try:
+            out.append(b.decode('utf-16'))
+        except UnicodeDecodeError:
+            pass
+    elif len(b) > 3 and b.count(b'\0') > len(b) // 4:
+        for enc in ('utf-16-le', 'utf-16-be'):
+            out.append(b[:len(b) - len(b) % 2].decode(enc, 'ignore'))
+    return out
+
+
+URL_BEFORE = re.compile(r'(?:https?|ftp)://[^\s"\'<>()]*$|\b[a-z0-9-]+\.(?:com|org|net|io|edu|gov|dev)$', re.I)
+STRINGS = re.compile(rb'[\x20-\x7e\t]{4,}')
+STRINGS16 = re.compile(rb'(?:[\x20-\x7e]\x00){4,}')
+
+
+def binary_strings(b):
+    """`strings`, ASCII and UTF-16LE: pickle/npy/EXIF/JPEG/any binary payload."""
+    parts = [m.group().decode('ascii') for m in STRINGS.finditer(b)]
+    parts += [m.group().decode('utf-16-le') for m in STRINGS16.finditer(b)]
+    return '\n'.join(parts)
+
+
+def png_texts(b):
+    out, i = [], 8
+    while i + 8 <= len(b):
+        n, typ = struct.unpack('>I4s', b[i:i + 8])
+        data = b[i + 8:i + 8 + n]
+        i += 12 + n
+        try:
+            if typ == b'tEXt':
+                out.append(data.decode('latin-1'))
+            elif typ == b'zTXt':
+                k, _, rest = data.partition(b'\0')
+                out.append(k.decode('latin-1') + '\0' + zlib.decompress(rest[1:]).decode('latin-1'))
+            elif typ == b'iTXt':
+                k, _, rest = data.partition(b'\0')
+                flag, rest = rest[0], rest[2:]
+                lang, _, rest = rest.partition(b'\0')
+                tk, _, txt = rest.partition(b'\0')
+                if flag:
+                    txt = zlib.decompress(txt)
+                out.append('\n'.join(x.decode('utf-8', 'replace') for x in (k, lang, tk, txt)))
+            elif typ == b'eXIf':
+                out.append(binary_strings(data))
+        except Exception as e:  # noqa: BLE001
+            raise Finding('unreadable PNG {} chunk: {}'.format(typ.decode('latin-1'), e))
+        if typ == b'IEND':
+            break
+    return out
+
+
+def views(name, b, depth=0):
+    """Yield (where, text) pairs. Containers recurse; a container we cannot open is a Finding."""
+    yield name, b.decode('utf-8', 'replace')
+    for t in utf16_views(b):
+        yield name + ' (utf-16)', t
+    if b'\0' in b[:8192] or not is_text(b):
+        yield name + ' (strings)', binary_strings(b)
+    if depth >= MAX_DEPTH:
+        if zipfile.is_zipfile(io.BytesIO(b)) or b[:2] == b'\x1f\x8b':
+            raise Finding('containers nested deeper than {}'.format(MAX_DEPTH))
+        return
+    if b[:8] == b'\x89PNG\r\n\x1a\n':
+        for t in png_texts(b):
+            yield name + ' (png text)', t
+    if b[:4] == b'PK\x03\x04' or b[:4] == b'PK\x05\x06':
+        try:
+            z = zipfile.ZipFile(io.BytesIO(b))
+            for info in z.infolist():
+                # archivers drop the leading '/', so a member named Users/NAME/... is a home path
+                yield '{}!{} (member name)'.format(name, info.filename), '/' + info.filename
+                if info.is_dir():
+                    continue
+                if info.file_size > MAX_MEMBER:
+                    raise Finding('member {} too large to scan ({} bytes)'.format(info.filename, info.file_size))
+                for v in views('{}!{}'.format(name, info.filename), z.read(info), depth + 1):
+                    yield v
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error) as e:
+            raise Finding('zip unreadable (encrypted or corrupt): {}'.format(e))
+    if b[:2] == b'\x1f\x8b':
+        try:
+            inner = gzip.decompress(b)
+        except (OSError, EOFError, zlib.error) as e:
+            raise Finding('gzip unreadable: {}'.format(e))
+        for v in views(name + '!gunzip', inner, depth + 1):
+            yield v
+
+
+def is_text(b):
+    if b[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        return True
+    if b'\0' in b[:8192]:
+        return False
+    try:
+        b.decode('utf-8')
+        return True
+    except UnicodeDecodeError:
+        sample = b[:8192]
+        return not sample or sum(c < 9 or 13 < c < 32 for c in sample) / len(sample) < 0.02
+
+
+def leaks(rel, b, pats, allow):
+    found, seen = [], set()
+    for where, text in views(rel, b):
+        for t in (text, normalized(text)):
+            for label, rx in pats:
+                for m in rx.finditer(t):
+                    s = m.group().strip()
+                    if label == 'home-path' and URL_BEFORE.search(t[max(0, m.start() - 200):m.start()]):
+                        continue           # https://host/users/NAME is a web page, not a home folder
+                    if any(a.search(s) for a in allow):
+                        continue
+                    key = (label, re.sub(r'^[^a-z0-9/\\~]+', '', normalized(s).lower()))
+                    if key not in seen:
+                        seen.add(key)
+                        found.append('{} in {}: {!r}'.format(label, where, s[:120]))
+    return found
+
+
+# ---------- structure ----------
+
+def decode_text(b):
+    for enc in ('utf-8-sig', 'utf-16') if b[:2] in (b'\xff\xfe', b'\xfe\xff') else ('utf-8-sig', 'latin-1'):
+        try:
+            return b.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return b.decode('latin-1')
+
+
+def csv_widths(b, delim):
+    rows = [r for r in csv.reader(io.StringIO(decode_text(b), newline=''), delimiter=delim, strict=True) if r]
+    return {len(r) for r in rows}
+
+
+def shell_for(path, b):
+    first = b.split(b'\n', 1)[0]
+    if first.startswith(b'#!'):
+        for sh in ('bash', 'zsh'):
+            if sh.encode() in first:
+                return sh
+    return 'sh'
+
+
+def parse_problems(path, rel, b, src_b):
+    e = path.suffix.lower()
+    try:
+        if e == '.py':
+            ast.parse(b, filename=rel)
+        elif e in ('.json', '.geojson', '.ipynb'):
+            json.loads(b)
+        elif e == '.jsonl':
+            for n, line in enumerate(decode_text(b).splitlines(), 1):
+                if line.strip():
+                    try:
+                        json.loads(line)
+                    except ValueError as x:
+                        return ['line {}: {}'.format(n, x)]
+        elif e == '.sh':
+            r = subprocess.run([shell_for(path, b), '-n', str(path)], capture_output=True, text=True)
+            if r.returncode:
+                return ['{} -n: {}'.format(shell_for(path, b), (r.stderr.strip() or 'syntax error')[:200])]
+        elif e in ('.csv', '.tsv'):
+            delim = '\t' if e == '.tsv' else ','
+            w = csv_widths(b, delim)
+            if len(w) > 1:
+                return ['ragged: column counts {}'.format(sorted(w))]
+            if src_b is not None:
+                sw = csv_widths(src_b, delim)
+                if w != sw:
+                    return ['columns {} but SRC has {}'.format(sorted(w), sorted(sw))]
+    except (SyntaxError, ValueError, csv.Error, UnicodeDecodeError) as x:
+        return ['{}: {}'.format(type(x).__name__, str(x)[:200])]
+    return []
+
+
+def endings(b):
+    crlf = b.count(b'\r\n')
+    return {'crlf': crlf, 'lf': b.count(b'\n') - crlf, 'cr': b.count(b'\r') - crlf}
+
+
+def declared_problems(rel, a, b):
+    """A declared change keeps the shape: same lines, same endings, same BOM, same encoding; text only."""
+    if not is_text(a) or not is_text(b) or Path(rel).suffix.lower() in BINARY_SUFFIXES:
+        return ['binary file changed (a binary must never differ)']
+    out = []
+    if endings(a) != endings(b):
+        out.append('line endings changed {} -> {}'.format(endings(a), endings(b)))
+    elif len(a.split(b'\n')) != len(b.split(b'\n')):
+        out.append('line count changed')
+    if a[:3] == b'\xef\xbb\xbf' and b[:3] != b'\xef\xbb\xbf' or a[:2] in (b'\xff\xfe', b'\xfe\xff') and a[:2] != b[:2]:
+        out.append('BOM removed')
+    for enc in ('utf-8',):
+        ok_a = ok_b = True
+        try:
+            a.decode(enc)
+        except UnicodeDecodeError:
+            ok_a = False
+        try:
+            b.decode(enc)
+        except UnicodeDecodeError:
+            ok_b = False
+        if ok_a != ok_b:
+            out.append('encoding changed (SRC {}UTF-8, OUT {}UTF-8)'.format('' if ok_a else 'not ', '' if ok_b else 'not '))
+    return out
+
+
+# ---------- checksums ----------
+
+HEX = re.compile(r'^[0-9a-fA-F]{64}$')
+GNU = re.compile(r'^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$')
+BSD = re.compile(r'^SHA256\s*\((.+)\)\s*=\s*([0-9a-fA-F]{64})\s*$', re.I)
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def is_checksum_file(name):
+    n = name.lower()
+    return 'sha256' in n or 'checksum' in n
+
+
+def resolve(out, base, p):
+    p = p.strip()
+    p = p[2:] if p.startswith('./') else p
+    for cand in (base / p, out / p):
+        if cand.is_file():
+            return cand
+    return None
+
+
+def checksum_problems(out, path, b):
+    rel = path.relative_to(out).as_posix()
+    probs, base = [], path.parent
+    lines = 0
+    for n, line in enumerate(decode_text(b).splitlines(), 1):
+        m = GNU.match(line.strip())
+        h, p = (m.group(1), m.group(2)) if m else (None, None)
+        if not m:
+            m = BSD.match(line.strip())
+            if m:
+                p, h = m.group(1), m.group(2)
+        if not h:
+            continue
+        lines += 1
+        target = resolve(out, base, p)
+        if target is None:
+            probs.append('{}:{}: {} is missing'.format(rel, n, p))
+        elif sha256(target) != h.lower():
+            probs.append('{}:{}: {} does not match (never rewrite a checksum; re-export)'.format(rel, n, p))
+    return probs
+
+
+def json_hash_pairs(obj):
+    if isinstance(obj, dict):
+        p = obj.get('path') or obj.get('file') or obj.get('name')
+        h = obj.get('sha256')
+        if isinstance(p, str) and isinstance(h, str) and HEX.match(h):
+            yield p, h
+        for k, v in obj.items():
+            if isinstance(v, str) and HEX.match(v) and ('/' in k or '.' in k):
+                yield k, v
+            else:
+                for pair in json_hash_pairs(v):
+                    yield pair
+    elif isinstance(obj, list):
+        for v in obj:
+            for pair in json_hash_pairs(v):
+                yield pair
+
+
+def json_checksum_problems(out, path, b):
+    try:
+        obj = json.loads(b)
+    except ValueError:
+        return []
+    rel = path.relative_to(out).as_posix()
+    probs = []
+    for p, h in json_hash_pairs(obj):
+        target = resolve(out, path.parent, p)
+        if target is not None and sha256(target) != h.lower():
+            probs.append('{}: sha256 recorded for {} does not match (never rewrite a checksum; re-export)'.format(rel, p))
+    return probs
+
+
+# ---------- the walk ----------
+
+def load_changed(path):
+    if not path:
+        return []
+    return [l.strip()[2:] if l.strip().startswith('./') else l.strip()
+            for l in Path(path).read_text(encoding='utf-8').splitlines()
+            if l.strip() and not l.lstrip().startswith('#')]
+
+
+def declared(rel, globs):
+    return any(rel == g or fnmatch.fnmatchcase(rel, g) for g in globs)
+
+
+def check(src, out, changed_list=None, patterns=None, write_manifest=True):
+    src, out = Path(src).resolve(), Path(out)
+    if not out.is_dir():
+        raise SystemExit('release-check: OUT is not a directory: {}'.format(out))
+    if not src.is_dir():
+        raise SystemExit('release-check: SRC is not a directory: {}'.format(src))
+    out_real = out.resolve()
+    if out_real == src:
+        raise SystemExit('release-check: SRC and OUT are the same directory')
+    pats, allow, _loaded = load_patterns(patterns)
+    globs = load_changed(changed_list)
+    findings, files = [], []
+
+    def fail(kind, rel, msg):
+        findings.append((kind, rel, msg))
+
+    for dp, dns, fns in os.walk(str(out), followlinks=False):
+        d = Path(dp)
+        for name in sorted(dns + fns):
+            p = d / name
+            rel = p.relative_to(out).as_posix()
+            st = os.lstat(str(p))
+            if name == '.git':
+                fail('layout', rel, '.git folder in a release')
+            elif name.startswith('.') and name not in ALLOWED_DOTFILES:
+                fail('layout', rel, 'dotfile in a release')
+            if stat.S_ISLNK(st.st_mode):
+                target = Path(os.path.realpath(str(p)))
+                if target != out_real and out_real not in target.parents:
+                    fail('layout', rel, 'symlink points outside OUT: {}'.format(os.readlink(str(p))))
+                elif not target.exists():
+                    fail('layout', rel, 'dangling symlink')
+            elif stat.S_ISREG(st.st_mode):
+                if name in fns:
+                    files.append(p)
+            elif not stat.S_ISDIR(st.st_mode):
+                fail('layout', rel, 'special file')
+        dns[:] = [x for x in dns if x != '.git' and not (d / x).is_symlink()]
+
+    for p in files:
+        rel = p.relative_to(out).as_posix()
+        try:
+            b = p.read_bytes()
+        except OSError as e:
+            fail('layout', rel, 'unreadable: {}'.format(e))
+            continue
+        s = src / rel
+        a = s.read_bytes() if s.is_file() else None
+        for msg in parse_problems(p, rel, b, a if a is not None and is_text(a) else None):
+            fail('parse', rel, msg)
+        if rel != MANIFEST:
+            if a is None:
+                if not declared(rel, globs):
+                    fail('changed', rel, 'new in OUT (not in SRC) and not on the changed-list')
+            elif a != b:
+                if not declared(rel, globs):
+                    why = 'CRLF->LF only' if a.replace(b'\r\n', b'\n') == b else 'bytes differ from SRC'
+                    fail('changed', rel, '{}; not on the changed-list'.format(why))
+                else:
+                    for msg in declared_problems(rel, a, b):
+                        fail('declared', rel, msg)
+        try:
+            for msg in leaks(rel, b, pats, allow):
+                fail('leak', rel, msg)
+        except Finding as e:
+            fail('leak', rel, 'cannot scan: {}'.format(e))
+        if is_checksum_file(p.name):
+            for msg in checksum_problems(out, p, b):
+                fail('checksum', rel, msg)
+        if p.suffix.lower() in ('.json', '.geojson'):
+            for msg in json_checksum_problems(out, p, b):
+                fail('checksum', rel, msg)
+
+    if not findings and write_manifest:
+        lines = ['{}  {}'.format(sha256(p), p.relative_to(out).as_posix())
+                 for p in sorted(files, key=lambda x: x.relative_to(out).as_posix())
+                 if p.relative_to(out).as_posix() != MANIFEST]
+        (out / MANIFEST).write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    return findings, len(files)
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(prog='release-check', description=__doc__.split('\n\n')[0])
+    ap.add_argument('src')
+    ap.add_argument('out')
+    ap.add_argument('--changed-list', help='paths (or globs) relative to OUT that may differ from SRC')
+    ap.add_argument('--patterns', help='an extra private pattern file (label<TAB>regex)')
+    ap.add_argument('--quiet', action='store_true')
+    a = ap.parse_args(argv)
+    findings, n = check(a.src, a.out, a.changed_list, a.patterns)
+    if findings:
+        print('release-check: FAIL, {} finding(s) in {} file(s) under {}:'.format(len(findings), n, a.out))
+        for kind, rel, msg in findings[:400]:
+            print('  [{}] {}: {}'.format(kind, rel, msg))
+        if len(findings) > 400:
+            print('  ... and {} more'.format(len(findings) - 400))
+        print('Fix the export at its source and re-export. Never edit OUT by hand, never rewrite a checksum.')
+        return 2
+    if not a.quiet:
+        print('release-check: PASS ({} file(s); wrote {})'.format(n, Path(a.out) / MANIFEST))
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except SystemExit:
+        raise
+    except Exception as e:  # noqa: BLE001  fail closed: the check's own error never passes a release
+        print('release-check: own error, NOT a pass: {!r}'.format(e), file=sys.stderr)
+        sys.exit(3)

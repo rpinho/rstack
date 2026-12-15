@@ -68,7 +68,7 @@ FALLBACK_REFUSING = frozenset((
     'guard-main-tree.py', 'lan-proxy.allowlist',
     'mem-guard', 'no-laptop-shell.py', 'osascript-shim',
     'outreach.send', 'personal-bin-guard', 'pkill', 'pod-create-gate.py', 'pod-deadline-gate.py', 'protected-paths', 'purchase-approval-gate.py',
-    'read-the-thread-first.py', 'result-gates', 'science-publish-gate.py',
+    'read-the-thread-first.py', 'release-check', 'result-gates', 'science-publish-gate.py',
     'selector.metered', 'statement-fidelity', 'sweep.disk-floor', 'launch.disk-floor', 'third_party.run',
     'trash-guard.py', 'voice-lint', 'voice-send-gate.py', 'x-api-bypass-guard',
     'x-handle-guard', 'x-policy', 'x-submit-gate',

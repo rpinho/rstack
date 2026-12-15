@@ -16,8 +16,18 @@ git pre-push hook and run by hand on anything uploaded.
 What it looks for:
   - built-in SECRET SHAPES (private keys, cloud and API token formats, card numbers that pass a
     Luhn check, long credential assignments). These are public formats, not anyone's data.
+  - built-in PATH SHAPES (12-15 audit, on unless settings say builtin_paths = false): home folders
+    (/Users/NAME, /home/NAME, C:\\Users\\NAME, with or without a trailing slash), /Volumes/ paths, temp
+    and scratch paths, user@host shell prompts, embargo markers, and at run time this machine's
+    own home folder and hostname (read from the system, never written here).
   - YOUR patterns: $RSTACK_EGRESS_DIR/patterns.txt (default ~/.config/rstack/egress), lines of
-    `label<TAB>python-regex`: your paths, hostnames, addresses, names.
+    `label<TAB>python-regex`: your paths, hostnames, addresses, names. Matched case-insensitively
+    (settings: ignore_case = false to turn that off): a scrubbed lowercase path is still the path.
+  Every text is also matched after undoing JSON escapes (\\/), URL encoding (%2F) and doubled
+  backslashes, and in UTF-16. Containers are opened instead of skipped, whatever skip_suffixes says:
+  zip and npz members (and their names), gzip, PNG text chunks; binaries (.npy, pickles, JPEG EXIF,
+  anything with NUL bytes) are scanned as their printable strings. Hits inside a container are
+  reported as FILE!MEMBER and allowed by rules on FILE.
   - YOUR terms: $RSTACK_EGRESS_DIR/terms.txt, one plain word per line (project codenames).
   - in pre-push mode, agent working files (handoffs, briefs, error logs) whatever their content:
     $RSTACK_EGRESS_DIR/agent-files.gitignore, gitignore-style globs, label `agent-file`.
@@ -49,6 +59,37 @@ SKIP_DIRS = {'.git', 'node_modules', '.venv', '__pycache__', '.cache', '.pytest_
 SKIP_SUFFIX = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.mp4', '.mov', '.mp3', '.wav', '.m4a',
                '.pt', '.npy', '.npz', '.zip', '.woff', '.woff2', '.ttf', '.ico', '.parquet', '.h5ad'}
 MAX_BYTES = 30 * 1024 * 1024
+# 12-15: always opened, even when a settings skip list names them (the audit's leaks hid in exactly these).
+CONTAINER_SUFFIX = {'.zip', '.npz', '.png', '.npy', '.pkl', '.pickle', '.jpg', '.jpeg', '.gz', '.parquet'}
+MAX_DEPTH = 4
+
+# 12-15 Fable audit: the gate missed home paths, external-volume paths, a hostname prompt and the embargo
+# text in released files. Generic shapes, nobody's data; the literals are split so this file never matches.
+PLACEHOLDER_USERS = r'(?:you|your[-_.]?name|yourname|user|username|name|me|example|someone|runner|shared|[a-z]|\$\w*|<)'
+PATH_SHAPES = [
+    ('home-path', re.compile(r'(?<![\w.-])(?:[a-z]:)?[/\\]+(?:users|home)[/\\]+(?!' + PLACEHOLDER_USERS
+                             + r'(?![a-z0-9._-]))[a-z0-9][a-z0-9._-]*', re.I)),
+    ('volumes-path', re.compile(r'[/\\]+volumes[/\\]+[^/\\\s"\'<>]+', re.I)),
+    ('scratch-path', re.compile(r'/private/(?:tmp|var)/[^\s"\'<>]|/var/folders/[a-z0-9_+-]{2}/|/tmp/claude-\d', re.I)),
+    ('shell-prompt', re.compile(r'\b[a-z0-9._-]+@[a-z0-9-]*(?:-mac(?:book)?(?:-(?:pro|air|mini|studio))?|-imac)\b'
+                                r'|\b[a-z0-9._-]+@[a-z0-9-]+\.local\b', re.I)),
+    # the marker a lane writes on held work ("HARD <TOPIC> ... EMBARGO"), not prose about embargoes
+    ('embargo-marker', re.compile(r'\bhard\b[\w\s:-]{0,40}?soc' + r'ial[\s_-]*embargo', re.I)),
+]
+URL_BEFORE = re.compile(r'(?:https?|ftp)://[^\s"\'<>()]*$|\b[a-z0-9-]+\.(?:com|org|net|io|edu|gov|dev)$', re.I)
+
+
+def machine_shapes():
+    """This machine's own home folder and hostname, read at run time."""
+    out = []
+    home = str(Path.home())
+    if len(home) > 3:
+        out.append(('home-path', re.compile(re.escape(home).replace('/', r'[/\\]+'), re.I)))
+    import socket
+    host = socket.gethostname().split('.')[0]
+    if len(host) >= 5 and host.lower() != 'localhost':     # 'm5' is a word in prose, not an identity
+        out.append(('hostname', re.compile(r'\b' + re.escape(host) + r'\b', re.I)))
+    return out
 
 # Public token formats. The prefixes are split so this file never matches its own shapes.
 SECRET_SHAPES = [
@@ -136,12 +177,16 @@ class Config:
         settings.read(str(d / 'settings.ini'), encoding='utf-8')
         opts = settings['egress'] if settings.has_section('egress') else settings['DEFAULT']
         self.builtin_shapes = opts.getboolean('builtin_shapes', True)
+        self.builtin_paths = opts.getboolean('builtin_paths', True)
+        flags = re.I if opts.getboolean('ignore_case', True) else 0
         self.require_patterns = opts.getboolean('require_patterns', False)
         self.require_agent_files = opts.getboolean('require_agent_files', False)
         self.require_self_test = opts.getboolean('require_self_test', False)
         self.skip_dirs = set(opts['skip_dirs'].split()) if 'skip_dirs' in opts else SKIP_DIRS
         self.skip_suffixes = set(opts['skip_suffixes'].split()) if 'skip_suffixes' in opts else SKIP_SUFFIX
         self.patterns = list(SECRET_SHAPES) if self.builtin_shapes else []
+        if self.builtin_paths:
+            self.patterns += PATH_SHAPES + machine_shapes()
         pfile = d / 'patterns.txt'
         if pfile.exists():
             for n, line in enumerate(pfile.read_text(encoding='utf-8').splitlines(), 1):
@@ -149,7 +194,7 @@ class Config:
                     continue
                 label, _, rx = line.partition('\t')
                 try:
-                    self.patterns.append((label.strip(), re.compile(rx.strip())))
+                    self.patterns.append((label.strip(), re.compile(rx.strip(), flags)))
                 except re.error as e:
                     raise SystemExit('egress-gate: bad regex on {}:{}: {}'.format(pfile, n, e))
         elif self.require_patterns:
@@ -223,12 +268,34 @@ def card_in_number_run(text, m):
                 or NEIGHBOUR_NUMBER_AFTER.search(text[m.end():m.end() + 3]))
 
 
+def normalized(text):
+    """Undo JSON escapes, URL encoding and doubled backslashes, so an escaped path is still the path."""
+    t = text.replace('\\/', '/').replace('\\u002f', '/').replace('\\u002F', '/').replace('\\\\', '\\')
+    if '%' in t:
+        import urllib.parse
+        t = urllib.parse.unquote(urllib.parse.unquote(t))
+    return t
+
+
 def hits_in(text, pats, path=None):
     text = CIPHERTEXT.sub(r'\1<ciphertext>\2', text)
+    out, seen = [], set()
+    norm = normalized(text)
+    for t in ((text, norm) if norm != text else (text,)):
+        for hit in _hits_in(t, pats, path):
+            if hit not in seen:
+                seen.add(hit)
+                out.append(hit)
+    return out
+
+
+def _hits_in(text, pats, path=None):
     out = []
     card_off = card_exempt_path(path)
     for label, rx in pats:
         for m in rx.finditer(text):
+            if label == 'home-path' and URL_BEFORE.search(text[max(0, m.start() - 200):m.start()]):
+                continue           # https://host/users/NAME is a web page, not a home folder
             if label == 'card':
                 if card_off or card_in_number_run(text, m):
                     continue
@@ -311,23 +378,28 @@ def scan_paths(paths):
             print('egress-gate: not found: {}'.format(p))
             return 1
     for f, scopes in files:
-        if f.suffix.lower() in cfg.skip_suffixes or f.is_symlink():
+        suffix = f.suffix.lower()
+        if (suffix in cfg.skip_suffixes and suffix not in CONTAINER_SUFFIX) or f.is_symlink():
             continue
         try:
             if f.stat().st_size > MAX_BYTES:
                 print('egress-gate: not scanned (over {} MB): {}'.format(MAX_BYTES >> 20, f))
                 continue
-            raw = gzip.open(str(f)).read() if f.suffix == '.gz' else f.read_bytes()
-        except (OSError, EOFError):
+            raw = f.read_bytes()
+        except OSError:
             continue
-        if b'\0' in raw[:8192]:
+        try:
+            texts = list(text_views(str(f), raw))
+        except ValueError as e:
+            hits.append((str(f), 0, 'unscannable', str(e)))
             continue
-        for ln, line in enumerate(raw.decode('utf-8', 'replace').splitlines(), 1):
-            for label, _ in hits_in(line, cfg.patterns, str(f)):
-                if scan_allowed(label, f, scopes):
-                    excused += 1
-                else:
-                    hits.append((str(f), ln, label, line.strip()))
+        for where, text in texts:
+            for ln, line in enumerate(text.splitlines(), 1):
+                for label, _ in hits_in(line, cfg.patterns, str(f)):
+                    if scan_allowed(label, f, scopes):
+                        excused += 1
+                    else:
+                        hits.append((where, ln, label, line.strip()))
     if hits:
         report(hits, ', '.join(paths), cfg)
         return 2
@@ -335,6 +407,89 @@ def scan_paths(paths):
         len(files), '; {} signal(s) passed by scoped rules in {}'.format(excused, cfg.allow_file)
         if excused else ''))
     return 0
+
+
+STRINGS = re.compile(rb'[\x20-\x7e\t]{4,}')
+STRINGS16 = re.compile(rb'(?:[\x20-\x7e]\x00){4,}')
+
+
+def binary_strings(b):
+    """`strings`, ASCII and UTF-16LE: pickle, npy, EXIF and any other binary payload."""
+    return '\n'.join([m.group().decode('ascii') for m in STRINGS.finditer(b)]
+                     + [m.group().decode('utf-16-le') for m in STRINGS16.finditer(b)])
+
+
+def png_texts(b):
+    import struct
+    import zlib
+    out, i = [], 8
+    while i + 8 <= len(b):
+        n, typ = struct.unpack('>I4s', b[i:i + 8])
+        data = b[i + 8:i + 8 + n]
+        i += 12 + n
+        try:
+            if typ == b'tEXt':
+                out.append(data.decode('latin-1'))
+            elif typ == b'zTXt':
+                k, _, rest = data.partition(b'\0')
+                out.append(k.decode('latin-1') + ' ' + zlib.decompress(rest[1:]).decode('latin-1'))
+            elif typ == b'iTXt':
+                k, _, rest = data.partition(b'\0')
+                flag, rest = rest[0], rest[2:]
+                parts = rest.split(b'\0', 2)
+                txt = parts[-1]
+                out.append(' '.join(x.decode('utf-8', 'replace') for x in
+                                    [k] + parts[:-1] + [zlib.decompress(txt) if flag else txt]))
+            elif typ == b'eXIf':
+                out.append(binary_strings(data))
+        except Exception as e:  # noqa: BLE001
+            raise ValueError('unreadable PNG {} chunk: {}'.format(typ.decode('latin-1'), e))
+        if typ == b'IEND':
+            break
+    return out
+
+
+def text_views(name, b, depth=0):
+    """(where, text) pairs for one file: the text, its UTF-16 decode, a binary's strings, a container's members."""
+    import io
+    import zipfile
+    if b[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        try:
+            yield name, b.decode('utf-16')
+        except UnicodeDecodeError:
+            yield name, b.decode('utf-8', 'replace')
+    elif b'\0' in b[:8192]:
+        if b.count(b'\0') > len(b) // 4:
+            yield name + ' (utf-16)', b[:len(b) - len(b) % 2].decode('utf-16-le', 'ignore')
+        yield name + ' (strings)', binary_strings(b)
+    else:
+        text = b.decode('utf-8', 'replace')
+        yield name, text
+        if '\ufffd' in text:
+            yield name + ' (strings)', binary_strings(b)
+    if depth >= MAX_DEPTH:
+        return
+    if b[:8] == b'\x89PNG\r\n\x1a\n':
+        for t in png_texts(b):
+            yield name + ' (png text)', t
+    elif b[:4] in (b'PK\x03\x04', b'PK\x05\x06'):
+        try:
+            z = zipfile.ZipFile(io.BytesIO(b))
+            for info in z.infolist():
+                # archivers drop the leading '/', so a member named Users/NAME/... is a home path
+                yield '{}!{} (member name)'.format(name, info.filename), '/' + info.filename
+                if not info.is_dir() and info.file_size <= MAX_BYTES:
+                    for v in text_views('{}!{}'.format(name, info.filename), z.read(info), depth + 1):
+                        yield v
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError) as e:
+            raise ValueError('zip unreadable (encrypted or corrupt): {}'.format(e))
+    elif b[:2] == b'\x1f\x8b':
+        try:
+            inner = gzip.decompress(b)
+        except (OSError, EOFError) as e:
+            raise ValueError('gzip unreadable: {}'.format(e))
+        for v in text_views(name + '!gunzip', inner, depth + 1):
+            yield v
 
 
 def git(*a, cwd=None):
