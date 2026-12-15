@@ -4,11 +4,11 @@
 Enforces:
 1. xlint.py --reply on every candidate reply ("I" voice, anti-slop, <= 240 chars, etc.).
 2. Pairwise uniqueness check (unigram & bigram Jaccard similarity) to block copy-paste spam.
-3. MH370 social-embargo guard (blocked unless --allow-mh370 is explicitly passed).
+3. Topic social-embargo guard from the local embargo file (see embargo.py; override per topic with --allow-embargo TOPIC).
 4. Native X-link rule (blocks external non-X URLs in blitz replies; prefers x.com/<your-x-handle>/status/...).
 
 Usage:
-  blitz_lint.py candidates.json [--max-similarity 0.45] [--allow-mh370]
+  blitz_lint.py candidates.json [--max-similarity 0.45] [--allow-embargo TOPIC]
   blitz_lint.py --reply "first reply" --reply "second reply"
   blitz_lint.py --self-test
 """
@@ -21,6 +21,9 @@ import re
 import subprocess
 import sys
 from urllib.parse import urlparse
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import embargo  # noqa: E402
 
 # Prefer the sibling x-publish skill in this repo; fall back to an installed Codex copy.
 _SIBLING_XLINT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "x-publish", "scripts", "xlint.py")
@@ -41,12 +44,6 @@ ALLOWED_X_HOSTS = {
     "mobile.x.com",
     "mobile.twitter.com",
 }
-
-MH370_PATTERNS = [
-    re.compile(r"\bmh[\s-]*370\b", re.I),
-    re.compile(r"\bmalaysia\s+airlines\s+flight\s+370\b", re.I),
-    re.compile(r"\b9m-mro\b", re.I),
-]
 
 URL_RE = re.compile(r"https?://[^\s<>\"'\)\]]+", re.I)
 
@@ -69,15 +66,6 @@ def run_xlint_reply(text: str, xlint_path: str) -> list[str]:
     if not reasons:
         reasons.append(f"xlint exited {proc.returncode}: {(proc.stdout or proc.stderr).strip()}")
     return reasons
-
-
-def check_mh370(text: str, allow_mh370: bool) -> list[str]:
-    if allow_mh370:
-        return []
-    for pat in MH370_PATTERNS:
-        if pat.search(text):
-            return ["MH370 social embargo active: pass --allow-mh370 only after the owner's explicit green light"]
-    return []
 
 
 def check_links(text: str) -> list[str]:
@@ -135,7 +123,8 @@ def lint_batch(
     xlint_path: str = DEFAULT_XLINT,
     max_similarity: float = 0.45,
     max_bigram_similarity: float = 0.30,
-    allow_mh370: bool = False,
+    allow_embargo: list[str] | None = None,
+    embargo_file: str | None = None,
 ) -> tuple[bool, list[str]]:
     errors: list[str] = []
     if not replies:
@@ -147,7 +136,11 @@ def lint_batch(
             continue
         for err in run_xlint_reply(text, xlint_path):
             errors.append(f"reply #{idx}: {err}")
-        for err in check_mh370(text, allow_mh370):
+        try:
+            embargo_fails = embargo.check(text, allow_embargo, embargo_file)
+        except embargo.EmbargoConfigError as e:
+            embargo_fails = [f"embargo file unreadable, refusing: {e}"]
+        for err in embargo_fails:
             errors.append(f"reply #{idx}: {err}")
         for err in check_links(text):
             errors.append(f"reply #{idx}: {err}")
@@ -200,12 +193,16 @@ def run_self_test(xlint_path: str) -> int:
     ok, errs = lint_batch(dupes, xlint_path=xlint_path)
     tests.append(("blocks_near_duplicates", (not ok) and any("too similar" in e for e in errs), errs))
 
-    # 3. MH370 embargo should fail by default and pass with --allow-mh370
-    mh = ["I re-checked the MH370 drift timings against the newer buoy dataset."]
-    ok_blocked, errs_blocked = lint_batch(mh, xlint_path=xlint_path, allow_mh370=False)
-    ok_allowed, errs_allowed = lint_batch(mh, xlint_path=xlint_path, allow_mh370=True)
-    tests.append(("blocks_mh370_by_default", (not ok_blocked) and any("MH370" in e for e in errs_blocked), errs_blocked))
-    tests.append(("allows_mh370_with_flag", ok_allowed, errs_allowed))
+    # 3. An embargoed topic should fail by default and pass with --allow-embargo
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as tf:
+        tf.write("zeta  \\bzeta[\\s-]*99\\b   # sample topic\n")
+    emb = ["I re-checked the Zeta-99 drift timings against the newer buoy dataset."]
+    ok_blocked, errs_blocked = lint_batch(emb, xlint_path=xlint_path, embargo_file=tf.name)
+    ok_allowed, errs_allowed = lint_batch(emb, xlint_path=xlint_path, allow_embargo=["zeta"], embargo_file=tf.name)
+    os.unlink(tf.name)
+    tests.append(("blocks_embargoed_topic_by_default", (not ok_blocked) and any("embargo" in e for e in errs_blocked), errs_blocked))
+    tests.append(("allows_embargoed_topic_with_flag", ok_allowed, errs_allowed))
 
     # 4. External non-X link should fail
     ext = ["I posted the full notebook on https://github.com/example/example-repo if you want to check."]
@@ -238,7 +235,8 @@ def main() -> int:
     parser.add_argument("--xlint", default=DEFAULT_XLINT, help="Path to xlint.py")
     parser.add_argument("--max-similarity", type=float, default=0.45, help="Max allowed unigram Jaccard similarity")
     parser.add_argument("--max-bigram-similarity", type=float, default=0.30, help="Max allowed bigram Jaccard similarity")
-    parser.add_argument("--allow-mh370", action="store_true", help="Explicitly override MH370 social embargo")
+    parser.add_argument("--allow-embargo", action="append", default=[], metavar="TOPIC", help="Lift one embargoed topic (owner's explicit green light only); repeatable")
+    parser.add_argument("--embargo-file", help="Embargo rules file (default ~/.config/rstack/embargo.txt)")
     parser.add_argument("--self-test", action="store_true", help="Run built-in self-test suite")
     args = parser.parse_args()
 
@@ -261,7 +259,8 @@ def main() -> int:
         xlint_path=args.xlint,
         max_similarity=args.max_similarity,
         max_bigram_similarity=args.max_bigram_similarity,
-        allow_mh370=args.allow_mh370,
+        allow_embargo=args.allow_embargo,
+        embargo_file=args.embargo_file,
     )
     if not ok:
         for err in errors:

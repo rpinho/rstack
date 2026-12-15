@@ -5,7 +5,7 @@ Targeted, value-adding reply distribution on X/Twitter after a verified discover
 ## Hard Pre-Flight Conditions
 
 1. **Live Root Post:** Confirm the discovery's root thread is live on `<your-x-handle>` and copy its exact native URL: `https://x.com/<your-x-handle>/status/<ID>`.
-2. **MH370 Social Embargo:** NEVER run a blitz for MH370 unless the owner explicitly gives a green light (enforced by `blitz_lint.py`).
+2. **Topic Social Embargoes:** NEVER run a blitz on an embargoed topic (`~/.config/rstack/embargo.txt`) unless the owner explicitly gives a green light (enforced by `blitz_lint.py`).
 3. **On-Topic Only:** Every target thread must be genuinely about the same scientific phenomenon, instrument, or dataset. Never spam unrelated viral posts, politics, or tragedies.
 
 ## Step 1 — Run 3 Targeted Search Queries in Chrome
@@ -57,7 +57,7 @@ python3 ~/.codex/skills/science-outreach/scripts/blitz_lint.py candidates.json
 - `xlint.py --reply` on every reply (`"I"` voice, anti-slop, length `<= 240`, no em-dash/emoji/hashtag/exclamation).
 - **Pairwise uniqueness:** Blocks copy-pasted or near-duplicate replies via unigram and bigram Jaccard similarity checks.
 - **Native X-link rule:** Blocks external non-X URLs in blitz replies.
-- **MH370 embargo guard:** Blocks MH370 social leaks unless `--allow-mh370` is explicitly passed.
+- **Embargo guard:** Blocks any embargoed topic unless `--allow-embargo TOPIC` is explicitly passed.
 
 Do not post until `blitz_lint.py` exits `0`.
 

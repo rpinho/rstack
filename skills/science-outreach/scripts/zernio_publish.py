@@ -21,6 +21,9 @@ import time
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import embargo  # noqa: E402
+
 DEFAULT_ENV_FILE = "~/.config/instagram/zernio.env"
 DEFAULT_API_BASE = "https://zernio.com/api/v1"
 # Account IDs come from --ig-account/--tiktok-account or ZERNIO_IG_ACCOUNT_ID/ZERNIO_TIKTOK_ACCOUNT_ID in the env file.
@@ -28,11 +31,6 @@ DEFAULT_IG_ACCOUNT = ""
 DEFAULT_TIKTOK_ACCOUNT = ""
 VALID_PLATFORMS = ("ig_reel", "ig_story", "tiktok")
 
-MH370_PATTERNS = [
-    re.compile(r"\bmh[\s-]*370\b", re.I),
-    re.compile(r"\bmalaysia\s+airlines\s+flight\s+370\b", re.I),
-    re.compile(r"\b9m-mro\b", re.I),
-]
 
 
 def load_env(path: str) -> dict[str, str]:
@@ -54,18 +52,6 @@ def scrub_secret(text: str, secret: str | None) -> str:
     if not secret:
         return text
     return text.replace(secret, "[REDACTED]")
-
-
-def check_mh370_embargo(caption: str, paths: list[str], allow_mh370: bool) -> None:
-    if allow_mh370:
-        return
-    haystack = caption + "\n" + "\n".join(os.path.basename(p) for p in paths)
-    for pat in MH370_PATTERNS:
-        if pat.search(haystack):
-            raise ValueError(
-                "MH370 social embargo active: publishing blocked. "
-                "Pass --allow-mh370 only after the owner's explicit green light."
-            )
 
 
 def inspect_video_ffprobe(filepath: str) -> dict | None:
@@ -258,7 +244,7 @@ def main() -> int:
     parser.add_argument("--tiktok-account", help="Override TikTok accountId")
     parser.add_argument("--no-aigc", action="store_true", help="Set TikTok is_aigc=false (default: true)")
     parser.add_argument("--poll-seconds", type=int, default=90, help="Max seconds to poll Zernio for live URLs")
-    parser.add_argument("--allow-mh370", action="store_true", help="Explicitly override MH370 social embargo")
+    parser.add_argument("--allow-embargo", action="append", default=[], metavar="TOPIC", help="Lift one embargoed topic (owner's explicit green light only); repeatable")
     parser.add_argument("--dry-run", action="store_true", help="Validate inputs and print payloads without uploading or posting")
     args = parser.parse_args()
 
@@ -283,10 +269,13 @@ def main() -> int:
             print(f"ERROR: {label} file not found: {path}", file=sys.stderr)
             return 1
 
+    haystack = caption + "\n" + "\n".join(os.path.basename(p) for p in (video_path, tiktok_path))
     try:
-        check_mh370_embargo(caption, [video_path, tiktok_path], args.allow_mh370)
-    except ValueError as e:
-        print(f"BLOCKED: {e}", file=sys.stderr)
+        blocked = embargo.check(haystack, args.allow_embargo)
+    except embargo.EmbargoConfigError as e:
+        blocked = [f"embargo file unreadable, refusing to publish: {e}"]
+    if blocked:
+        print("BLOCKED: " + "; ".join(blocked), file=sys.stderr)
         return 1
 
     env = load_env(args.env_file)
