@@ -49,7 +49,7 @@ The document carries what you know, not orders for the reader.
   their original workspace explicitly when the handoff lives elsewhere.
 - Layout: organized by project. One folder per project,
   one file per harness inside it: `docs/handoffs/<project>/<harness>.md`, for
-  example `mh370/claude.md` or `api-refactor/codex.md`. A harness with more than
+  example `cli-cleanup/claude.md` or `api-refactor/codex.md`. A harness with more than
   one document for a project adds a suffix: `<harness>-<topic>.md`. The author
   is the harness writing the file, not the intended reader. One file never
   covers two projects: work on two projects gets two files in two folders.
