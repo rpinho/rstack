@@ -1,7 +1,7 @@
 """Put new heavy output on the scratch volume (RH_SCRATCH_ROOT), keeping its usual path.
 
 12-02 (owner: "Why are people not using my external drive?"): the m5's internal disk was at 17 GB free
-while /Volumes/Scratch had 3.3 TB. RH_SCRATCH_ROOT (host env, e.g. /Volumes/Scratch/home) mirrors $HOME:
+while its external drive had 3.3 TB. RH_SCRATCH_ROOT (host env, e.g. /Volumes/<drive>/home) mirrors $HOME:
 ~/jobs/x lives at $RH_SCRATCH_ROOT/jobs/x with a symlink back, the layout the idle-folder offload uses.
 
   place(path)   a path that does not exist yet becomes a symlink to a new scratch directory

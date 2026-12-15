@@ -47,14 +47,14 @@ anything is dialed. Listening beyond loopback without `--allow` is refused at st
 
 The front machine's launchd agent is
 [com.ricardo.lan-proxy.plist](../config/lan-proxy/com.ricardo.lan-proxy.plist)
-(not loaded by anything here; installing it is an operator step).
+(a template: replace `__HOME__` with your home folder; not loaded by anything here, installing it is an operator step).
 
 ## Optional: pf instead of --allow
 
 [family-games.pf](../config/lan-proxy/family-games.pf) admits loopback and the table
 `family_games_clients` to port 4325 and drops everything else, for a service bound to
 all interfaces. `lan-proxy-pf-refresh --host NAME` (as root, from
-[its LaunchDaemon](../config/lan-proxy/com.ricardo.family-games-pf-refresh.plist))
+[its LaunchDaemon](../config/lan-proxy/com.ricardo.family-games-pf-refresh.plist), a template with `__FRONT_HOST__`; `--host` has no default, `LAN_PROXY_PF_HOST` can supply it)
 fills the table by name every 60 s, keeps the last good table when a lookup fails, and
 never enables pf or loads rules. It needs root and a pf load after every reboot, which
 is why `--allow` is the default.

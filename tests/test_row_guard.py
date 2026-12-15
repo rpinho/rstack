@@ -100,13 +100,13 @@ def test_the_db15_restart_shape_stops_on_the_second_run(tmp_path, monkeypatch):
             '{"restart": %d, "science_executed": false}' % n)
         (work / f'process_audit_restart{n}.json').write_text('{}')
         (work / f'preflight_2026110{n}T131700Z.txt').write_text('exit 1')
-        codes.append(rg.guard('tw/diogo/DB15', rc=0, since=now, watch=[work], state=state,
-                              label='tw diogo DB15', lane='friends')[0])
+        codes.append(rg.guard('tw/friend/DB15', rc=0, since=now, watch=[work], state=state,
+                              label='tw friend DB15', lane='friends')[0])
     assert codes == [0, 3, 3, 3], codes
     assert len(alerts(queue)) == 1
     # And the row resumes the moment the pod is back and it writes something real.
     (work / 'sos_q9_exact.json.gz').write_bytes(b'\x1f\x8b')
-    assert rg.guard('tw/diogo/DB15', rc=0, since=time.time() - 1, watch=[work], state=state)[0] == 0
+    assert rg.guard('tw/friend/DB15', rc=0, since=time.time() - 1, watch=[work], state=state)[0] == 0
 
 
 def test_a_lane_can_name_its_own_receipts(tmp_path, monkeypatch):

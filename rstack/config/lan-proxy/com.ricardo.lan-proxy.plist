@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
+<!-- Template: replace __HOME__ with your home folder before installing it. -->
 <dict>
 	<key>Label</key>
 	<string>com.ricardo.lan-proxy</string>
 	<key>ProgramArguments</key>
 	<array>
 		<string>/usr/bin/python3</string>
-		<string>/Users/ricardo/.local/share/research-harness/rstack/tools/lan-proxy</string>
+		<string>__HOME__/.local/share/research-harness/rstack/tools/lan-proxy</string>
 		<string>--listen-port</string>
 		<string>14325</string>
 		<string>--target</string>
@@ -28,8 +29,8 @@
 	<key>ThrottleInterval</key>
 	<integer>10</integer>
 	<key>StandardOutPath</key>
-	<string>/Users/ricardo/Library/Logs/lan-proxy.log</string>
+	<string>__HOME__/Library/Logs/lan-proxy.log</string>
 	<key>StandardErrorPath</key>
-	<string>/Users/ricardo/Library/Logs/lan-proxy.log</string>
+	<string>__HOME__/Library/Logs/lan-proxy.log</string>
 </dict>
 </plist>

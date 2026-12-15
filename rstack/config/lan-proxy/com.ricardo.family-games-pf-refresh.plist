@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
+<!-- Template: replace __FRONT_HOST__ with the front machine's Bonjour name before installing it. -->
 <dict>
 	<key>Label</key>
 	<string>com.ricardo.family-games-pf-refresh</string>
@@ -11,7 +12,7 @@
 		<string>/usr/bin/python3</string>
 		<string>/Library/FamilyGamesLAN/lan-proxy-pf-refresh</string>
 		<string>--host</string>
-		<string>Ricardos-Mac-mini.local</string>
+		<string>__FRONT_HOST__.local</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>

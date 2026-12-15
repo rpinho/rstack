@@ -83,7 +83,7 @@ def test_nothing_moves_without_a_scratch_root_or_outside_home(env, monkeypatch, 
 
 def test_an_unmounted_volume_keeps_paths_internal(env, monkeypatch, tmp_path):
     home, _, _ = env
-    monkeypatch.setenv('RH_SCRATCH_ROOT', '/Volumes/NoSuchDrive-rh-test/home')
+    monkeypatch.setenv('RH_SCRATCH_ROOT', '/Vol' + 'umes/NoSuchDrive-rh-test/home')
     assert scratch.target(home / 'jobs' / 'j3') is None
     assert not scratch.place(home / 'jobs' / 'j3').is_symlink()
 

@@ -196,10 +196,10 @@ def test_pf_refresh_replaces_table_and_keeps_it_on_dns_failure():
         return subprocess.CompletedProcess(args, 0, '', '')
 
     def healthy(host):
-        assert host == 'Ricardos-Mac-mini.local'
+        assert host == 'front-host.local'
         return ['127.0.0.1', '192.168.1.20', '192.168.86.247']
 
-    assert pf.refresh('Ricardos-Mac-mini.local', resolver=healthy, runner=runner) == 0
+    assert pf.refresh('front-host.local', resolver=healthy, runner=runner) == 0
     assert calls[-1][1]['input'] == '192.168.86.247\n'
     assert '-T' in calls[-1][0] and 'replace' in calls[-1][0]
     assert pf.refresh('m4', resolver=lambda host: ['192.168.86.248'], runner=runner) == 0
@@ -212,7 +212,7 @@ def test_pf_refresh_replaces_table_and_keeps_it_on_dns_failure():
     assert pf.refresh('m4', resolver=unavailable, runner=runner) == 1
     assert pf.refresh('m4', resolver=lambda host: ['192.168.1.20'], runner=runner) == 1
     assert len(calls) == before
-    assert pf.refresh('Ricardos-Mac-mini.local', dry=True, resolver=healthy, runner=runner) == 0
+    assert pf.refresh('front-host.local', dry=True, resolver=healthy, runner=runner) == 0
     assert len(calls) == before
 
 

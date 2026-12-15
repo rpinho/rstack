@@ -394,7 +394,7 @@ print(row["run_id"])' "$receipt" "$log" "$launch_group" "$driver" "$dir" "$H" "$
   else
     # A remote run uses the SAME absolute paths on both machines, and refuses when the work dir
     # is not there, rather than falling back to the remote $HOME and writing results nowhere.
-    # No path is silently rewritten: both machines are /Users/ricardo, and a host whose layout
+    # No path is silently rewritten: both machines use the same home path, and a host whose layout
     # differs is a separate change, not a guess made here.
     # $HOME in the default is expanded by the remote shell, so no host path enters the repo.
     rexec=${LAUNCH_REMOTE_EXECUTOR:-'$HOME/.local/share/research-harness/agent_executor.py'}

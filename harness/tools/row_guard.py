@@ -13,7 +13,7 @@ A failure counts as pre-science when the run produced nothing: no file under --w
 written at or after --since, counting neither logs nor the run's own bookkeeping.
 
 Both of those words were learned the hard way (2026-11-07). The first version asked only
-whether a file was written and gave any run that exited 0 a free pass. The friends tw diogo
+whether a file was written and gave any run that exited 0 a free pass. The friends tw/friend
 DB15 row then restarted about 516 times over 18 hours on the same missing pod, roughly 38k
 Codex tokens a run and a 240 MB log, because its worker wrote "blocked" into STATUS.md, wrote
 a CHECKPOINT_RESTART<n>, a process_audit_restart<n> and a preflight receipt, and exited 0. Its
