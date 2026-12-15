@@ -277,8 +277,9 @@ def entries(cache):
             continue
         for e in messages:
             msg = e.get('message') or {}
-            if isinstance(msg.get('content'), str) and e.get('timestampMs'):
-                yield p.name, e['timestampMs'], msg['content']
+            content = msg.get('content') if isinstance(msg.get('content'), str) else e.get('content')
+            if isinstance(content, str) and e.get('timestampMs'):
+                yield p.name, e['timestampMs'], content
 
 
 def copy_cache(dst, host, deadline):
@@ -327,6 +328,7 @@ def copy_cache(dst, host, deadline):
 
 
 def cache_answer(host, prompt, deadline):
+    marker = prompt[prompt.rfind('Request ID:'):] if 'Request ID:' in prompt else prompt
     with tempfile.TemporaryDirectory(prefix='grok-ask-cache-') as tmp:
         copy_cache(tmp, host, deadline)
         transcripts = {}
@@ -335,11 +337,16 @@ def cache_answer(host, prompt, deadline):
         candidates = []
         for messages in transcripts.values():
             messages.sort(key=lambda row: row[0])
-            # The unique request ID correlates across hosts without assuming clock sync.
-            matching = [ts for ts, text in messages if text == prompt]
+            # The unique request ID correlates across hosts without assuming clock sync,
+            # and survives rich-editor newline normalization in user entries.
+            matching = [i for i, (_, text) in enumerate(messages) if marker in text]
             if matching:
-                candidates.extend((ts, text) for ts, text in messages
-                                  if ts > max(matching) and text != prompt)
+                idx = matching[-1]
+                for ts, text in messages[idx + 1:]:
+                    if 'Request ID:' in text and marker not in text:
+                        break
+                    if text != prompt and marker not in text:
+                        candidates.append((ts, text))
         return max(candidates, default=(0, ''))[1]
 
 
@@ -432,8 +439,12 @@ def query(cdp, config, host, prompt, deadline, state):
     cdp.evaluate(js(config, 'focus'))
     cdp.call('Input.insertText', text=prompt)
     cdp.evaluate(js(config, 'send', prompt))
-    previous, changed = None, time.monotonic()
+    sent_at = time.monotonic()
+    previous, changed = None, sent_at
     fallback = False
+    saw_sent = False
+    last_cache_check = 0.0
+    cached_raw = ''
     while True:
         remaining(deadline)
         if not fallback:
@@ -441,7 +452,22 @@ def query(cdp, config, host, prompt, deadline, state):
                 sample = cdp.evaluate(js(config, 'read', prompt))
                 if not isinstance(sample, dict) or not isinstance(sample.get('text'), str):
                     raise AskError('DOM answer read failed')
-                state['raw'] = sample['text']
+                if sample.get('sent'):
+                    saw_sent = True
+                    state['raw'] = sample['text']
+                elif saw_sent or time.monotonic() - sent_at >= 5:
+                    # Virtualized chat lists unmount the user prompt when a large answer renders;
+                    # fall back to the transcript cache correlated by Request ID without leaving DOM mode.
+                    now = time.monotonic()
+                    if now - last_cache_check >= config.get('cache_poll_seconds', 2):
+                        last_cache_check = now
+                        try:
+                            cached_raw = cache_answer(host, prompt, deadline)
+                        except (OSError, ValueError, AskError) as exc:
+                            state['cache_error'] = str(exc)
+                    if cached_raw:
+                        state['raw'] = cached_raw
+                        sample = dict(text=cached_raw, busy=sample.get('busy', False), sent=True)
             except (AskError, OSError, ValueError):
                 fallback = True
                 previous = None
@@ -573,7 +599,8 @@ def main(argv=None):
     parser.add_argument('--relaunch', action='store_true', help='explicitly quit/restart app; restore normal startup afterwards')
     parser.add_argument('query')
     args = parser.parse_args(argv)
-    if args.host in ('localhost', '127.0.0.1', '::1'):
+    local_short = socket.gethostname().split('.')[0].lower()
+    if args.host in ('localhost', '127.0.0.1', '::1') or args.host.lower() in (local_short, local_short + '.local'):
         args.host = 'local'
     if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.@-]*', args.host):
         parser.error('host must be local or a plain SSH host alias')

@@ -1220,3 +1220,77 @@ def test_groks_tool_quota_before_the_press_is_sent_nothing_not_xs_limit(posting)
         result = posting.run('--post')
     assert result.returncode == 3 and 'press-send' not in fake.events
     assert posting.records()[-1]['grok_quota'] is True and 'x_limit' not in posting.records()[-1]
+
+
+def test_cache_answer_reads_top_level_user_content_and_request_id(isolated):
+    home = isolated[0] / 'home'
+    cache = home / ask.CACHE
+    cache.mkdir(parents=True)
+    name = base64.b32encode(b'sand.client.slice.account.grok.transcript.replicas.test').decode().rstrip('=').lower()
+    prompt = 'Find mentions\n\n' + ask.SUFFIX + '\nRequest ID: deadbeef1234'
+    # Grok Bot stores user entries with top-level content (no message wrapper) and extra newlines.
+    blob = {
+        'value': json.dumps({
+            'entries': [
+                {'role': 'user', 'content': prompt.replace('\n\n', '\n\n\n\n'), 'timestampMs': 1000},
+                {'message': {'content': 'Checking now.'}, 'timestampMs': 2000},
+                {'message': {'content': GOOD}, 'timestampMs': 3000},
+                {'role': 'user', 'content': 'Other prompt\nRequest ID: 999999', 'timestampMs': 4000},
+                {'message': {'content': '```json\n[{"post_id":"999"}]\n```'}, 'timestampMs': 5000},
+            ]
+        })
+    }
+    (cache / (name + '.blob')).write_text(json.dumps(blob))
+    assert ask.cache_answer('local', prompt, time.monotonic() + 5) == GOOD
+
+
+def test_local_short_hostname_normalizes_to_local(isolated):
+    short = socket.gethostname().split('.')[0]
+    with FakeCDP() as fake:
+        configure(isolated, fake.port)
+        result = run(isolated, '--host', short, '--timeout', '3', 'fixture question')
+    assert result.returncode == 0, result.stderr
+    assert ledger(isolated)[0]['host'] == 'local'
+
+
+def test_virtualized_dom_unmounting_user_prompt_falls_back_to_cache(isolated):
+    home = isolated[0] / 'home'
+    cache = home / ask.CACHE
+    cache.mkdir(parents=True)
+    name = base64.b32encode(b'sand.client.slice.account.grok.transcript.replicas.virt').decode().rstrip('=').lower()
+
+    class VirtualizedCDP:
+        def __init__(self):
+            self.reads = 0
+
+        def call(self, method, **params):
+            pass
+
+        def evaluate(self, expression):
+            if 'grok-ask:ready' in expression or 'grok-ask:new' in expression or 'grok-ask:focus' in expression:
+                return True
+            if 'grok-ask:send' in expression:
+                return True
+            self.reads += 1
+            if self.reads == 1:
+                return {'text': 'Checking now.', 'busy': False, 'sent': True}
+            # Simulate virtualized DOM unmounting user_message once a large answer renders.
+            return {'text': '', 'busy': False, 'sent': False}
+
+    prompt = 'Find mentions\n\n' + ask.SUFFIX + '\nRequest ID: cafebabe42'
+    blob = {
+        'value': json.dumps({
+            'entries': [
+                {'role': 'user', 'content': prompt, 'timestampMs': 1000},
+                {'message': {'content': GOOD}, 'timestampMs': 2000},
+            ]
+        })
+    }
+    (cache / (name + '.blob')).write_text(json.dumps(blob))
+    cfg = dict(poll_seconds=0.01, settle_seconds=0.02, cache_settle_seconds=0.02,
+               cache_poll_seconds=0.01, answer_quiet_seconds=0.2,
+               new_chat='a', composer='a', send='a', user_message='a',
+               assistant_message='a', busy='a', json_code='a')
+    state = dict(raw='')
+    ans = ask.query(VirtualizedCDP(), cfg, 'local', prompt, time.monotonic() + 3, state)
+    assert ans == GOOD
