@@ -355,8 +355,18 @@ def alerts(weekly, log):
             text = 'Codex weekly allowance {}% used (threshold {}%, resets {}).'.format(
                 weekly['weekly_used_percent'], threshold, weekly['reset_time'])
             message('WARNING ' + text, log)
-            notifier = os.environ.get('LAUNCH_ALLOWANCE_ALERT') or shutil.which('tell-general') or str(
-                Path.home() / '.claude/skills/orchestrator/scripts/tell-general')
+            notifier = os.environ.get('LAUNCH_ALLOWANCE_ALERT') or shutil.which('tell-general')
+            if not notifier:
+                for cand in (
+                    Path.home() / '.local/bin/tell-general',
+                    Path.home() / '.config/rstack/orchestrator/scripts/tell-general',
+                    Path.home() / '.claude/skills/orchestrator/scripts/tell-general',
+                ):
+                    if cand.exists():
+                        notifier = str(cand)
+                        break
+                else:
+                    notifier = str(Path.home() / '.config/rstack/orchestrator/scripts/tell-general')
             try:
                 result = subprocess.run([notifier, 'decision', text], capture_output=True, timeout=20)
                 delivered = result.returncode == 0

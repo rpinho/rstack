@@ -15,7 +15,8 @@ Each skill is symlinked, so a `git pull` updates every harness at once. Targets:
     Claude Code   ~/.claude/skills
     Codex         ~/.codex/skills if it exists, else ~/.agents/skills
     Antigravity   ~/.gemini/config/plugins/rstack-harness/skills/ when that plugin is installed, else
-                  ~/.gemini/config/skills/ when ~/.gemini/config exists and ~/.agents/skills isn't in use.
+                  ~/.gemini/config/skills/ when ~/.gemini/config and ~/.codex/skills exist (when ~/.codex/skills
+                  is absent, Codex targets ~/.agents/skills which Antigravity also reads).
                   A name already in ~/.gemini/config/skills is skipped in the plugin, so Antigravity
                   never loads two skills with one name.
     Cursor        reads ~/.claude/skills itself, so it gets no folder of its own (avoids duplicates).

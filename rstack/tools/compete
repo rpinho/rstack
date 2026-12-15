@@ -234,9 +234,14 @@ def status(venue, directory, config):
 
 
 def tell_general(line):
-    script = Path.home() / ".claude/skills/orchestrator/scripts/tell-general"
+    candidates = (
+        Path.home() / ".local/bin/tell-general",
+        Path.home() / ".config/rstack/orchestrator/scripts/tell-general",
+        Path.home() / ".claude/skills/orchestrator/scripts/tell-general",
+    )
+    script = next((p for p in candidates if p.exists()), None)
     try:
-        subprocess.run([str(script) if script.exists() else "tell-general", "fyi", line],
+        subprocess.run([str(script) if script else "tell-general", "fyi", line],
                        timeout=30, check=True)
     except (OSError, subprocess.SubprocessError) as error:
         print(f"compete watch: {error}", file=sys.stderr)

@@ -11,7 +11,11 @@ justifies. No file means no embargo; a file that cannot be read or parsed blocks
 import os
 import re
 
-DEFAULT_FILE = os.path.expanduser(os.environ.get("RSTACK_EMBARGO_FILE", "~/.config/rstack/embargo.txt"))
+def default_file() -> str:
+    return os.path.expanduser(os.environ.get("RSTACK_EMBARGO_FILE", "~/.config/rstack/embargo.txt"))
+
+
+DEFAULT_FILE = default_file()
 
 
 class EmbargoConfigError(ValueError):
@@ -19,10 +23,8 @@ class EmbargoConfigError(ValueError):
 
 
 def load(path: str | None = None) -> dict[str, list[re.Pattern]]:
-    path = os.path.expanduser(path or DEFAULT_FILE)
+    path = os.path.expanduser(path or default_file())
     rules: dict[str, list[re.Pattern]] = {}
-    if not os.path.exists(path):
-        return rules
     try:
         with open(path, encoding="utf-8") as f:
             for n, raw in enumerate(f, 1):
@@ -33,6 +35,10 @@ def load(path: str | None = None) -> dict[str, list[re.Pattern]]:
                 if len(parts) != 2:
                     raise EmbargoConfigError(f"{path}:{n}: expected '<topic> <regex>'")
                 rules.setdefault(parts[0].lower(), []).append(re.compile(parts[1], re.I))
+    except FileNotFoundError as e:
+        if os.path.lexists(path):
+            raise EmbargoConfigError(f"{path}: broken symlink ({e})") from e
+        return rules
     except (OSError, re.error) as e:
         raise EmbargoConfigError(f"{path}: {e}") from e
     return rules

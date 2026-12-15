@@ -82,7 +82,7 @@ python3 ~/.codex/skills/science-outreach/scripts/zernio_publish.py \
 ## Linked Strategy Playbooks (REQUIRED READ Before Any X Launch or Blitz)
 
 Do NOT reinvent X growth or virality rules from scratch — `science-outreach` routes directly to our existing data-backed playbooks:
-1. **`~/.codex/skills/x-publish/PLAYBOOK.md`** — `<your-x-handle>`'s own Dec 7–13 performance data (**227.7K** 5-Star Pinned post, **72.1K** Roman 128, retention curves, Science Girl funnel, Cinna `@1337isnot1337` counterexample minimalism, IG/TikTok pacing & original-research differentiation).
+1. **Local outreach playbook** (path in `~/.config/rstack/outreach.local.md`) — your own account performance data, retention curves, scroll-stopper funnel, counterexample minimalism, and IG/TikTok pacing rules.
 2. **`wiki/ai/Nikita Bier - Growing on X, applied to <your-x-handle> (Nov 2026).md`** — Nikita Bier's X distribution & reply-velocity mechanics applied to `<your-x-handle>`.
 3. **`wiki/ai/X Engagement Playbook - What Works for <your-x-handle> (Nov 2026).md`** — empirically tested engagement & sniper-reply rules.
 4. **`wiki/career/Going Public on X - Identity, Open Science and Reach (Oct 2026).md`** — identity, reach, and public open-science positioning.
