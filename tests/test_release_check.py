@@ -125,7 +125,7 @@ def pair(tmp_path):
 
 
 def kinds(src, out, changed=None):
-    findings, _ = rc.check(src, out, changed)
+    findings, _, _ = rc.check(src, out, changed)
     return findings
 
 
@@ -363,3 +363,112 @@ def test_usage_errors_are_nonzero(tmp_path):
     (tmp_path / 'a').mkdir()
     assert run(tmp_path / 'a', tmp_path / 'missing').returncode != 0
     assert run(tmp_path / 'a', tmp_path / 'a').returncode != 0
+
+
+# ---- 12-15 second pass: unshipped inputs, declared scrubs, email and card false positives ----
+
+def sha(b):
+    return hashlib.sha256(b if isinstance(b, bytes) else b.encode()).hexdigest()
+
+
+def add_sums(root, entries):
+    w(root, 'inputs.sha256', ''.join('{}  {}\n'.format(h, p) for p, h in entries))
+
+
+def test_unshipped_inputs_fail_without_the_flag_and_are_info_with_it(pair, tmp_path):
+    src, out = pair
+    raw = 'raw download\n'
+    # raw/a.csv: fetched by script, absent from SRC too. raw/b.csv: in SRC but not shipped, and in no manifest.
+    w(src, 'raw/b.csv', 'x,y\n1,2\n')
+    for root in (src, out):
+        add_sums(root, [('raw/a.csv', sha(raw)), ('raw/b.csv', sha('x,y\n1,2\n'))])
+    f = kinds(src, out)
+    assert {m.split(': ', 1)[1] for k, r, m in f if k == 'checksum'} == {'raw/a.csv is missing', 'raw/b.csv is missing'}
+    findings, _, infos = rc.check(src, out, allow_unshipped=True)
+    assert [m for k, r, m in findings if k == 'checksum'] == ['inputs.sha256:2: raw/b.csv is missing']
+    assert [(k, w_) for k, w_, _ in infos] == [('unshipped', 'inputs.sha256:1')]
+    fetch = w(tmp_path, 'FETCH.tsv', 'path\turl\nraw/b.csv\thttps://example.org/b.csv\n')
+    findings, _, infos = rc.check(src, out, allow_unshipped=True, fetch_manifests=[fetch])
+    assert not findings and len(infos) == 2
+    r = run(src, out, '--allow-unshipped', '--fetch-manifest', str(fetch))
+    assert r.returncode == 0 and 'INFO 2 unshipped' in r.stdout, r.stdout
+    # a shipped file with a wrong hash still fails under the flag
+    w(out, 'raw/a.csv', 'tampered\n')
+    findings, _, _ = rc.check(src, out, changed_list=w(tmp_path, 'c.txt', 'raw/a.csv\n'), allow_unshipped=True,
+                              fetch_manifests=[fetch])
+    assert any(k == 'checksum' and 'raw/a.csv does not match' in m for k, r, m in findings)
+
+
+def scrub_pair(src, out):
+    before = 'P = "<scrubbed-later>/x.fits"\nprint(P)\n'
+    after = 'P = "data/x.fits"\nprint(P)\n'
+    w(src, 'src/paths.py', before)
+    w(out, 'src/paths.py', after)
+    for root in (src, out):
+        add_sums(root, [('src/paths.py', sha(before))])      # the sums were made on the source tree
+    return before, after
+
+
+def test_a_declared_scrub_passes_only_with_the_source_hash(pair, tmp_path):
+    src, out = pair
+    before, after = scrub_pair(src, out)
+    assert any(k == 'checksum' for k, _, _ in kinds(src, out, w(tmp_path, 'none.txt', '# nothing\n')))
+    changed = w(tmp_path, 'c.txt', 'src/paths.py\n')
+    findings, _, infos = rc.check(src, out, changed)
+    assert not findings and [k for k, _, _ in infos] == ['scrubbed']
+    # the recorded hash is not the source's: still a finding
+    for root in (src, out):
+        add_sums(root, [('src/paths.py', sha('something else\n'))])
+    assert any(k == 'checksum' for k, _, _ in kinds(src, out, changed))
+
+
+def test_staging_changes_tsv_pins_both_hashes(pair, tmp_path):
+    src, out = pair
+    before, after = scrub_pair(src, out)
+    good = 'path\tsource_sha256\tstaged_sha256\nsrc/paths.py\t{}\t{}\n'.format(sha(before), sha(after))
+    w(out, 'STAGING_CHANGES.tsv', good)                    # picked up from OUT, and not itself "new"
+    findings, _, infos = rc.check(src, out)
+    assert not findings, findings
+    assert [k for k, _, _ in infos] == ['scrubbed']
+    # OUT drifted after staging: the staged hash no longer matches
+    w(out, 'src/paths.py', 'P = "data/y.fits"\nprint(P)\n')
+    assert any(k == 'checksum' for k, _, _ in kinds(src, out))
+    # a staging file that names a different source hash: still a finding
+    w(out, 'src/paths.py', after)
+    w(out, 'STAGING_CHANGES.tsv', 'src/paths.py\t{}\t{}\n'.format(sha('other'), sha(after)))
+    assert any(k == 'checksum' for k, _, _ in kinds(src, out))
+    staging = w(tmp_path, 'S.tsv', good)
+    (out / 'STAGING_CHANGES.tsv').unlink()
+    (out / 'MANIFEST.sha256').unlink()                     # the earlier pass listed the staging file
+    findings, _, _ = rc.check(src, out, staging_changes=staging)
+    assert not findings
+    assert run(src, out, '--staging-changes', str(staging)).returncode == 0
+
+
+def test_code_is_not_an_email(pair):
+    src, out = pair
+    code = ('x = B' + '@np.linalg.lstsq(A, y)[0]\nz = W' + '@self.weights.T\nq = a' + '@b.reshape(3)\n'
+            'r = M' + '@torch.eye(3)\n')
+    w(src, 'src/mm.py', code)
+    w(out, 'src/mm.py', code)
+    assert not kinds(src, out)
+    w(src, 'notes.md', 'mail ' + MAIL + '\n')
+    w(out, 'notes.md', 'mail ' + MAIL + '\n')
+    assert any(k == 'leak' and m.startswith('email') for k, r, m in kinds(src, out))
+
+
+def test_card_patterns_need_luhn_an_issuer_and_no_hex_run(pair, tmp_path, monkeypatch):
+    src, out = pair
+    pats = w(tmp_path, 'p.txt', 'card\t(?<![\\d.,])(?:\\d[ -]?){12,18}\\d(?![\\d.,])\n')
+    monkeypatch.setenv('RSTACK_RELEASE_CHECK_PATTERNS', str(pats))
+    visa = ['4012', '8888', '8888', '1881']                # the published Visa test number, split for the gate
+    h = 'ab' + ''.join(visa) + 'cd' + '0' * 30             # Luhn-valid, but inside a hash
+    benign = 'shape 4096 4096 4096 4096\nsha {}\nid 1234 5678 9012 3456\n'.format(h)
+    w(src, 'notes.txt', benign)
+    w(out, 'notes.txt', benign)
+    assert not kinds(src, out)
+    card = 'card ' + ' '.join(visa) + '\n'
+    w(src, 'pay.txt', card)
+    w(out, 'pay.txt', card)
+    assert any(k == 'leak' and r == 'pay.txt' and m.startswith('card') for k, r, m in kinds(src, out))
+    assert rc.luhn(''.join(visa)) and not rc.luhn(''.join(visa)[:-1] + '2')

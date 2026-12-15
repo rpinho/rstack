@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """release-check: the check every export must pass before a push or a Zenodo upload.
 
-    release-check SRC OUT [--changed-list FILE] [--patterns FILE] [--quiet]
+    release-check SRC OUT [--changed-list FILE] [--patterns FILE] [--allow-unshipped]
+                  [--fetch-manifest FILE]... [--staging-changes TSV] [--verbose] [--quiet]
 
 SRC is the tree the release was exported from, OUT the exported tree. Exit 0 = PASS (and
 OUT/MANIFEST.sha256 is written), 2 = FAIL (one line per finding), 1 = usage error, 3 = the
@@ -35,6 +36,14 @@ What FAILs:
   checksum     a line in any *sha256* / *checksum* file (sha256sum or BSD format), or a
                {path: sha256} / {"path", "sha256"} pair in a JSON file, that does not verify.
                It never rewrites a checksum: a stale one is a finding, fixed at the source.
+               Two excuses, each reported as INFO and counted: with --allow-unshipped, a line
+               whose file is absent from OUT when SRC lacks it too or a --fetch-manifest lists it
+               (inputs a script downloads); and a declared scrub, a mismatch on a path in
+               --changed-list or STAGING_CHANGES.tsv (path, source_sha256, staged_sha256; read
+               from OUT when present) where the recorded hash is the source's and the file is the
+               staged version. A changed-list path has no staged hash: the source must be in SRC.
+               Card patterns (label `card`) also need Luhn, an issuer prefix and no hex run of 32+;
+               an email needs a real TLD and no code around it (B@np.linalg.lstsq is a matmul).
 
 Private pattern file format: `label<TAB>python-regex` per line (# comments). Label `allow` makes
 an exception instead: a leak whose matched text also matches that regex is not a finding.
@@ -149,6 +158,59 @@ def utf16_views(b):
     return out
 
 
+# 12-15 false positives from a real release: B@np.linalg.lstsq (matrix multiply) read as an email, and
+# "4096 4096 4096 4096" and hash fragments read as card numbers.
+TLDS = set('''com org net edu gov mil int info biz name pro aero coop museum io ai dev app co me tv cc ly gg sh
+xyz online site tech cloud email science uk us eu de fr pt es it nl be ch at se no dk fi ie pl cz br ar mx ca au nz
+jp cn kr in ru za il sg hk tw'''.split())
+CODE_DOMAIN = re.compile(r'^(?:np|numpy|pd|pandas|torch|tf|jnp|jax|sp|scipy|plt|math|self|cls|linalg|la|nn|F)\.', re.I)
+
+
+def plausible_email(text, m):
+    s = m.group()
+    local, _, domain = s.rpartition('@')
+    labels = domain.lower().split('.')
+    if len(labels) < 2 or labels[-1] not in TLDS and not (len(labels[-1]) == 2 and labels[-1].isalpha()):
+        return False
+    if CODE_DOMAIN.match(domain):
+        return False
+    after = text[m.end():m.end() + 1]
+    return after not in ('(', '[')          # x@obj.method(...) is code
+
+
+def luhn(digits):
+    total = 0
+    for i, d in enumerate(reversed(digits)):
+        d = int(d)
+        if i % 2:
+            d = d * 2 - 9 if d > 4 else d * 2
+        total += d
+    return total % 10 == 0
+
+
+ISSUER = re.compile(r'^(?:4\d{12}(?:\d{3}){0,2}|5[1-5]\d{14}|2(?:2[2-9][1-9]|2[3-9]\d|[3-6]\d\d|7[01]\d|720)\d{12}'
+                    r'|3[47]\d{13}|6(?:011|5\d\d|4[4-9]\d)\d{12,15}|3(?:0[0-5]|[68]\d)\d{11,16}|35(?:2[89]|[3-8]\d)\d{12,15})$')
+HEXCH = set('0123456789abcdefABCDEF')
+
+
+def plausible_card(text, m):
+    digits = re.sub(r'\D', '', m.group())
+    if not (13 <= len(digits) <= 19 and ISSUER.match(digits) and luhn(digits)) or len(set(digits)) < 2:
+        return False
+    groups = re.findall(r'\d+', m.group())
+    if len(groups) > 1 and len(set(groups)) == 1:
+        return False                        # 4096 4096 4096 4096: a repeated number, not a card
+    if not re.search(r'[\s-]', m.group()):
+        i, j = m.start(), m.end()
+        while i > 0 and text[i - 1] in HEXCH:
+            i -= 1
+        while j < len(text) and text[j] in HEXCH:
+            j += 1
+        if j - i >= 32:
+            return False                    # inside a hex run of 32+ (a hash), not a card
+    return True
+
+
 URL_BEFORE = re.compile(r'(?:https?|ftp)://[^\s"\'<>()]*$|\b[a-z0-9-]+\.(?:com|org|net|io|edu|gov|dev)$', re.I)
 STRINGS = re.compile(rb'[\x20-\x7e\t]{4,}')
 STRINGS16 = re.compile(rb'(?:[\x20-\x7e]\x00){4,}')
@@ -247,6 +309,10 @@ def leaks(rel, b, pats, allow):
             for label, rx in pats:
                 for m in rx.finditer(t):
                     s = m.group().strip()
+                    if label == 'email' and not plausible_email(t, m):
+                        continue
+                    if label == 'card' and not plausible_card(t, m):
+                        continue
                     if label == 'home-path' and URL_BEFORE.search(t[max(0, m.start() - 200):m.start()]):
                         continue           # https://host/users/NAME is a web page, not a home folder
                     if any(a.search(s) for a in allow):
@@ -375,7 +441,72 @@ def resolve(out, base, p):
     return None
 
 
-def checksum_problems(out, path, b):
+class Ctx:
+    """What a checksum line may be excused by: declared scrubs and, with --allow-unshipped, unshipped inputs."""
+    def __init__(self, src, out, globs, staging, allow_unshipped, fetch):
+        self.src, self.out, self.globs, self.staging = src, out, globs, staging
+        self.allow_unshipped, self.fetch = allow_unshipped, fetch
+        self.infos = []
+
+    def rel_of(self, base, p):
+        p = p.strip()
+        p = p[2:] if p.startswith('./') else p
+        return os.path.normpath(os.path.relpath(str(base / p), str(self.out))).replace(os.sep, '/')
+
+    def src_file(self, base, p):
+        rel = self.rel_of(base, p)
+        for cand in (self.src / rel, self.src / p.strip()):
+            if cand.is_file():
+                return cand
+        return None
+
+    def unshipped(self, where, base, p):
+        """INFO instead of a finding: only with the flag, and only for a file SRC lacks too or a fetched input."""
+        if not self.allow_unshipped:
+            return False
+        rel = self.rel_of(base, p)
+        if self.src_file(base, p) is None or declared(rel, self.fetch) or declared(p.strip(), self.fetch):
+            self.infos.append(('unshipped', where, '{} is not in OUT (input not redistributed)'.format(p)))
+            return True
+        return False
+
+    def scrubbed(self, where, base, p, recorded, current):
+        """A declared scrub passes when the recorded hash is the SOURCE's and the file is the staged version."""
+        rel = self.rel_of(base, p)
+        row = self.staging.get(rel)
+        if row is None and not declared(rel, self.globs):
+            return False
+        if row is not None:
+            source_sha, staged_sha = row
+        else:
+            s = self.src_file(base, p)
+            source_sha, staged_sha = (sha256(s) if s else None), current
+        if recorded.lower() == (source_sha or '').lower() and current == (staged_sha or '').lower():
+            self.infos.append(('scrubbed', where, '{} differs from its recorded source hash by a declared scrub'.format(p)))
+            return True
+        return False
+
+
+def load_staging(path):
+    """STAGING_CHANGES.tsv: path<TAB>source_sha256<TAB>staged_sha256 (header line optional)."""
+    rows = {}
+    if not path:
+        return rows
+    for n, line in enumerate(Path(path).read_text(encoding='utf-8').splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        parts = [x.strip() for x in line.split('\t')]
+        if parts[0].lower() == 'path':
+            continue
+        if len(parts) < 3 or not (HEX.match(parts[1]) and HEX.match(parts[2])):
+            raise SystemExit('release-check: bad STAGING_CHANGES row {}:{} (want path, source_sha256, staged_sha256)'
+                             .format(path, n))
+        p = parts[0][2:] if parts[0].startswith('./') else parts[0]
+        rows[p] = (parts[1].lower(), parts[2].lower())
+    return rows
+
+
+def checksum_problems(out, path, b, ctx=None):
     rel = path.relative_to(out).as_posix()
     probs, base = [], path.parent
     lines = 0
@@ -390,10 +521,14 @@ def checksum_problems(out, path, b):
             continue
         lines += 1
         target = resolve(out, base, p)
+        where = '{}:{}'.format(rel, n)
         if target is None:
-            probs.append('{}:{}: {} is missing'.format(rel, n, p))
-        elif sha256(target) != h.lower():
-            probs.append('{}:{}: {} does not match (never rewrite a checksum; re-export)'.format(rel, n, p))
+            if not (ctx and ctx.unshipped(where, base, p)):
+                probs.append('{}: {} is missing'.format(where, p))
+        else:
+            cur = sha256(target)
+            if cur != h.lower() and not (ctx and ctx.scrubbed(where, base, p, h, cur)):
+                probs.append('{}: {} does not match (never rewrite a checksum; re-export)'.format(where, p))
     return probs
 
 
@@ -415,7 +550,7 @@ def json_hash_pairs(obj):
                 yield pair
 
 
-def json_checksum_problems(out, path, b):
+def json_checksum_problems(out, path, b, ctx=None):
     try:
         obj = json.loads(b)
     except ValueError:
@@ -424,7 +559,10 @@ def json_checksum_problems(out, path, b):
     probs = []
     for p, h in json_hash_pairs(obj):
         target = resolve(out, path.parent, p)
-        if target is not None and sha256(target) != h.lower():
+        if target is None:
+            continue
+        cur = sha256(target)
+        if cur != h.lower() and not (ctx and ctx.scrubbed(rel, path.parent, p, h, cur)):
             probs.append('{}: sha256 recorded for {} does not match (never rewrite a checksum; re-export)'.format(rel, p))
     return probs
 
@@ -443,7 +581,8 @@ def declared(rel, globs):
     return any(rel == g or fnmatch.fnmatchcase(rel, g) for g in globs)
 
 
-def check(src, out, changed_list=None, patterns=None, write_manifest=True):
+def check(src, out, changed_list=None, patterns=None, write_manifest=True, allow_unshipped=False,
+          fetch_manifests=(), staging_changes=None):
     src, out = Path(src).resolve(), Path(out)
     if not out.is_dir():
         raise SystemExit('release-check: OUT is not a directory: {}'.format(out))
@@ -454,6 +593,15 @@ def check(src, out, changed_list=None, patterns=None, write_manifest=True):
         raise SystemExit('release-check: SRC and OUT are the same directory')
     pats, allow, _loaded = load_patterns(patterns)
     globs = load_changed(changed_list)
+    auto = out / 'STAGING_CHANGES.tsv'
+    staging = load_staging(staging_changes or (auto if auto.is_file() else None))
+    globs = globs + list(staging)          # a staged path is a declared change
+    fetch = []
+    for f in fetch_manifests or ():
+        # one path or glob per line; TSV/CSV rows use their first column
+        fetch += [re.split(r'[\t,]', l.strip())[0] for l in Path(f).read_text(encoding='utf-8').splitlines()
+                  if l.strip() and not l.lstrip().startswith('#')]
+    ctx = Ctx(src, out, globs, staging, allow_unshipped, fetch)
     findings, files = [], []
 
     def fail(kind, rel, msg):
@@ -495,7 +643,7 @@ def check(src, out, changed_list=None, patterns=None, write_manifest=True):
             fail('parse', rel, msg)
         if rel != MANIFEST:
             if a is None:
-                if not declared(rel, globs):
+                if not declared(rel, globs) and not (rel == 'STAGING_CHANGES.tsv' and staging):
                     fail('changed', rel, 'new in OUT (not in SRC) and not on the changed-list')
             elif a != b:
                 if not declared(rel, globs):
@@ -510,10 +658,10 @@ def check(src, out, changed_list=None, patterns=None, write_manifest=True):
         except Finding as e:
             fail('leak', rel, 'cannot scan: {}'.format(e))
         if is_checksum_file(p.name):
-            for msg in checksum_problems(out, p, b):
+            for msg in checksum_problems(out, p, b, ctx):
                 fail('checksum', rel, msg)
         if p.suffix.lower() in ('.json', '.geojson'):
-            for msg in json_checksum_problems(out, p, b):
+            for msg in json_checksum_problems(out, p, b, ctx):
                 fail('checksum', rel, msg)
 
     if not findings and write_manifest:
@@ -521,7 +669,7 @@ def check(src, out, changed_list=None, patterns=None, write_manifest=True):
                  for p in sorted(files, key=lambda x: x.relative_to(out).as_posix())
                  if p.relative_to(out).as_posix() != MANIFEST]
         (out / MANIFEST).write_text('\n'.join(lines) + '\n', encoding='utf-8')
-    return findings, len(files)
+    return findings, len(files), ctx.infos
 
 
 def main(argv):
@@ -530,9 +678,27 @@ def main(argv):
     ap.add_argument('out')
     ap.add_argument('--changed-list', help='paths (or globs) relative to OUT that may differ from SRC')
     ap.add_argument('--patterns', help='an extra private pattern file (label<TAB>regex)')
+    ap.add_argument('--allow-unshipped', action='store_true',
+                    help='a checksum line for a file absent from OUT is INFO, not a finding, when SRC lacks it too '
+                         'or a --fetch-manifest lists it')
+    ap.add_argument('--fetch-manifest', action='append', default=[],
+                    help='inputs fetched by script, not shipped (path or glob per line; TSV/CSV: first column)')
+    ap.add_argument('--staging-changes', help='STAGING_CHANGES.tsv: path, source_sha256, staged_sha256 '
+                                              '(default OUT/STAGING_CHANGES.tsv when present)')
+    ap.add_argument('--verbose', action='store_true', help='list every INFO line')
     ap.add_argument('--quiet', action='store_true')
     a = ap.parse_args(argv)
-    findings, n = check(a.src, a.out, a.changed_list, a.patterns)
+    findings, n, infos = check(a.src, a.out, a.changed_list, a.patterns, allow_unshipped=a.allow_unshipped,
+                               fetch_manifests=a.fetch_manifest, staging_changes=a.staging_changes)
+    if infos and not a.quiet:
+        counts = {}
+        for kind, _, _ in infos:
+            counts[kind] = counts.get(kind, 0) + 1
+        print('release-check: INFO ' + ', '.join('{} {}'.format(v, k) for k, v in sorted(counts.items()))
+              + ('' if a.verbose else ' (--verbose lists them)'))
+        if a.verbose:
+            for kind, where, msg in infos:
+                print('  [info:{}] {}: {}'.format(kind, where, msg))
     if findings:
         print('release-check: FAIL, {} finding(s) in {} file(s) under {}:'.format(len(findings), n, a.out))
         for kind, rel, msg in findings[:400]:
