@@ -31,8 +31,11 @@ more.
   returns empty content, so use 4000+. An HTTP 402 there means the prepaid credit ran out.
 - Use the [job spec template](references/job-spec-template.md). Name the job, isolated
   output directory, inputs, allowed writes, budget, deadline, checkpoints and acceptance
-  test. Start non-interactive workers with stdin from `/dev/null`. The runner owns retries
-  and resumptions.
+  test. Frame open-ended optimization or discovery prompts ambitiously (e.g., assert a
+  5–10x speedup or deeper signal may exist and ask the worker to find it or prove the
+  bound) rather than prescribing a single small tweak — while keeping acceptance tests and
+  independent referees strict so ambition never becomes fabrication. Start non-interactive
+  workers with stdin from `/dev/null`. The runner owns retries and resumptions.
 - Give workers zero sends or publication authority. Keep credentials at their configured
   source and minimize private extracts. Escalate money, sign-ins, sends in the owner's name,
   irreversible actions, privacy or egress, and unsandboxed third-party code. Keep decisions

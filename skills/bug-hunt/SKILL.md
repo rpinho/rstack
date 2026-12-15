@@ -27,7 +27,10 @@ a patch, or a speedup that gives the same answers. Not a code review, and not a 
    email; its one missing fact can be the question the email opens with.
 3. **Speedups.** Before starting, read their open pull requests and branches (the target check
    lists any about speed) and, if someone there is already optimizing, ask them first. Profile on a
-   representative input (theirs where public) and name the hot spot with numbers. Write the change
+   representative input (theirs where public) and name the hot spot with numbers. Frame the worker
+   prompt ambitiously: assert that a large (e.g., 5–10x) speedup is hiding in the hot path and ask
+   it to find the gain or prove the algorithmic/hardware floor, rather than asking for a minor
+   local tweak. Write the change
    as a patch against their latest commit, describe it in `SPEEDUP.json`, and run
    `rh bughunt speedup-verify LANE DIR` on the compute host. It checks equal outputs (byte-identical
    or within a stated tolerance) and a real margin, and records the benchmark.
