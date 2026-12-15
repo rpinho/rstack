@@ -69,9 +69,9 @@ def run_xlint_reply(text: str, xlint_path: str) -> list[str]:
     return reasons
 
 
-def check_links(text: str, require_native_link: bool = True) -> list[str]:
+def check_links(text: str, require_native_link: bool = True) -> tuple[list[str], list[str]]:
     fails = []
-    has_native_status = False
+    native_status_urls = []
     for match in URL_RE.findall(text):
         url = match.rstrip(".,;:!?")
         parsed = urlparse(url)
@@ -82,13 +82,13 @@ def check_links(text: str, require_native_link: bool = True) -> list[str]:
                 "link our native x.com/<your-x-handle>/status/... post instead"
             )
         elif NATIVE_STATUS_PATH_RE.match(parsed.path or ""):
-            has_native_status = True
-    if require_native_link and not has_native_status:
+            native_status_urls.append(f"https://x.com{(parsed.path or '').rstrip('/').lower()}")
+    if require_native_link and not native_status_urls:
         fails.append(
             "missing native X status link (x.com/<handle>/status/<id>): "
             "a Reply-Guy Blitz must link your launch post (pass --allow-no-link for pure conversational rounds)"
         )
-    return fails
+    return fails, native_status_urls
 
 
 def normalize_tokens(text: str) -> list[str]:
@@ -136,11 +136,19 @@ def lint_batch(
     allow_embargo: list[str] | None = None,
     embargo_file: str | None = None,
     require_native_link: bool = True,
+    max_same_url: int = 5,
+    max_batch: int = 8,
 ) -> tuple[bool, list[str]]:
     errors: list[str] = []
     if not replies:
         return False, ["no replies provided"]
+    if len(replies) > max_batch:
+        errors.append(
+            f"batch too large ({len(replies)} replies > {max_batch} anti-spam cap): "
+            "split across spaced rounds so X does not flag a reply burst"
+        )
 
+    url_counts: dict[str, int] = {}
     for idx, text in enumerate(replies, start=1):
         if not isinstance(text, str) or not text.strip():
             errors.append(f"reply #{idx}: empty reply")
@@ -153,8 +161,17 @@ def lint_batch(
             embargo_fails = [f"embargo file unreadable, refusing: {e}"]
         for err in embargo_fails:
             errors.append(f"reply #{idx}: {err}")
-        for err in check_links(text, require_native_link=require_native_link):
+        link_fails, native_urls = check_links(text, require_native_link=require_native_link)
+        for err in link_fails:
             errors.append(f"reply #{idx}: {err}")
+        for u in set(native_urls):
+            url_counts[u] = url_counts.get(u, 0) + 1
+
+    for u, cnt in url_counts.items():
+        if cnt > max_same_url:
+            errors.append(
+                f"anti-spam link cap: {u} appears in {cnt} replies (limit {max_same_url} per batch)"
+            )
 
     for err in check_pairwise_similarity(
         replies,
@@ -231,6 +248,14 @@ def run_self_test(xlint_path: str) -> int:
     ok, errs = lint_batch(slop, xlint_path=xlint_path)
     tests.append(("blocks_xlint_slop", (not ok) and any("xlint:" in e for e in errs), errs))
 
+    # 6. Anti-spam same-URL repetition cap (> max_same_url in one batch) should fail
+    spam_same_url = [
+        f"Unique angle {tok} on this star curve: https://x.com/example_handle/status/2000000000000000099"
+        for tok in ["alpha", "beta", "gamma"]
+    ]
+    ok, errs = lint_batch(spam_same_url, xlint_path=xlint_path, max_same_url=2)
+    tests.append(("blocks_same_url_spam_burst", (not ok) and any("anti-spam link cap" in e for e in errs), errs))
+
     all_passed = True
     for name, passed, details in tests:
         status = "PASS" if passed else "FAIL"
@@ -255,6 +280,8 @@ def main() -> int:
     parser.add_argument("--allow-embargo", action="append", default=[], metavar="TOPIC", help="Lift one embargoed topic (owner's explicit green light only); repeatable")
     parser.add_argument("--embargo-file", help="Embargo rules file (default ~/.config/rstack/embargo.txt)")
     parser.add_argument("--allow-no-link", action="store_true", help="Allow replies without a native x.com/<handle>/status/<id> link (pure conversational rounds)")
+    parser.add_argument("--max-same-url", type=int, default=5, help="Max replies in one batch sharing the same native X status URL (anti-spam)")
+    parser.add_argument("--max-batch", type=int, default=8, help="Max replies allowed in a single blitz batch (anti-spam)")
     parser.add_argument("--self-test", action="store_true", help="Run built-in self-test suite")
     args = parser.parse_args()
 
@@ -280,6 +307,8 @@ def main() -> int:
         allow_embargo=args.allow_embargo,
         embargo_file=args.embargo_file,
         require_native_link=not args.allow_no_link,
+        max_same_url=args.max_same_url,
+        max_batch=args.max_batch,
     )
     if not ok:
         for err in errors:
