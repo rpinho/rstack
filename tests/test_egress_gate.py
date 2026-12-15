@@ -180,3 +180,17 @@ def test_the_private_lists_are_not_in_the_repo():
     host = socket.gethostname().split('.')[0].lower()
     assert len(host) < 5 or host not in text
     assert not (REPO / 'rstack/tools/patterns.txt').exists() and not (REPO / 'rstack/tools/allow.txt').exists()
+
+
+def test_a_digit_run_inside_a_hash_is_not_a_card(tmp_path):
+    conf = tmp_path / 'egress'
+    conf.mkdir()
+    (conf / 'patterns.txt').write_text('card\t(?<![\\d.,])(?:\\d[ -]?){12,18}\\d(?![\\d.,])\n')
+    (conf / 'settings.ini').write_text(SETTINGS)
+    visa = ['4012', '8888', '8888', '1881']               # the published Visa test number, split for the gate
+    digest = '6662ce7e7d6e2f28f4e3237a1fec3ebef' + ''.join(visa) + 'aa16009d308e85'
+    put(tmp_path / 'rel', 'MANIFEST.sha256', digest + '  codex/search.py\n')
+    assert gate(conf, 'scan', str(tmp_path / 'rel')).returncode == 0
+    put(tmp_path / 'rel', 'pay.md', 'card ' + ' '.join(visa) + '\n')
+    r = gate(conf, 'scan', str(tmp_path / 'rel'))
+    assert r.returncode == 2 and '[card]' in r.stdout, r.stdout

@@ -268,6 +268,21 @@ def card_in_number_run(text, m):
                 or NEIGHBOUR_NUMBER_AFTER.search(text[m.end():m.end() + 3]))
 
 
+HEX_CHARS = frozenset('0123456789abcdefABCDEF')
+
+
+def in_hex_run(text, m, n=32):
+    """12-15: a digit run inside a hex run of 32+ (a SHA-256 in a checksum file) is a hash, not a card."""
+    if re.search(r'[\s-]', m.group(0)):
+        return False
+    i, j = m.start(), m.end()
+    while i > 0 and text[i - 1] in HEX_CHARS:
+        i -= 1
+    while j < len(text) and text[j] in HEX_CHARS:
+        j += 1
+    return j - i >= n
+
+
 def normalized(text):
     """Undo JSON escapes, URL encoding and doubled backslashes, so an escaped path is still the path."""
     t = text.replace('\\/', '/').replace('\\u002f', '/').replace('\\u002F', '/').replace('\\\\', '\\')
@@ -297,7 +312,7 @@ def _hits_in(text, pats, path=None):
             if label == 'home-path' and URL_BEFORE.search(text[max(0, m.start() - 200):m.start()]):
                 continue           # https://host/users/NAME is a web page, not a home folder
             if label == 'card':
-                if card_off or card_in_number_run(text, m):
+                if card_off or card_in_number_run(text, m) or in_hex_run(text, m):
                     continue
                 digits = re.sub(r'\D', '', m.group(0))
                 # one repeated digit (0000 0000 ...) is filler; the Visa test number (4111 then twelve 1s) is a card
