@@ -5,11 +5,11 @@ Enforces:
 1. xlint.py --reply on every candidate reply ("I" voice, anti-slop, <= 240 chars, etc.).
 2. Pairwise uniqueness check (unigram & bigram Jaccard similarity) to block copy-paste spam.
 3. Topic social-embargo guard from the local embargo file (see embargo.py; override per topic with --allow-embargo TOPIC).
-4. Native X-link rule (blocks external non-X URLs in blitz replies; prefers x.com/<your-x-handle>/status/...).
+4. Native X-link rule (requires a native x.com/<handle>/status/<id> link in every blitz reply unless --allow-no-link is passed; blocks external non-X URLs).
 
 Usage:
-  blitz_lint.py candidates.json [--max-similarity 0.45] [--allow-embargo TOPIC]
-  blitz_lint.py --reply "first reply" --reply "second reply"
+  blitz_lint.py candidates.json [--max-similarity 0.45] [--allow-embargo TOPIC] [--allow-no-link]
+  blitz_lint.py --reply "first reply https://x.com/handle/status/123" --reply "second reply https://x.com/handle/status/123"
   blitz_lint.py --self-test
 """
 
@@ -46,6 +46,7 @@ ALLOWED_X_HOSTS = {
 }
 
 URL_RE = re.compile(r"https?://[^\s<>\"'\)\]]+", re.I)
+NATIVE_STATUS_PATH_RE = re.compile(r"^/[^/\s]+/status/\d+/?$", re.I)
 
 
 def run_xlint_reply(text: str, xlint_path: str) -> list[str]:
@@ -68,16 +69,25 @@ def run_xlint_reply(text: str, xlint_path: str) -> list[str]:
     return reasons
 
 
-def check_links(text: str) -> list[str]:
+def check_links(text: str, require_native_link: bool = True) -> list[str]:
     fails = []
+    has_native_status = False
     for match in URL_RE.findall(text):
         url = match.rstrip(".,;:!?")
-        host = (urlparse(url).hostname or "").lower()
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
         if host not in ALLOWED_X_HOSTS:
             fails.append(
                 f"external non-X link blocked in blitz reply ({host or url}): "
                 "link our native x.com/<your-x-handle>/status/... post instead"
             )
+        elif NATIVE_STATUS_PATH_RE.match(parsed.path or ""):
+            has_native_status = True
+    if require_native_link and not has_native_status:
+        fails.append(
+            "missing native X status link (x.com/<handle>/status/<id>): "
+            "a Reply-Guy Blitz must link your launch post (pass --allow-no-link for pure conversational rounds)"
+        )
     return fails
 
 
@@ -125,6 +135,7 @@ def lint_batch(
     max_bigram_similarity: float = 0.30,
     allow_embargo: list[str] | None = None,
     embargo_file: str | None = None,
+    require_native_link: bool = True,
 ) -> tuple[bool, list[str]]:
     errors: list[str] = []
     if not replies:
@@ -142,7 +153,7 @@ def lint_batch(
             embargo_fails = [f"embargo file unreadable, refusing: {e}"]
         for err in embargo_fails:
             errors.append(f"reply #{idx}: {err}")
-        for err in check_links(text):
+        for err in check_links(text, require_native_link=require_native_link):
             errors.append(f"reply #{idx}: {err}")
 
     for err in check_pairwise_similarity(
@@ -178,12 +189,18 @@ def run_self_test(xlint_path: str) -> int:
 
     # 1. Valid diverse batch with native X links
     good = [
-        "I noticed a similar dimming curve in Gaia DR4 last week and posted the light curve here: https://x.com/<your-x-handle>/status/2000000000000000001",
-        "The transit timing jitter on tight binary pairs gets wild fast. I logged a fresh candidate in public TESS data: https://x.com/<your-x-handle>/status/2000000000000000001",
-        "Curious whether dust clumping or an occulting disk explains the reddening better in your sample.",
+        "I noticed a similar dimming curve in Gaia DR4 last week and posted the light curve here: https://x.com/example_handle/status/2000000000000000001",
+        "The transit timing jitter on tight binary pairs gets wild fast. I logged a fresh candidate in public TESS data: https://x.com/example_handle/status/2000000000000000001",
     ]
     ok, errs = lint_batch(good, xlint_path=xlint_path)
     tests.append(("valid_diverse_batch", ok, errs))
+
+    # 1b. Missing native X status link should fail by default, pass with require_native_link=False
+    no_link = ["Curious whether dust clumping or an occulting disk explains the reddening better in your sample."]
+    ok_nl_blocked, errs_nl_blocked = lint_batch(no_link, xlint_path=xlint_path)
+    ok_nl_allowed, errs_nl_allowed = lint_batch(no_link, xlint_path=xlint_path, require_native_link=False)
+    tests.append(("blocks_missing_native_link_by_default", (not ok_nl_blocked) and any("missing native X status link" in e for e in errs_nl_blocked), errs_nl_blocked))
+    tests.append(("allows_no_link_with_flag", ok_nl_allowed, errs_nl_allowed))
 
     # 2. Near-duplicate copy-paste batch should fail
     dupes = [
@@ -197,7 +214,7 @@ def run_self_test(xlint_path: str) -> int:
     import tempfile
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as tf:
         tf.write("zeta  \\bzeta[\\s-]*99\\b   # sample topic\n")
-    emb = ["I re-checked the Zeta-99 drift timings against the newer buoy dataset."]
+    emb = ["I re-checked the Zeta-99 drift timings against the newer buoy dataset: https://x.com/example_handle/status/2000000000000000001"]
     ok_blocked, errs_blocked = lint_batch(emb, xlint_path=xlint_path, embargo_file=tf.name)
     ok_allowed, errs_allowed = lint_batch(emb, xlint_path=xlint_path, allow_embargo=["zeta"], embargo_file=tf.name)
     os.unlink(tf.name)
@@ -237,6 +254,7 @@ def main() -> int:
     parser.add_argument("--max-bigram-similarity", type=float, default=0.30, help="Max allowed bigram Jaccard similarity")
     parser.add_argument("--allow-embargo", action="append", default=[], metavar="TOPIC", help="Lift one embargoed topic (owner's explicit green light only); repeatable")
     parser.add_argument("--embargo-file", help="Embargo rules file (default ~/.config/rstack/embargo.txt)")
+    parser.add_argument("--allow-no-link", action="store_true", help="Allow replies without a native x.com/<handle>/status/<id> link (pure conversational rounds)")
     parser.add_argument("--self-test", action="store_true", help="Run built-in self-test suite")
     args = parser.parse_args()
 
@@ -261,6 +279,7 @@ def main() -> int:
         max_bigram_similarity=args.max_bigram_similarity,
         allow_embargo=args.allow_embargo,
         embargo_file=args.embargo_file,
+        require_native_link=not args.allow_no_link,
     )
     if not ok:
         for err in errors:

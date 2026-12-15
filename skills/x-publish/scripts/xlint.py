@@ -106,8 +106,26 @@ if not reply and not doc and not stripped.startswith('@'):
 
 if not doc:
     tco = _tco_text(stripped)
-    if reply and len(tco) > 240:
-        fails.append(f'reply longer than 240 characters (t.co-adjusted: {len(tco)})')
+    if reply:
+        has_url = bool(re.search(r'https?://', text))
+        reply_checks = [
+            (r"^\s*(?:agree|agreed|same here|same thing|matches my|this matches|ran into a similar|exact same|good call|fair point|great point|spot on|couldn't agree more)\b",
+             'AI-slop relate/mirror opener: start with your actual thought or question'),
+            (r'\b(?:worth watching|worth keeping an eye|works well in practice|half the job|caught real bugs|the biggest surprise for me|in my research harness)\b',
+             'AI-slop tidy takeaway or QA-narrator phrase: stop when the concrete thought is done'),
+        ]
+        if not has_url:
+            reply_checks.append(
+                (r'\b(?:just submitted|blind referee(?:ing)?|blind AI referee)\b',
+                 'unsolicited QA/result plug in conversational reply: engage their point or ask a concrete question')
+            )
+        for rpat, rwhy in reply_checks:
+            if re.search(rpat, text, re.I | re.M):
+                fails.append(rwhy)
+        if len(tco) > 240:
+            fails.append(f'reply longer than 240 characters (t.co-adjusted: {len(tco)})')
+        elif not has_url and len(tco) > 160:
+            fails.append(f'conversational reply too long ({len(tco)} chars > 160): keep replies short and direct')
     elif not reply:
         if long_post:
             if len(tco) > 280 and not re.search(r'[.?]', tco[:280]):
