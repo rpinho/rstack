@@ -5,6 +5,8 @@ description: Hunt for real, refereed improvements to a researcher's published nu
 
 # Scoreboard: improving a researcher's published numbers
 
+If `~/.config/rstack/friends-scoreboard.local.md` exists, read it first: it holds this machine's private additions and overrides and wins where it differs.
+
 The method lives in the [`paper-innovate`](../paper-innovate/SKILL.md) skill (their code goes to
 [`bug-hunt`](../bug-hunt/SKILL.md)), both reporting through `rh outreach`. Load `paper-innovate` for
 the method; when the two disagree, it and its lint codes win. This skill adds how to run it as a

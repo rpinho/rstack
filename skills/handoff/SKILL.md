@@ -15,6 +15,8 @@ description: >-
 
 # Handoff
 
+If `~/.config/rstack/handoff.local.md` exists, read it first: it holds this machine's private additions and overrides and wins where it differs.
+
 Write the document another agent session will read to take over this task. The
 reader has none of your context: no memory, no transcript, no tool output. The
 file has to stand on its own.

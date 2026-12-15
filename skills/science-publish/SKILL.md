@@ -5,6 +5,8 @@ description: Refereed open-science release checklist covering independent advers
 
 # Refereed Open-Science Release Checklist
 
+If `~/.config/rstack/science-publish.local.md` exists, read it first: it holds this machine's private additions and overrides and wins where it differs.
+
 Release an open-science result only after independent verification, privacy scrubbing, and explicit human review. Store private trackers, receipts, and venue notes in a local sidecar outside public repos:
 
 ```sh

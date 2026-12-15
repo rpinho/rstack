@@ -5,6 +5,9 @@ description: Run one long session that talks to the owner and delegates bounded 
 
 # Orchestrator: running a long session that delegates
 
+If `~/.config/rstack/orchestrator.local.md` exists, read it first: it holds this machine's private
+additions and overrides (paths, launchers, schedules, local decisions) and wins where it differs.
+
 ## The goal must not turn into process
 
 The usual failure is not a quiet monitor. The ask gets reframed into gates, receipts, audits and
