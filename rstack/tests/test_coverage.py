@@ -47,3 +47,24 @@ def test_mapping_it_clears_that_failure(tmp_path):
     cfg.write_text(json.dumps(data))
     run = coverage(where)
     assert 'brand-new-guard' not in run.stdout and 'FAIL (1)' in run.stdout
+
+
+def test_bundled_skills_have_exact_coverage():
+    manifest = ROOT / 'rstack/layers.skills.json'
+    names = {path.parent.name for path in (ROOT / 'skills').glob('*/SKILL.md')}
+    rules = json.loads(manifest.read_text())['rules']
+    assert names and sorted(rule['match'] for rule in rules) == sorted(names)
+    run = subprocess.run([sys.executable, str(ROOT / 'rstack/coverage.py'),
+                          '--config', str(manifest), '--json'],
+                         cwd=ROOT, capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert json.loads(run.stdout)['by_type'] == {'skill': len(names)}
+
+
+def test_quoted_skill_names_use_the_same_rule(tmp_path):
+    where = example(tmp_path)
+    for quote in ("'", '"'):
+        path = where / 'rstack/example/skills/another-skill/SKILL.md'
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(f'---\nname: {quote}another-skill{quote}\n---\n')
+        assert 'unmapped skill: another-skill' in coverage(where).stdout

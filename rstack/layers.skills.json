@@ -1,0 +1,38 @@
+{
+  "sources": {"skill": {"globs": ["skills/*/SKILL.md"], "name_from": "parent"}},
+  "layers": {
+    "01-fleet": {"title": "Coordinate work", "playbook": "Route open requests and divide work among available sessions."},
+    "02-guards": {"title": "Host protection", "playbook": "Check and harden the machine that runs the tools."},
+    "03-comms": {"title": "Writing and replies", "playbook": "Use the approved writing samples and check the draft against its audience."},
+    "04-harness": {"title": "Research harness", "playbook": "Set up a lane, run the work and review its evidence."},
+    "05-publishing": {"title": "Publishing", "playbook": "Check what may leave the workspace and where it may go."},
+    "07-memory-kb": {"title": "Persistent instructions", "playbook": "Record reusable corrections in the appropriate instructions."},
+    "10-mods": {"title": "Session continuity", "playbook": "Transfer the working context and evidence to another session."},
+    "14-self": {"title": "Learning", "playbook": "Use guided questions to help a learner solve a problem."}
+  },
+  "rules": [
+    {"type": "skill", "match": "asks-panel", "layer": "01-fleet"},
+    {"type": "skill", "match": "orchestrator", "layer": "01-fleet"},
+    {"type": "skill", "match": "xqc-swarm", "layer": "01-fleet"},
+    {"type": "skill", "match": "harden-mac", "layer": "02-guards"},
+    {"type": "skill", "match": "author-voice", "layer": "03-comms"},
+    {"type": "skill", "match": "reciprocate", "layer": "03-comms"},
+    {"type": "skill", "match": "voice", "layer": "03-comms"},
+    {"type": "skill", "match": "bug-hunt", "layer": "04-harness"},
+    {"type": "skill", "match": "check-overfitting", "layer": "04-harness"},
+    {"type": "skill", "match": "compete", "layer": "04-harness"},
+    {"type": "skill", "match": "friends-scoreboard", "layer": "04-harness"},
+    {"type": "skill", "match": "install-harness", "layer": "04-harness"},
+    {"type": "skill", "match": "new-lane", "layer": "04-harness"},
+    {"type": "skill", "match": "onboard", "layer": "04-harness"},
+    {"type": "skill", "match": "paper-innovate", "layer": "04-harness"},
+    {"type": "skill", "match": "run-retro", "layer": "04-harness"},
+    {"type": "skill", "match": "run-sweep", "layer": "04-harness"},
+    {"type": "skill", "match": "science-outreach", "layer": "05-publishing"},
+    {"type": "skill", "match": "science-publish", "layer": "05-publishing"},
+    {"type": "skill", "match": "x-publish", "layer": "05-publishing"},
+    {"type": "skill", "match": "learn", "layer": "07-memory-kb"},
+    {"type": "skill", "match": "handoff", "layer": "10-mods"},
+    {"type": "skill", "match": "socratic-tutor", "layer": "14-self"}
+  ]
+}

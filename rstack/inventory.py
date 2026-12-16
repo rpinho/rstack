@@ -56,7 +56,10 @@ def frontmatter(text):
     for line in text[3:end if end > 0 else len(text)].splitlines():
         m = FRONTMATTER.match(line)
         if m:
-            out[m.group(1)] = m.group(2)
+            key, value = m.groups()
+            if key == 'name' and len(value) >= 2 and value[0] in ("'", '"') and value[-1] == value[0]:
+                value = value[1:-1]
+            out[key] = value
     return out
 
 

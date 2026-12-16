@@ -185,9 +185,12 @@ When a rule keeps breaking, it moves up a rung, after poteto's hierarchy. See
 ## Using it
 
 Point a coding agent at [`SKILL.md`](SKILL.md); that is the entry point and it explains how to route
-a task to a layer. Then build a map of your own setup. The manifest shipped here is an example with
-invented data, because a real manifest names your jobs, your notes and your rules, which is not a
-list anyone should publish.
+a task to a layer. Run `python3 rstack/coverage.py --config rstack/layers.skills.json` from the
+repository root to check the bundled skills. Each skill has an explicit rule in that file.
+When adding or renaming a skill, update its rule and the relevant private installation maps.
+
+For a map of your own setup, start from the synthetic example below. Keep the resulting
+manifest private because it names your jobs, notes and rules.
 
 ```sh
 python3 rstack/coverage.py  --config rstack/layers.example.json   # see it work on the example
@@ -197,7 +200,7 @@ python3 rstack/coverage.py  --config layers.json                  # mapped? enfo
 python3 rstack/coverage.py  --config layers.json --top 10          # the prose-to-checks queue
 ```
 
-As shipped, `coverage.py` exits 1 with exactly one failure: an example guard that no rule claims.
+With the synthetic example, `coverage.py` exits 1 with exactly one failure, an example guard that no rule claims.
 That failure is the tool doing its job on the example configuration. It also
 refuses a catch-all rule, a rule that matches nothing, and a rule pointing at an enforcer that does
 not exist, because each of those is how a map starts lying.
