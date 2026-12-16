@@ -81,3 +81,22 @@ def test_cooldown_blocks_burst_and_allows_spaced(tmp_path):
     assert len(fails) == 1 and "cooldown active" in fails[0]
     later = dt.datetime(2026, 12, 14, 8, 0, tzinfo=dt.timezone.utc)
     assert gate.check_cooldown(log, 18.0, now=later) == []
+
+
+def test_x_root_rejects_ai_art_provenance(tmp_path):
+    gate = _load_gate()
+    vid = tmp_path / "ai_slide.mp4"
+    _make_video(vid, "dodgerblue", 6.0, "640x360")
+    (tmp_path / "render.py").write_text("# generated with gemini-nano-banana-3\n")
+    fails = gate.check_media(vid, "x-root")
+    assert any("AI-generated visuals" in f for f in fails)
+    # Reels explicitly allow AI cinema
+    assert gate.check_media(vid, "x-root", allow_ai_art=True) == []
+
+
+def test_x_root_rejects_vertical_reel_video(tmp_path):
+    gate = _load_gate()
+    vid = tmp_path / "vert.mp4"
+    _make_video(vid, "steelblue", 8.0, "360x640")
+    fails = gate.check_media(vid, "x-root")
+    assert any("vertical 9:16" in f for f in fails)

@@ -18,16 +18,44 @@ import datetime as dt
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 
 POLICY = {
-    "x-root": {"max_sec": 12.5, "require_vertical": False, "min_luma": 15.0},
-    "tiktok": {"max_sec": 16.5, "require_vertical": True, "min_luma": 15.0},
-    "reel": {"max_sec": 22.5, "require_vertical": True, "min_luma": 15.0},
+    "x-root": {"max_sec": 12.5, "require_vertical": False, "reject_vertical": True, "min_luma": 15.0},
+    "tiktok": {"max_sec": 16.5, "require_vertical": True, "reject_vertical": False, "min_luma": 15.0},
+    "reel": {"max_sec": 22.5, "require_vertical": True, "reject_vertical": False, "min_luma": 15.0},
     "min_root_gap_hours": 18.0,
 }
+
+AI_ART_PATTERNS = re.compile(
+    r"\b(nano[-_ ]?banana|imagen[-_ ]?\d|veo[-_ ]?\d|sora|midjourney|dall[-_ ]?e|image[-_ ]generator|ai_generated|ai_cinema)\b",
+    re.IGNORECASE,
+)
+
+
+def detect_ai_art_provenance(path: Path) -> list[str]:
+    """Fail-closed scan of sidecars and sibling build scripts/manifests for AI-generated visuals."""
+    hits: list[str] = []
+    if Path(str(path) + ".ai-art").exists():
+        hits.append(f"{path.name}.ai-art sidecar")
+    parent = path.parent
+    if parent.is_dir():
+        for child in sorted(parent.iterdir()):
+            if not child.is_file() or child.suffix.lower() not in {".py", ".json", ".txt", ".md"}:
+                continue
+            if child.stat().st_size > 256_000:
+                continue
+            try:
+                text = child.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            m = AI_ART_PATTERNS.search(text)
+            if m:
+                hits.append(f"{child.name} ({m.group(0)})")
+    return hits
 
 
 def probe_video(path: Path) -> dict:
@@ -80,13 +108,26 @@ def frame0_luma(path: Path, frame0_out: Path | None = None) -> tuple[float, Path
     return luma, saved
 
 
-def check_media(path: Path, platform: str, frame0_out: Path | None = None) -> list[str]:
+def check_media(
+    path: Path,
+    platform: str,
+    frame0_out: Path | None = None,
+    allow_ai_art: bool = False,
+) -> list[str]:
     fails: list[str] = []
     if not path.exists():
         return [f"media file not found: {path}"]
     spec = POLICY[platform]
     if platform == "x-root" and Path(str(path) + ".matplotlib").exists():
         fails.append("matplotlib sidecar present: never lead a top-level X post with a matplotlib figure")
+    if platform == "x-root" and not allow_ai_art:
+        ai_hits = detect_ai_art_provenance(path)
+        if ai_hits:
+            fails.append(
+                f"AI-generated visuals detected on x-root ({', '.join(ai_hits[:3])}): "
+                "empirical N=488 study shows real data/scans beat AI art by 2.55x on X; "
+                "use real artifacts/data on X and save AI cinema for --platform reel/tiktok"
+            )
     meta = probe_video(path)
     if meta["duration"] <= 0:
         fails.append("could not determine video duration")
@@ -97,6 +138,11 @@ def check_media(path: Path, platform: str, frame0_out: Path | None = None) -> li
         )
     if spec["require_vertical"] and meta["width"] >= meta["height"]:
         fails.append(f"{platform} requires native vertical 9:16 video (got {meta['width']}x{meta['height']})")
+    if spec.get("reject_vertical") and meta["height"] > meta["width"]:
+        fails.append(
+            f"{platform} rejects vertical 9:16 video ({meta['width']}x{meta['height']}): "
+            "vertical video is for --platform reel/tiktok, not X root posts"
+        )
     luma, _ = frame0_luma(path, frame0_out=frame0_out)
     if luma <= spec["min_luma"]:
         fails.append(
@@ -144,6 +190,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("video", nargs="?", help="Video file to check")
     ap.add_argument("--platform", choices=("x-root", "tiktok", "reel"), default="x-root")
     ap.add_argument("--frame0-out", help="Optional path to save frame 0 PNG for visual inspection")
+    ap.add_argument("--allow-ai-art", action="store_true", help="Explicitly override AI-art block on x-root")
     ap.add_argument("--check-cooldown", action="store_true", help="Check root-post cooldown against x-route.jsonl")
     ap.add_argument("--log", default=str(Path.home() / ".local/state/rstack/x-route.jsonl"))
     ap.add_argument("--min-hours", type=float, default=POLICY["min_root_gap_hours"])
@@ -153,7 +200,14 @@ def main(argv: list[str] | None = None) -> int:
     fails: list[str] = []
     if args.video:
         f0 = Path(args.frame0_out).expanduser() if args.frame0_out else None
-        fails.extend(check_media(Path(args.video).expanduser(), args.platform, frame0_out=f0))
+        fails.extend(
+            check_media(
+                Path(args.video).expanduser(),
+                args.platform,
+                frame0_out=f0,
+                allow_ai_art=args.allow_ai_art,
+            )
+        )
     if args.check_cooldown and not args.override_reason.strip():
         fails.extend(check_cooldown(Path(args.log).expanduser(), args.min_hours))
 
