@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""Budget-enforcing wrapper around `codex exec`.
+
+Enforces a rolling 24-hour token cap backed by a JSONL ledger and defaults
+`model_reasoning_effort` to `medium` (with `--high` opt-in for referees or
+adjudicators).
+
+Environment variables:
+    RSTACK_STATE_DIR       State directory for the ledger
+                           (default: ~/.local/share/rstack)
+    CODEX_DAILY_TOKEN_CAP  Rolling 24h token cap (default: 2000000)
+    CODEX_BUDGET_OVERRIDE  Set to "1" to bypass the cap check
+    CODEX_BIN              Optional path/name of the codex binary
+                           (default: codex)
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import threading
+from typing import Iterable
+
+DEFAULT_DAILY_TOKEN_CAP = 2_000_000
+WINDOW_SECONDS = 24 * 60 * 60
+LEDGER_FILENAME = "codex-exec-ledger.jsonl"
+
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+_TOKENS_USED_RE = re.compile(
+    r"tokens\s+used\s*[\r\n]+\s*([0-9][0-9,]*)",
+    re.IGNORECASE,
+)
+_EFFORT_KV_RE = re.compile(
+    r"^\s*model_reasoning_effort\s*=\s*(.+?)\s*$"
+)
+
+
+def get_ledger_path(env: dict[str, str] | None = None) -> Path:
+    """Return the path to the rolling token-usage JSONL ledger."""
+    e = os.environ if env is None else env
+    state_dir = e.get("RSTACK_STATE_DIR", "").strip()
+    base = Path(state_dir).expanduser() if state_dir else Path.home() / ".local" / "share" / "rstack"
+    return base / LEDGER_FILENAME
+
+
+def get_daily_cap(env: dict[str, str] | None = None) -> int:
+    """Return the configured rolling 24h token cap."""
+    e = os.environ if env is None else env
+    raw = e.get("CODEX_DAILY_TOKEN_CAP", "").strip()
+    if not raw:
+        return DEFAULT_DAILY_TOKEN_CAP
+    try:
+        cap = int(raw.replace(",", "").replace("_", ""))
+    except ValueError as exc:
+        raise ValueError(f"Invalid CODEX_DAILY_TOKEN_CAP={raw!r}: expected integer") from exc
+    if cap < 0:
+        raise ValueError(f"Invalid CODEX_DAILY_TOKEN_CAP={raw!r}: must be >= 0")
+    return cap
+
+
+def _parse_ts(raw: object) -> float | None:
+    if isinstance(raw, (int, float)):
+        return float(raw)
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    text = raw.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = dt.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt.timezone.utc)
+    return parsed.timestamp()
+
+
+def read_rolling_usage(
+    ledger_path: Path,
+    now: float | None = None,
+    window_seconds: int = WINDOW_SECONDS,
+) -> tuple[int, int]:
+    """Return (total_tokens, run_count) recorded in the rolling window."""
+    if not ledger_path.exists():
+        return 0, 0
+    now_ts = dt.datetime.now(dt.timezone.utc).timestamp() if now is None else now
+    cutoff = now_ts - window_seconds
+    total = 0
+    runs = 0
+    with ledger_path.open("r", encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(entry, dict):
+                continue
+            ts = _parse_ts(entry.get("ts"))
+            if ts is None or ts < cutoff:
+                continue
+            tokens = entry.get("tokens", 0)
+            try:
+                tok_int = int(tokens)
+            except (TypeError, ValueError):
+                tok_int = 0
+            if tok_int > 0:
+                total += tok_int
+            runs += 1
+    return total, runs
+
+
+def parse_tokens_used(text: str) -> int:
+    """Parse the last `tokens used\\n<N>` figure from codex exec output."""
+    cleaned = _ANSI_RE.sub("", text)
+    matches = _TOKENS_USED_RE.findall(cleaned)
+    if not matches:
+        return 0
+    return int(matches[-1].replace(",", ""))
+
+
+def _extract_effort_from_kv(kv: str) -> str | None:
+    m = _EFFORT_KV_RE.match(kv)
+    if not m:
+        return None
+    return m.group(1).strip().strip('"').strip("'")
+
+
+def prepare_codex_args(argv: Iterable[str]) -> tuple[bool, str, list[str]]:
+    """Parse wrapper flags and construct arguments for `codex exec`.
+
+    Returns:
+        (is_status, effort, exec_args)
+    """
+    args = list(argv)
+    is_status = False
+    requested_high = False
+    caller_effort: str | None = None
+    forwarded: list[str] = []
+
+    i = 0
+    after_double_dash = False
+    while i < len(args):
+        tok = args[i]
+        if after_double_dash:
+            forwarded.append(tok)
+            i += 1
+            continue
+        if tok == "--":
+            after_double_dash = True
+            forwarded.append(tok)
+            i += 1
+            continue
+        if tok == "--status":
+            is_status = True
+            i += 1
+            continue
+        if tok == "--high":
+            requested_high = True
+            i += 1
+            continue
+        if tok in ("-c", "--config") and i + 1 < len(args):
+            kv = args[i + 1]
+            eff = _extract_effort_from_kv(kv)
+            if eff is not None:
+                caller_effort = eff
+            forwarded.extend([tok, kv])
+            i += 2
+            continue
+        if tok.startswith("-c=") or tok.startswith("--config="):
+            kv = tok.split("=", 1)[1]
+            eff = _extract_effort_from_kv(kv)
+            if eff is not None:
+                caller_effort = eff
+            forwarded.append(tok)
+            i += 1
+            continue
+        forwarded.append(tok)
+        i += 1
+
+    if requested_high:
+        effort = "high"
+        if caller_effort is None:
+            forwarded = ["-c", "model_reasoning_effort=high", *forwarded]
+    elif caller_effort is not None:
+        effort = caller_effort
+    else:
+        effort = "medium"
+        forwarded = ["-c", "model_reasoning_effort=medium", *forwarded]
+
+    return is_status, effort, forwarded
+
+
+def record_ledger_entry(
+    ledger_path: Path,
+    *,
+    effort: str,
+    tokens: int,
+    exit_code: int,
+    cwd: str,
+    now: dt.datetime | None = None,
+) -> dict[str, object]:
+    """Append a single execution record to the JSONL ledger."""
+    ts_dt = dt.datetime.now(dt.timezone.utc) if now is None else now.astimezone(dt.timezone.utc)
+    entry: dict[str, object] = {
+        "ts": ts_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "effort": effort,
+        "tokens": int(tokens),
+        "exit_code": int(exit_code),
+        "cwd": cwd,
+    }
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    with ledger_path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(entry, sort_keys=False) + "\n")
+    return entry
+
+
+def format_status(rolling_tokens: int, run_count: int, cap: int, ledger_path: Path) -> str:
+    """Format a human-readable rolling 24h budget status report."""
+    pct = (rolling_tokens / cap * 100.0) if cap > 0 else 100.0
+    remaining = max(0, cap - rolling_tokens)
+    state = "OVER CAP" if rolling_tokens >= cap else "OK"
+    return (
+        f"codex-budget-exec status: {state}\n"
+        f"  rolling 24h tokens: {rolling_tokens:,} / {cap:,} ({pct:.1f}%)\n"
+        f"  remaining 24h:      {remaining:,}\n"
+        f"  runs in last 24h:   {run_count}\n"
+        f"  ledger:             {ledger_path}"
+    )
+
+
+def _stream_pipe(pipe, target, chunks: list[str]) -> None:
+    try:
+        while True:
+            chunk = pipe.read(4096)
+            if not chunk:
+                break
+            target.write(chunk)
+            target.flush()
+            chunks.append(chunk)
+    finally:
+        pipe.close()
+
+
+def main(argv: list[str] | None = None) -> int:
+    raw_args = sys.argv[1:] if argv is None else list(argv)
+    try:
+        cap = get_daily_cap()
+    except ValueError as exc:
+        print(f"codex-budget-exec: {exc}", file=sys.stderr)
+        return 2
+
+    ledger_path = get_ledger_path()
+    is_status, effort, exec_args = prepare_codex_args(raw_args)
+    rolling_tokens, run_count = read_rolling_usage(ledger_path)
+
+    if is_status:
+        print(format_status(rolling_tokens, run_count, cap, ledger_path))
+        return 0
+
+    override = os.environ.get("CODEX_BUDGET_OVERRIDE", "") == "1"
+    if rolling_tokens >= cap and not override:
+        print(
+            f"codex-budget-exec: BLOCKED — rolling 24h token spend ({rolling_tokens:,}) "
+            f"has reached or exceeded daily cap ({cap:,}, CODEX_DAILY_TOKEN_CAP). "
+            f"Set CODEX_BUDGET_OVERRIDE=1 to bypass for this run.",
+            file=sys.stderr,
+        )
+        return 1
+
+    codex_bin = os.environ.get("CODEX_BIN", "").strip() or "codex"
+    cmd = [codex_bin, "exec", *exec_args]
+
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+        )
+    except FileNotFoundError:
+        print(f"codex-budget-exec: codex binary not found: {codex_bin!r}", file=sys.stderr)
+        return 127
+
+    stdout_chunks: list[str] = []
+    stderr_chunks: list[str] = []
+    t_out = threading.Thread(
+        target=_stream_pipe,
+        args=(proc.stdout, sys.stdout, stdout_chunks),
+        daemon=True,
+    )
+    t_err = threading.Thread(
+        target=_stream_pipe,
+        args=(proc.stderr, sys.stderr, stderr_chunks),
+        daemon=True,
+    )
+    t_out.start()
+    t_err.start()
+    exit_code = proc.wait()
+    t_out.join()
+    t_err.join()
+
+    # Prefer stderr (where codex exec prints its footer), fall back to stdout.
+    stderr_text = "".join(stderr_chunks)
+    stdout_text = "".join(stdout_chunks)
+    tokens = parse_tokens_used(stderr_text)
+    if tokens == 0:
+        tokens = parse_tokens_used(stdout_text)
+
+    record_ledger_entry(
+        ledger_path,
+        effort=effort,
+        tokens=tokens,
+        exit_code=exit_code,
+        cwd=os.getcwd(),
+    )
+    return exit_code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
