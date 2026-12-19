@@ -1,0 +1,1 @@
+{ "name": "asks-pane", "version": "0.1.0", "description": "Side pane listing the orchestrator's 🟣 asks with one-click send and Send all", "types": "./types/index.d.ts" }

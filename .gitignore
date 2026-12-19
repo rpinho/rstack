@@ -24,6 +24,10 @@ __pycache__/
 !rstack/tests/fixtures/x-api/usage.json
 !evals/suites/*.json
 !plugins/asks-panel/*.json
+# asks-pane (Claude Code mod): its three manifests are generic, no state or secrets.
+!plugins/asks-pane/.claude-plugin/plugin.json
+!plugins/asks-pane/hooks/hooks.json
+!plugins/asks-pane/tsconfig.json
 *.jsonl
 !rstack/example/*.jsonl
 !rstack/tests/fixtures/x-engage/*.jsonl
