@@ -43,7 +43,7 @@ SCIENCE_KINDS = ('paper', 'code-bug', 'code-speedup', 'code')
 
 
 def defaults():
-    return dict(science_email_rules=False, life_words=[], call_link='')
+    return dict(science_email_rules=False, life_words=[], call_link='', signature_credentials='')
 
 
 def check_settings(cfg):
@@ -55,6 +55,8 @@ def check_settings(cfg):
         raise ValueError('OUTREACH life_words must be a list of words or phrases')
     if type(cfg['call_link']) is not str:
         raise ValueError('OUTREACH call_link must be a link')
+    if type(cfg['signature_credentials']) is not str:
+        raise ValueError('OUTREACH signature_credentials must be the text the sign-off carries, e.g. "PhD"')
     return cfg
 
 
@@ -106,4 +108,9 @@ def findings(contact, incoming, draft, attachments=(), kinds=(), overrides=None,
             and not friend:
         out.append('CALL_MISSING: {} has replied before: offer a call{}; or --nocall-ok'.format(
             contact.get('name', 'they'), ' ({})'.format(cfg['call_link']) if cfg['call_link'] else ''))
+    # A scientist reads an unsigned stranger's audit as a crank's; the credentials are why they answer
+    # (the owner, 12-19, after four author emails went out unsigned: "It's supposed to be on the gate").
+    creds = cfg['signature_credentials'].strip()
+    if creds and not re.search(r'(?i)' + re.escape(creds), draft) and not overrides.get('credentials'):
+        out.append('CREDENTIALS_MISSING: sign a science email with "{}"; or --credentials-ok'.format(creds))
     return out
