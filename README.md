@@ -24,10 +24,12 @@ All of these are candidates from public data, unrefereed by a human expert. The 
 
 | Repo | What |
 |---|---|
+| [rct-arithmetic-consistency-audit-2026](https://github.com/rpinho/rct-arithmetic-consistency-audit-2026) | Audited 31,545 recent clinical trials and 994 *Nature* Portfolio Excel workbooks for arithmetic and data-duplication errors; 0 false flags in 10k simulations and 3-model blind audit. |
+| [planet-hunt](https://github.com/rpinho/planet-hunt) | Two five-star systems and a dark-companion candidate in Gaia DR4, plus two NASA TESS Director's Discretionary Time (DDT) 2-minute cadence exoplanet approvals (`TIC 106734003` Sector 113 & `TIC 205067995` Sector 118). |
 | [exotic-star-multiples-2026](https://github.com/rpinho/exotic-star-multiples-2026) | 18 hidden multi-star systems in ESA Gaia DR4, including a six-to-eight-star system (PM J10251-3245) 184 light-years away. Blind referee ACCEPT, [DOI 10.5281/zenodo.25075218](https://doi.org/10.5281/zenodo.25075218). |
-| [planet-hunt](https://github.com/rpinho/planet-hunt) | Two five-star systems and a dark-companion candidate in Gaia DR4, and a NASA TESS transit pipeline with known planets as controls. |
 | [eso-planet-eating-twins-2026](https://github.com/rpinho/eso-planet-eating-twins-2026) | ESO archive spectra of the wide twin stars TYC 6068-1392-1 / TYC 6068-1401-1: a +0.11 dex per 1000 K refractory-element gradient between the two, 0 of 54 nulls as strong. |
 | [spherex-hephaistos](https://github.com/rpinho/spherex-hephaistos) | NASA SPHEREx and 293 archive queries on the Project Hephaistos Dyson-sphere candidates: candidate B is an AGN, candidate F is still unresolved. |
+| [mh370](https://github.com/rpinho/mh370) & [aliens](https://github.com/rpinho/aliens) | Open-science hub repos indexing blind null controls, self-falsifications, and reproducible seabed sonar / technosignature audits. |
 
 They are also on Skydex: [skydex.org/u/rpinho](https://skydex.org/u/rpinho).
 
