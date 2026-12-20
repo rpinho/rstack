@@ -9,6 +9,51 @@
  */
 
 export const MAX_EARLIER = 15;
+export const CLICK_TTL_MS = 120_000;
+
+export function createPendingClicks() {
+  const pendingClicked = new Map();
+  return {
+    has: (phrase) => pendingClicked.has(phrase.toLowerCase()),
+    add(phrase) {
+      const key = phrase.toLowerCase();
+      if (pendingClicked.has(key)) return false;
+      const timer = setTimeout(() => pendingClicked.delete(key), CLICK_TTL_MS);
+      timer?.unref?.();
+      pendingClicked.set(key, timer);
+      return true;
+    },
+    delete(phrase) {
+      const key = phrase.toLowerCase();
+      clearTimeout(pendingClicked.get(key));
+      pendingClicked.delete(key);
+    },
+  };
+}
+
+export function clearLocalAsks(state, phrases, now = new Date().toISOString()) {
+  const keys = phrases && new Set(phrases.map((phrase) => phrase.toLowerCase()));
+  const keep = (ask) => ask.routed || (keys && !keys.has(ask.phrase.toLowerCase()));
+  return {
+    ...state,
+    current: state.current.filter(keep),
+    earlier: state.earlier.filter(keep),
+    updatedAt: now,
+  };
+}
+
+export function matchSubmittedAsks(state, text) {
+  const lines = text.toLowerCase().split("\n").map((line) => line.trim());
+  const sendAll = lines.includes("send all");
+  return [...state.current, ...state.earlier].filter((ask) => {
+    if (ask.routed) return false;
+    if (sendAll && state.current.includes(ask)) return true;
+    const p = ask.phrase.toLowerCase();
+    return lines.some((line) =>
+      line === p || [" ", ",", "http://", "https://"].some((suffix) => line.startsWith(p + suffix))
+    );
+  }).map((ask) => ask.phrase);
+}
 
 export function normalizePhrase(phrase) {
   return String(phrase || "")
@@ -85,6 +130,7 @@ export function parseAsksFromText(markdown) {
 
     let phrase = null;
     let context = "";
+    let destination;
 
     const m1 = cleanLine.match(reSplitBold);
     if (m1) {
@@ -94,14 +140,14 @@ export function parseAsksFromText(markdown) {
       const m2 = cleanLine.match(reInlineBold);
       if (m2) {
         phrase = m2[1].trim();
-        const dest = m2[2].trim();
+        destination = m2[2].trim();
         const rest = (m2[3] || "").trim();
-        context = rest ? `${dest} — ${rest}` : dest;
+        context = rest ? `${destination} — ${rest}` : destination;
       }
     }
 
     if (phrase) {
-      const routeTo = detectRouteTarget(context);
+      const routeTo = detectRouteTarget(context) || destination;
       asks.push({
         phrase,
         context,
@@ -140,7 +186,7 @@ export function sanitizeState(raw) {
  * - If `newTurn` is true and there are new non-dropped asks, rotates previous `current` into `earlier` (capped at MAX_EARLIER).
  * - If `newTurn` is false (same turn, multiple model steps), appends to `current` without wiping prior asks from the same turn.
  */
-export function mergeAsks(state, incoming, { newTurn = true, now = new Date().toISOString() } = {}) {
+export function mergeAsks(state, incoming, { newTurn = true, now = new Date().toISOString(), isPending = () => false } = {}) {
   const s = sanitizeState(state);
   const droppedSet = new Set(s.dropped.map(normalizePhrase));
 
@@ -151,13 +197,15 @@ export function mergeAsks(state, incoming, { newTurn = true, now = new Date().to
     if (!item || !item.phrase) continue;
     const key = normalizePhrase(item.phrase);
     if (!key || droppedSet.has(key) || seenIncoming.has(key)) continue;
-    seenIncoming.add(key);
     const context = String(item.context || "").trim();
     const routeTo = item.routeTo || detectRouteTarget(context) || undefined;
+    const routed = Boolean(item.routed || routeTo);
+    if (!routed && isPending(String(item.phrase).trim())) continue;
+    seenIncoming.add(key);
     filtered.push({
       phrase: String(item.phrase).trim(),
       context,
-      routed: Boolean(item.routed || routeTo),
+      routed,
       routeTo,
       addedAt: item.addedAt || now,
     });

@@ -113,18 +113,29 @@ def test_new_model_enters_unscored_and_can_move_only_with_existing_evidence_rule
     assert roles.SEED['judge'] == roles.SEED['review']
 
 
-def test_never_seen_provider_model_round_trips_through_fresh_process(setup_reader, tmp_path, monkeypatch):
+@pytest.mark.parametrize('model', ['example/model-v2', 'openai/gpt-123'])
+def test_never_seen_provider_model_round_trips_through_fresh_process(setup_reader, tmp_path, monkeypatch, model):
     _, roles, _ = setup_reader
-    new = roles.canon('example/model-v2')
+    new = roles.canon(model)
     path = tmp_path / 'ledger.jsonl'
-    write_rows(path, [roles.obs('synthetic', 'b', new, 'review', 'held', '2026-01-01', ['fixture'], 'synthetic')])
+    write_rows(path, [dict(roles.obs('synthetic', 'b', new, 'review', 'held', '2026-01-01', ['fixture'], 'synthetic'), score=4)])
     monkeypatch.setattr(roles, 'LEDGER', path)
     roles_path = tmp_path / 'roles.json'
     roles.write_roles(roles.recompute(write=False), roles_path)
     env = dict(os.environ, MODEL_LEDGER=str(path), RH_ROLES_FILE=str(roles_path))
-    result = subprocess.run([sys.executable, str(HERE / 'model-roles.py'), 'public', '--output', str(tmp_path / 'public.md')], env=env, capture_output=True, text=True)
+    page = tmp_path / 'public.md'
+    result = subprocess.run([sys.executable, str(HERE / 'model-roles.py'), 'public', '--output', str(page)], env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    assert 'example/model-v2' in (tmp_path / 'public.md').read_text()
+    assert f'| review | {model} | 4 | 2026-01-01 |' in page.read_text()
+    restored = tmp_path / 'restored.json'
+    result = subprocess.run([sys.executable, str(HERE / 'model-roles.py'), 'bootstrap',
+                             '--snapshot', str(page), '--output', str(restored)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    data = json.loads(restored.read_text())
+    native = roles.MODELS[new][1]
+    if roles.served_model(native):
+        assert data['routes'][native]['canonical'] == new
+        assert native in data['roles']['review']
 
 
 def test_ingest_receipts_is_idempotent_and_reversals_supersede(setup_reader, tmp_path, monkeypatch):

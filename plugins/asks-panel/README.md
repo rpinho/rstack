@@ -9,6 +9,8 @@ Portable Asks side panel for Google Antigravity App, Codex Desktop, ChatGPT Desk
 - **Multi-step safe:** `asks_push(..., { newTurn: false })` merges follow-up steps in the same turn without wiping earlier asks.
 - **Persistent dismiss (`✕`):** Adds the phrase to a `dropped` set and sends `drop <phrase>` back to chat so it never resurfaces.
 - **Latest + Earlier queues:** New turn asks appear under **Latest** (with `Send all (N)`), while unanswered prior asks rotate into **Earlier** (capped at 15).
+- **Fast submit:** Chat sends clear the selected rows immediately. The panel suppresses repeat clicks and stale re-pushes of the same phrase for two minutes.
+- **Prose replies:** Call `clear_asks` with resolved phrases, or omit `phrases` to clear all local asks. Routed asks stay available. Hosts with a prompt-submission hook can pass the submitted text to `asks_prompt_submitted` to match phrases automatically, including when followed immediately by a URL.
 
 ## Install
 

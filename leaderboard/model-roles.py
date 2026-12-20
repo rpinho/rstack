@@ -32,14 +32,16 @@ MIN_N, MIN_DAYS, SEED_RATE, LIFT_N, SETTLE_DAYS, Z = 5, 2, 0.75, 20, 14, 1.96
 # '—' marks a model he left unranked (Kimi retired here, Hydrogen too low at 30.3%, GLM and DeepSeek n=1).
 # 12-12: GPT-6.3 Astra is the current Astra (Ricardo 12-11: "change the leaderboard and the harness... to 6.3"); 6.2's
 # rows stay as history. It inherits no evidence (worker_models.escalation_astra moves only its two roles).
-OWNER_RANK = {'anthropic/claude-opus-5.5': 1, 'openai/gpt-6.3-astra': 2, 'openai/gpt-6.2-astra': 2, 'anthropic/claude-fable-5.2': 3,
-              'openai/gpt-6.2-sol': 4, 'anthropic/claude-sonnet-5.5': 5,
-              **{f'google/gemini-4-{m}{t}': r for m, r in (('neon', 1), ('argon', '6-7'), ('carbon', '6-7'), ('hydrogen', '—'))
+# 12-19 (Ricardo, 2-week Codex driver verdict + 214-session retro: 92.1% on n=1,431 human replies vs Opus 96.8% / Neon 99.6%):
+# Opus 5.5 & Neon stay tied #1; GPT-6.3 Astra demoted to #4 (bounded verification/PR/1-question checks only).
+OWNER_RANK = {'anthropic/claude-opus-5.5': 1, 'openai/gpt-6.2-astra': 2, 'anthropic/claude-fable-5.2': 3,
+              'openai/gpt-6.3-astra': 4, 'openai/gpt-6.2-sol': 5, 'anthropic/claude-sonnet-5.5': 6,
+              **{f'google/gemini-4-{m}{t}': r for m, r in (('neon', 1), ('argon', '7'), ('carbon', '7'), ('hydrogen', '—'))
                  for t in ('', '-low', '-medium', '-high')},
               'moonshotai/kimi-k3.1-pro': '—', 'z-ai/glm-5.3-flash': '—', 'deepseek/deepseek-v4.1-flash-1017': '—'}
-OWNER_RANK_DATE = '2026-11-28'
+OWNER_RANK_DATE = '2026-12-19'
 OWNER_RANK_LINE = ("Ricardo's own rank (" + OWNER_RANK_DATE + "): just use Opus 5.5 or Gemini 4 Neon. Opus 5.5 and Neon tied #1, "
-                   "Astra #2, Fable 5.2 #3, Sol #4, Sonnet 5.5 #5, Argon and Carbon #6-7; the rest are unranked.")
+                   "GPT-6.2 Astra #2 (legacy), Fable 5.2 #3, GPT-6.3 Astra #4 (demoted; bounded tasks only), Sol #5, Sonnet 5.5 #6, Argon and Carbon #7; the rest are unranked.")
 CODEX_LINE = ("Current Codex models (2026-12-12): GPT-6.3 Astra (gpt-6.3-astra) is the escalation reviewer (review, judge, audit) "
               "and the math expert (proof, math lanes); GPT-6.2 Sol stays the Codex default, and GPT-6.2 Astra keeps "
               "taste, design, ideation and biology. GPT-6.2 Astra's rows below are history for the roles 6.3 took over.")
@@ -670,6 +672,13 @@ def score(value):
     return str(round(value, 3))
 
 
+def snapshot_model(model, canonical):
+    """Keep the provider on Codex IDs that a fresh process cannot infer from a native name."""
+    if canonical.startswith('openai/') and not re.fullmatch(r'gpt-\d+(?:\.\d+)?-[a-z0-9.-]+', model):
+        return canonical
+    return model
+
+
 def snapshot_rows(path):
     """Read only the two public table schemas; never copy arbitrary page prose."""
     tables = {8: [], 7: [], 6: [], 5: [], 4: []}
@@ -685,7 +694,8 @@ def snapshot_rows(path):
         if role == 'Entry' or role in MODELS or canon(role):
             continue
         safe_cell(role); safe_cell(model)
-        if role not in ROLES or not canon(model):
+        canonical = canon(model)
+        if role not in ROLES or not canonical:
             raise ValueError('unknown public role or model in snapshot')
         dt.date.fromisoformat(cells[-1])
         if len(cells) in (7, 8):
@@ -712,6 +722,7 @@ def snapshot_rows(path):
                 raise ValueError('invalid cost per pass in snapshot')
         elif not re.fullmatch(r'[0-4](?:, [0-4])*', cells[2]):
             raise ValueError('invalid observation scores in snapshot')
+        cells[1] = snapshot_model(model, canonical)
         tables[len(cells)].append('| ' + ' | '.join(cells) + ' |')
     return tables
 
@@ -966,7 +977,8 @@ def public(data, path, observations=(), previous=None, days=30):
             if value is not None and (type(value) not in (int, float) or not math.isfinite(value) or value < 0):
                 raise ValueError('invalid cost per pass')
             cost = '{:.2f}% wk'.format(value) if value is not None else '-'
-            routing.append('| {} | {} | {} | {} | {} |'.format(role, model, i, cost, date))
+            routing.append('| {} | {} | {} | {} | {} |'.format(
+                role, snapshot_model(model, canon(model)), i, cost, date))
     if routing:
         lines += ['<details>', '<summary>Routing snapshots (positions are routing preferences)</summary>', '',
                   '| Role | Model | Routing order | Cost per pass | Date |', '|---|---|---:|---:|---|', *routing, '', '</details>', '']
@@ -986,7 +998,7 @@ def public(data, path, observations=(), previous=None, days=30):
         if type(value) is not int or value not in range(5):
             raise ValueError('invalid observation score')
         day = dt.date.fromisoformat(observation['date'][:10]).isoformat()
-        groups[(role, MODELS[canonical][1], day)].append(value)
+        groups[(role, snapshot_model(MODELS[canonical][1], canonical), day)].append(value)
     if groups or old[4]:
         lines += ['## Recorded observation scores', '',
                   'Historical 0–4 labels; these are not the pass rates above.', '',
@@ -1025,7 +1037,9 @@ def bootstrap(path):
         if role not in ROLES:
             raise ValueError('unknown role')
         if model.startswith('claude-') or model.startswith('gpt-') or '/' in model:
-            canon(model)
+            canonical = canon(model)
+            if '/' in model and canonical:
+                model = MODELS[canonical][1]
         dt.date.fromisoformat(date)
         dates.append(date)
         # The everyday table (7 columns 11-19, 8 with cost per pass from 11-20) is the routing; the older held-score table is history.

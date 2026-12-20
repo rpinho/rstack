@@ -17,9 +17,6 @@ When proposing concrete follow-up approvals or actions to the user:
 - **Never repeat an ask phrase after the user says `drop <phrase>`,** anywhere in the reply:
   neither as an ask line nor in prose. `drop <phrase>` is an exact instruction, not an ambiguous
   message; act on it without asking the user to confirm. The ✕ button sends it for them.
-- **Prune superseded asks.** When the user picks a direction that overrules an earlier ask, or
-  completes one option of a mutually exclusive choice, that ask is stale the moment it is
-  superseded. *(MCP only)* call `asks_dismiss` on it at once, so dead buttons never accumulate.
-  In the Claude Code mod the user's ✕ is the only way to remove one, so simply leaving a
-  superseded ask out of the next reply is what retires it: each reply carrying asks replaces the
-  list.
+- **Prune superseded asks.** When the user overrules an earlier ask or completes one of several
+  mutually exclusive choices, call `clear_asks` with the superseded phrases. The Claude Code mod
+  also cancels matching queued clicks. The MCP App preserves routed asks.

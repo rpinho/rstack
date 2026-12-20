@@ -7,6 +7,8 @@ import {
   dismissAsk,
   completeAsk,
   completeAllCurrent,
+  createPendingClicks,
+  matchSubmittedAsks,
   MAX_EARLIER,
 } from "./parser.mjs";
 
@@ -34,6 +36,30 @@ test("parses standard and inline-bolded ask lines, ignores code blocks, blockquo
 
   assert.equal(asks[2].phrase, "push release");
   assert.equal(asks[2].context, "tag v1.2.0");
+});
+
+test("clicked phrases are suppressed case-insensitively and can reappear at 120 seconds", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pending = createPendingClicks();
+  const merge = () => mergeAsks(createEmptyState(), [{ phrase: "Review" }], { isPending: pending.has });
+  assert.equal(pending.add("review"), true);
+  assert.equal(pending.add("REVIEW"), false);
+  t.mock.timers.tick(119_999);
+  assert.deepEqual(merge().current, []);
+  t.mock.timers.tick(1);
+  assert.equal(merge().current[0].phrase, "Review");
+  assert.equal(pending.add("Review"), true);
+});
+
+test("typed submissions match exact phrases and allowed suffixes without matching routed asks", () => {
+  const state = mergeAsks(createEmptyState(), [
+    { phrase: "confirm action" },
+    { phrase: "remote", routed: true },
+  ]);
+  for (const suffix of ["", " now", ", please", "http://example.com", "https://example.com"]) {
+    assert.deepEqual(matchSubmittedAsks(state, ` CONFIRM ACTION${suffix}\nremote `), ["confirm action"]);
+  }
+  assert.deepEqual(matchSubmittedAsks(state, "confirm actionable\nconfirm action!"), []);
 });
 
 test("state machine: multi-step same-turn merge, Earlier rotation, persistent dismiss, Send all skips routed", () => {

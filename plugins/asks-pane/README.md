@@ -49,21 +49,22 @@ mod, so `tsc -p` works only after one load.
 
 - `.claude-plugin/plugin.json`: manifest.
 - `hooks/hooks.json`: points at the module.
-- `hooks/register.tsx`: the whole mod (about 150 lines).
-- `types/index.d.ts`: its state contract (`asks`, `latestTurn`, `dropped`).
-- `tests/asks.test.tsx`: parser test.
+- `hooks/register.tsx`: parsing, streaming, and pane interaction.
+- `types/index.d.ts`: the pane and queue state.
+- `tests/asks.test.tsx`: parser, turn, and interaction regression tests.
 
 ## The agent-side contract
 
-`AGENTS.md` beside this file is the contract both implementations share: the exact ask line shape,
-one best action, `drop <phrase>` as an exact instruction, and when an ask is stale. It is the same
-file as `plugins/asks-panel/rules/AGENTS.md`; keep them in step. The pane only renders asks written
+`AGENTS.md` beside this file describes the shared ask line shape and when to retire an ask.
+The pane only renders asks written
 in that shape, so a session whose instructions do not carry the contract shows an empty pane even
 though the mod is working. If the pane looks broken, check the session's own rules first.
 
-## Known gap against the MCP App
+## During a turn
 
-The MCP App version (`plugins/asks-panel`) gives the agent `asks_dismiss`, so it can retire a
-superseded ask itself. This mod has no agent-side tool: only the user's ✕, or leaving the ask out
-of the next reply, removes one. Until that is closed, an ask that is superseded mid-turn can stay
-clickable after it stops being valid.
+Complete ask lines appear as the reply streams. Clicks while the model is busy wait in the pane
+until the session has been idle for 500 ms. Use **Fill box** to edit or submit a queued phrase
+manually, **✕ Cancel** to remove one queued click, or **Cancel all** to empty the queue.
+
+The assistant can call `clear_asks` with an array of resolved phrases, matched case-insensitively.
+Omitting the array clears all visible asks and queued clicks.

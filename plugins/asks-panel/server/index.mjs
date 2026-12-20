@@ -11,15 +11,17 @@ import {
   sanitizeState,
   mergeAsks,
   dismissAsk,
-  completeAsk,
-  completeAllCurrent,
   clearAllAsks,
+  clearLocalAsks,
+  createPendingClicks,
+  matchSubmittedAsks,
 } from "./parser.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, "..");
 const APP_URI = "ui://asks/panel.html";
 const APP_MIME = "text/html;profile=mcp-app";
+const pendingClicked = createPendingClicks();
 
 // Parse --data-dir=... argument (from ${PLUGIN_DATA})
 function getDataDir() {
@@ -184,7 +186,10 @@ server.registerTool(
   async ({ text, asks, newTurn }) => {
     const parsed = text ? parseAsksFromText(text) : [];
     const combined = [...parsed, ...(asks || [])];
-    const next = mergeAsks(loadState(), combined, { newTurn: newTurn ?? true });
+    const next = mergeAsks(loadState(), combined, {
+      newTurn: newTurn ?? true,
+      isPending: pendingClicked.has,
+    });
     saveState(next);
     return {
       content: [{ type: "text", text: formatPlainSummary(next) }],
@@ -192,6 +197,51 @@ server.registerTool(
     };
   }
 );
+
+server.registerTool(
+  "clear_asks",
+  {
+    title: "Clear Resolved Asks",
+    description: "Clear resolved local asks by exact phrase (case-insensitive), or all local asks if omitted. Keeps routed asks.",
+    inputSchema: { phrases: z.array(z.string()).optional() },
+    _meta: PUSH_META,
+  },
+  async ({ phrases }) => {
+    const next = clearLocalAsks(loadState(), phrases);
+    saveState(next);
+    return {
+      content: [{ type: "text", text: formatPlainSummary(next) }],
+      structuredContent: next,
+    };
+  }
+);
+
+server.registerTool(
+  "asks_prompt_submitted",
+  {
+    title: "Match Submitted Prompt",
+    description: "Apply text the user has already submitted to the panel's local asks.",
+    inputSchema: { text: z.string() },
+    _meta: PUSH_META,
+  },
+  async ({ text }) => {
+    const state = loadState();
+    const phrases = matchSubmittedAsks(state, text);
+    const next = completeLocalAsks(state, phrases);
+    return {
+      content: [{ type: "text", text: formatPlainSummary(next) }],
+      structuredContent: next,
+    };
+  }
+);
+
+function completeLocalAsks(state, phrases) {
+  if (phrases.length === 0) return state;
+  const next = clearLocalAsks(state, phrases);
+  saveState(next);
+  for (const phrase of phrases) pendingClicked.add(phrase);
+  return next;
+}
 
 // 4. Plain-text list for headless clients / model inspection
 server.registerTool(
@@ -253,20 +303,28 @@ server.registerTool(
   "asks_complete",
   {
     title: "Complete Ask",
-    description: "App-only: clear one ask phrase (or all non-routed current asks) after submission.",
+    description: "App-only: claim open local asks before submitting them to chat.",
     inputSchema: {
       phrase: z.string().optional(),
       allCurrent: z.boolean().optional(),
+      phrases: z.array(z.string()).optional(),
     },
     _meta: APP_ONLY_META,
   },
-  async ({ phrase, allCurrent }) => {
+  async ({ phrase, allCurrent, phrases }) => {
     const prev = loadState();
-    const next = allCurrent ? completeAllCurrent(prev) : completeAsk(prev, phrase || "");
-    saveState(next);
+    const candidates = allCurrent ? prev.current : [...prev.current, ...prev.earlier];
+    const requested = phrases ?? (allCurrent ? candidates.map((ask) => ask.phrase) : phrase === undefined ? [] : [phrase]);
+    const open = new Map(candidates.filter((ask) => !ask.routed).map((ask) => [ask.phrase.toLowerCase(), ask.phrase]));
+    const alreadyQueued = requested.some(pendingClicked.has);
+    const accepted = [];
+    for (const key of new Set(requested.map((item) => item.toLowerCase()))) {
+      if (open.has(key) && !pendingClicked.has(key)) accepted.push(open.get(key));
+    }
+    const next = completeLocalAsks(prev, accepted);
     return {
       content: [{ type: "text", text: formatPlainSummary(next) }],
-      structuredContent: next,
+      structuredContent: { ...next, accepted, alreadyQueued },
     };
   }
 );

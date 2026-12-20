@@ -3,8 +3,10 @@ import {
   applyDocumentTheme,
   applyHostStyleVariables,
 } from "@modelcontextprotocol/ext-apps";
+import { createPendingClicks } from "../server/parser.mjs";
 
 const app = new App({ name: "Asks", version: "1.0.0" }, {});
+const pendingClicked = createPendingClicks();
 
 let state = { current: [], earlier: [], dropped: [] };
 let earlierOpen = true;
@@ -48,10 +50,11 @@ async function submitToChat(text) {
     showToast(`Copied "${text}" (open in a chat side pane for 1-click send)`);
     return false;
   }
-  await app.sendMessage({
+  const result = await app.sendMessage({
     role: "user",
     content: [{ type: "text", text }],
   });
+  if (result?.isError) throw new Error("The host rejected the message");
   return true;
 }
 
@@ -62,17 +65,7 @@ async function handleAskClick(ask) {
     showToast(`Copied "${ask.phrase}" — paste in ${dest}`, true);
     return;
   }
-  try {
-    const res = await app.callServerTool({
-      name: "asks_complete",
-      arguments: { phrase: ask.phrase },
-    });
-    if (res?.structuredContent) state = res.structuredContent;
-    render();
-    await submitToChat(ask.phrase);
-  } catch (err) {
-    showToast(`Error: ${err?.message || err}`, true);
-  }
+  await sendAsks([ask]);
 }
 
 async function handleDismiss(ask, ev) {
@@ -100,20 +93,39 @@ async function handleCopy(ask, ev) {
   showToast(`Copied "${ask.phrase}"`);
 }
 
-async function handleSendAll() {
-  const sendable = (state.current || []).filter((a) => !a.routed);
-  if (sendable.length === 0) return;
-  const combined = sendable.map((a) => a.phrase).join("\n");
+async function sendAsks(asks) {
+  if (!canSendMessage) {
+    await submitToChat(asks.map((ask) => ask.phrase).join("\n"));
+    return;
+  }
+  const phrases = asks.map((ask) => ask.phrase).filter(pendingClicked.add);
+  if (phrases.length === 0) {
+    showToast("Already queued");
+    return;
+  }
+  render();
+  let claimed = false;
   try {
     const res = await app.callServerTool({
       name: "asks_complete",
-      arguments: { allCurrent: true },
+      arguments: { phrases },
     });
-    if (res?.structuredContent) state = res.structuredContent;
+    if (res?.isError || !res?.structuredContent) throw new Error("Could not claim asks");
+    state = res.structuredContent;
+    claimed = true;
     render();
-    await submitToChat(combined);
+    const { accepted, alreadyQueued } = res.structuredContent;
+    if (accepted.length > 0) {
+      await submitToChat(accepted.join("\n"));
+    } else {
+      showToast(alreadyQueued ? "Already queued" : "Asks are no longer open");
+    }
   } catch (err) {
-    showToast(`Send all failed: ${err?.message || err}`, true);
+    if (!claimed) {
+      for (const phrase of phrases) pendingClicked.delete(phrase);
+      render();
+    }
+    showToast(`Send failed: ${err?.message || err}`, true);
   }
 }
 
@@ -195,8 +207,9 @@ function render() {
   if (!root) return;
   root.innerHTML = "";
 
-  const current = state.current || [];
-  const earlier = state.earlier || [];
+  const visible = (ask) => ask.routed || !pendingClicked.has(ask.phrase);
+  const current = (state.current || []).filter(visible);
+  const earlier = (state.earlier || []).filter(visible);
   const sendableCount = current.filter((a) => !a.routed).length;
   const totalCount = current.length + earlier.length;
 
@@ -223,7 +236,7 @@ function render() {
     sendAllBtn.textContent = canSendMessage
       ? `Send all (${sendableCount})`
       : `Copy all (${sendableCount})`;
-    sendAllBtn.addEventListener("click", handleSendAll);
+    sendAllBtn.addEventListener("click", () => sendAsks(current.filter((ask) => !ask.routed)));
     hdrActions.appendChild(sendAllBtn);
   }
 
