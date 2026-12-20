@@ -32,16 +32,17 @@ MIN_N, MIN_DAYS, SEED_RATE, LIFT_N, SETTLE_DAYS, Z = 5, 2, 0.75, 20, 14, 1.96
 # '—' marks a model he left unranked (Kimi retired here, Hydrogen too low at 30.3%, GLM and DeepSeek n=1).
 # 12-12: GPT-6.3 Astra is the current Astra (Ricardo 12-11: "change the leaderboard and the harness... to 6.3"); 6.2's
 # rows stay as history. It inherits no evidence (worker_models.escalation_astra moves only its two roles).
-# 12-19 (Ricardo, 2-week Codex driver verdict + 214-session retro: 92.1% on n=1,431 human replies vs Opus 96.8% / Neon 99.6%):
-# Opus 5.5 & Neon stay tied #1; GPT-6.3 Astra demoted to #4 (bounded verification/PR/1-question checks only).
-OWNER_RANK = {'anthropic/claude-opus-5.5': 1, 'openai/gpt-6.2-astra': 2, 'anthropic/claude-fable-5.2': 3,
-              'openai/gpt-6.3-astra': 4, 'openai/gpt-6.2-sol': 5, 'anthropic/claude-sonnet-5.5': 6,
+# 12-20 (Ricardo): Gemini 4 Neon promoted to sole #1 (daily driver & orchestrator), Claude Opus 5.5 #2,
+# GPT-6.3 Astra #3 (supervised reviews/math/UI/grunt work — better cost/utility than Fable), Claude Fable 5.2 #4 (escalation only).
+OWNER_RANK = {'anthropic/claude-opus-5.5': 2, 'openai/gpt-6.2-astra': 3, 'openai/gpt-6.3-astra': 3,
+              'anthropic/claude-fable-5.2': 4, 'openai/gpt-6.2-sol': 5, 'anthropic/claude-sonnet-5.5': 6,
               **{f'google/gemini-4-{m}{t}': r for m, r in (('neon', 1), ('argon', '7'), ('carbon', '7'), ('hydrogen', '—'))
                  for t in ('', '-low', '-medium', '-high')},
               'moonshotai/kimi-k3.1-pro': '—', 'z-ai/glm-5.3-flash': '—', 'deepseek/deepseek-v4.1-flash-1017': '—'}
-OWNER_RANK_DATE = '2026-12-19'
-OWNER_RANK_LINE = ("Ricardo's own rank (" + OWNER_RANK_DATE + "): just use Opus 5.5 or Gemini 4 Neon. Opus 5.5 and Neon tied #1, "
-                   "GPT-6.2 Astra #2 (legacy), Fable 5.2 #3, GPT-6.3 Astra #4 (demoted; bounded tasks only), Sol #5, Sonnet 5.5 #6, Argon and Carbon #7; the rest are unranked.")
+OWNER_RANK_DATE = '2026-12-20'
+OWNER_RANK_LINE = ("Ricardo's own rank (" + OWNER_RANK_DATE + "): Gemini 4 Neon #1 (daily driver & orchestrator), "
+                   "Claude Opus 5.5 #2, GPT-6.3 Astra #3 (supervised reviews/math/UI/grunt work), Claude Fable 5.2 #4 (escalation only — too expensive), "
+                   "GPT-6.2 Sol #5, Claude Sonnet 5.5 #6, Argon and Carbon #7; the rest are unranked.")
 CODEX_LINE = ("Current Codex models (2026-12-12): GPT-6.3 Astra (gpt-6.3-astra) is the escalation reviewer (review, judge, audit) "
               "and the math expert (proof, math lanes); GPT-6.2 Sol stays the Codex default, and GPT-6.2 Astra keeps "
               "taste, design, ideation and biology. GPT-6.2 Astra's rows below are history for the roles 6.3 took over.")
