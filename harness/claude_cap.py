@@ -43,7 +43,7 @@ except ImportError:
 CEILING = 80.0
 WARN = 70.0
 PACE_OFF = 100.0
-SONNET = 'claude-sonnet-5-5'
+SONNET = 'claude-sonnet-5-6'
 LOW_JUDGMENT = ('mechanical', 'batch', 'cheap')   # roles where Sonnet is the preferred Claude model
 WEEK_H = 168.0
 _DEADLINE_UNSET = object()
@@ -413,7 +413,7 @@ def decide(model, lane, role, sonnet_ok, allowance, now=None, pinned=False, proj
     # the leaderboard's pick (an explicit --model or spec pin is the operator's own choice).
     if is_opus(model) and role in LOW_JUDGMENT and sonnet_ok and not (pinned or deadline):
         out['model'] = model = SONNET
-        notes.append('claude Sonnet 5.5 preferred for the {} role'.format(role))
+        notes.append('claude Sonnet 5.6 preferred for the {} role'.format(role))
     weekly = allowance.claude_weekly(now) if allowance else None
     if not weekly:
         out['pressure'] = 'unknown'
@@ -454,7 +454,7 @@ def decide(model, lane, role, sonnet_ok, allowance, now=None, pinned=False, proj
             return out
         if is_opus(model) and sonnet_ok and not pinned:
             out['model'] = model = SONNET
-            notes.append(line + '; Opus downshifted to Sonnet 5.5')
+            notes.append(line + '; Opus downshifted to Sonnet 5.6')
         else:
             notes.append(line + '; already Sonnet')
     # 11-23: the straight-line budget. Ahead of it, unpinned work waits off Claude until the line catches up.
@@ -474,7 +474,7 @@ def decide(model, lane, role, sonnet_ok, allowance, now=None, pinned=False, proj
         allowed = share.get('models')
         if allowed and not any(a in model for a in allowed) and sonnet_ok and any(a == 'sonnet' for a in allowed):
             out['model'] = model = SONNET
-            notes.append('lane {} share allows {}: moved to Sonnet 5.5'.format(lane, '/'.join(allowed)))
+            notes.append('lane {} share allows {}: moved to Sonnet 5.6'.format(lane, '/'.join(allowed)))
         cap = share.get('max_week_percent')
         if isinstance(cap, (int, float)):
             since = float(resets) - WEEK_H * 3600 if resets else now - WEEK_H * 3600

@@ -34,15 +34,15 @@ MIN_N, MIN_DAYS, SEED_RATE, LIFT_N, SETTLE_DAYS, Z = 5, 2, 0.75, 20, 14, 1.96
 # rows stay as history. It inherits no evidence (worker_models.escalation_astra moves only its two roles).
 # 12-20 (Ricardo): Gemini 4 Neon promoted to sole #1 (daily driver & orchestrator), Claude Opus 5.5 #2,
 # GPT-6.3 Astra #3 (supervised reviews/math/UI/grunt work — better cost/utility than Fable), Claude Fable 5.2 #4 (escalation only).
-OWNER_RANK = {'anthropic/claude-opus-5.5': 2, 'openai/gpt-6.2-astra': 3, 'openai/gpt-6.3-astra': 3,
-              'anthropic/claude-fable-5.2': 4, 'openai/gpt-6.2-sol': 5, 'anthropic/claude-sonnet-5.5': 6,
+OWNER_RANK = {'anthropic/claude-opus-5.6': 2, 'anthropic/claude-opus-5.5': 2, 'openai/gpt-6.2-astra': 3, 'openai/gpt-6.3-astra': 3,
+              'anthropic/claude-fable-5.2': 4, 'openai/gpt-6.2-sol': 5, 'anthropic/claude-sonnet-5.6': 6, 'anthropic/claude-sonnet-5.5': 6,
               **{f'google/gemini-4-{m}{t}': r for m, r in (('neon', 1), ('argon', '7'), ('carbon', '7'), ('hydrogen', '—'))
                  for t in ('', '-low', '-medium', '-high')},
               'moonshotai/kimi-k3.1-pro': '—', 'z-ai/glm-5.3-flash': '—', 'deepseek/deepseek-v4.1-flash-1017': '—'}
-OWNER_RANK_DATE = '2026-12-20'
+OWNER_RANK_DATE = '2026-12-21'
 OWNER_RANK_LINE = ("Ricardo's own rank (" + OWNER_RANK_DATE + "): Gemini 4 Neon #1 (daily driver & orchestrator), "
-                   "Claude Opus 5.5 #2, GPT-6.3 Astra #3 (supervised reviews/math/UI/grunt work), Claude Fable 5.2 #4 (escalation only — too expensive), "
-                   "GPT-6.2 Sol #5, Claude Sonnet 5.5 #6, Argon and Carbon #7; the rest are unranked.")
+                   "Claude Opus 5.6 #2, GPT-6.3 Astra #3 (supervised reviews/math/UI/grunt work), Claude Fable 5.2 #4 (escalation only — too expensive), "
+                   "GPT-6.2 Sol #5, Claude Sonnet 5.6 #6 (routing tasks to test against Opus), Argon and Carbon #7; the rest are unranked.")
 CODEX_LINE = ("Current Codex models (2026-12-12): GPT-6.3 Astra (gpt-6.3-astra) is the escalation reviewer (review, judge, audit) "
               "and the math expert (proof, math lanes); GPT-6.2 Sol stays the Codex default, and GPT-6.2 Astra keeps "
               "taste, design, ideation and biology. GPT-6.2 Astra's rows below are history for the roles 6.3 took over.")
@@ -62,18 +62,19 @@ import score_verdicts
 
 # 11-19 Ricardo: "No pay-as-you-go. Do NOT top up OpenRouter." Every seed is a subscription route
 # (claude -p, codex exec, agy); the OpenRouter seeds (DeepSeek, GLM, Kimi) are history-only below.
-SEED = {'taste': ['anthropic/claude-opus-5.5', 'anthropic/claude-fable-5.2'],
- 'review': ['anthropic/claude-opus-5.5',
+SEED = {'taste': ['anthropic/claude-opus-5.6', 'anthropic/claude-fable-5.2'],
+ 'review': ['anthropic/claude-opus-5.6',
             'openai/gpt-6.2-astra',
             'anthropic/claude-fable-5.2',
+            'anthropic/claude-sonnet-5.6',
             'openai/gpt-6.2-sol'],
- 'mechanical': ['openai/gpt-6.2-sol', 'anthropic/claude-sonnet-5.5'],
- 'builder': ['anthropic/claude-opus-5.5', 'openai/gpt-6.2-sol'],
+ 'mechanical': ['openai/gpt-6.2-sol', 'anthropic/claude-sonnet-5.6'],
+ 'builder': ['anthropic/claude-opus-5.6', 'anthropic/claude-sonnet-5.6', 'openai/gpt-6.2-sol'],
  'cheap': ['openai/gpt-6-luna', 'anthropic/claude-haiku-5.5'],
- 'biology': ['anthropic/claude-opus-5.5', 'openai/gpt-6.2-astra'],
- 'batch': ['openai/gpt-6.2-sol', 'anthropic/claude-sonnet-5.5'],
- 'writing': ['anthropic/claude-opus-5.5'],
- 'ideation': ['anthropic/claude-opus-5.5', 'openai/gpt-6.2-astra']}
+ 'biology': ['anthropic/claude-opus-5.6', 'openai/gpt-6.2-astra'],
+ 'batch': ['openai/gpt-6.2-sol', 'anthropic/claude-sonnet-5.6'],
+ 'writing': ['anthropic/claude-opus-5.6'],
+ 'ideation': ['anthropic/claude-opus-5.6', 'openai/gpt-6.2-astra']}
 
 FIELD_ROLE = {'scientific-verification': 'mechanical',
  'independent-review': 'review',

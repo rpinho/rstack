@@ -5,9 +5,8 @@ Canonical keys retain provider and explicit effort; native CLI spellings are ali
 import re
 
 MODELS = {'anthropic/claude-opus-5.5': ('claude', 'claude-opus-5-5'),
- # 12-21: Opus 5.6 and Sonnet 5.6 launched and are the Claude Code defaults (~/.claude/settings.json).
- # Registered so their rows canonicalize and route; they are NOT ranked and inherit no evidence (no INHERITS
- # pair), and the owner's defaults below (CS_DEFAULT_MODEL, TASTE_FALLBACK, bare 'opus') still point at 5.5.
+ # 12-21 (Ricardo): Opus 5.6 and Sonnet 5.6 are the active Claude defaults and replace 5.5 via INHERITS
+ # so 5.5 stays in history (SUPERSEDED, never routed) while 5.6 inherits 5.5's everyday rank until its own n catches up.
  'anthropic/claude-opus-5.6': ('claude', 'claude-opus-5-6'),
  'anthropic/claude-fable-5.1': ('claude', 'claude-fable-5-1'),
  'anthropic/claude-fable-5.2': ('claude', 'claude-fable-5-2'),
@@ -54,7 +53,12 @@ MODELS = {'anthropic/claude-opus-5.5': ('claude', 'claude-opus-5-5'),
 # 12-12: gpt-6.3-astra is deliberately NOT a successor of 6.2 Astra here: a pair would retarget every Astra request.
 # Ricardo (12-11): "Astra is the escalator reviewer and also the math expert"; his other Astra roles stay on 6.2
 # (worker_models.ASTRA, ASTRA_PREV).
-INHERITS = {'openai/gpt-6.2-sol': 'openai/gpt-6.1-sol', 'openai/gpt-6.2-astra': 'openai/gpt-6-astra'}
+INHERITS = {
+    'openai/gpt-6.2-sol': 'openai/gpt-6.1-sol',
+    'openai/gpt-6.2-astra': 'openai/gpt-6-astra',
+    'anthropic/claude-opus-5.6': 'anthropic/claude-opus-5.5',
+    'anthropic/claude-sonnet-5.6': 'anthropic/claude-sonnet-5.5',
+}
 SUPERSEDED = {old: new for new, old in INHERITS.items()}
 
 # bare 'opus': family-alert-watch rows, 11-10..16; 'claude-opus-5': one laptop grades-feed row, 10-28

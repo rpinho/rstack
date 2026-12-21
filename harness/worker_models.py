@@ -50,7 +50,7 @@ JUDGMENT_JOB = re.compile(
 # 11-19 Ricardo: agy serves Opus 5.5 and Sonnet 5.5 on a quota apart from the Claude Max weekly limit, to be
 # used as overflow when that limit is tight. Explicit, never silent: only above RH_CLAUDE_OVERFLOW_PERCENT
 # (unset = off), read from the allowance reader, and the receipt and the log both say so.
-AGY_CLAUDE = {'claude-opus-5-5', 'claude-sonnet-5-5'}
+AGY_CLAUDE = {'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5'}
 
 
 def claude_overflow(executor, model):
@@ -295,8 +295,8 @@ def producer_families(made_by='', workdir='', lane_dir=''):
 # "executor claude: headroom 100% / 63h to reset vs codex 43% / 98h". RH_HEADROOM_ROUTING=0 turns it off.
 # agy publishes no figure, so it is never the default; it stays the 85% Claude brake (claude_overflow).
 PROVIDER_DEFAULT = {
-    'claude': {'batch': 'claude-sonnet-5-5', 'mechanical': 'claude-sonnet-5-5', 'cheap': 'claude-sonnet-5-5',
-               '*': 'claude-opus-5-5'},
+    'claude': {'batch': 'claude-sonnet-5-6', 'mechanical': 'claude-sonnet-5-6', 'cheap': 'claude-sonnet-5-6',
+               '*': 'claude-opus-5-6'},
     'codex': {'review': ASTRA, 'judge': ASTRA, 'audit': ASTRA, 'taste': ASTRA_PREV,
               'design': ASTRA_PREV, 'ideation': ASTRA_PREV, '*': 'gpt-6.2-sol'}}
 def provider_default(provider, role, data):

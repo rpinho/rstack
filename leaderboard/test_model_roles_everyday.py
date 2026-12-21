@@ -15,14 +15,14 @@ def ev(**models):
 
 
 def test_models_with_everyday_data_rank_above_every_n_under_5_model_by_their_rate():
-    sol, opus, terra = 'openai/gpt-6.2-sol', 'anthropic/claude-opus-5.5', 'openai/gpt-6.1-terra'
+    sol, opus, terra = 'openai/gpt-6.2-sol', 'anthropic/claude-opus-5.6', 'openai/gpt-6.1-terra'
     order, _ = mr.rank('batch', ev(**{sol: (4, 4), opus: (100, 91), terra: (20, 12)}))
     # Opus and Terra have data (n>=5) and lead, best rate first; Sol, the first seed, has n<5 and follows.
     assert order[:3] == [opus, terra, sol]
 
 
 def test_a_perfect_n_under_5_record_does_not_outrank_a_weaker_record_with_data():
-    sol, sonnet = 'openai/gpt-6.2-sol', 'anthropic/claude-sonnet-5.5'
+    sol, sonnet = 'openai/gpt-6.2-sol', 'anthropic/claude-sonnet-5.6'
     order, _ = mr.rank('batch', ev(**{sol: (4, 4), sonnet: (5, 2)}))
     assert order.index(sonnet) < order.index(sol)
 
@@ -38,20 +38,20 @@ def test_bench_rows_never_rank_and_show_in_the_footnote(tmp_path, monkeypatch):
     rows = [mr.obs('receipt-review', 'plant-%d' % i, flash, 'batch', 'held', '2026-11-19', ['fixture'], 'plants')
             for i in range(8)]
     rows = [dict(r, source='receipt-review') for r in rows]
-    rows += [mr.obs('receipt-result', 'job-%d' % i, 'anthropic/claude-opus-5.5', 'batch',
+    rows += [mr.obs('receipt-result', 'job-%d' % i, 'anthropic/claude-opus-5.6', 'batch',
                     'held' if i < 5 else 'partial', '2026-11-19', ['fixture'], 'everyday') for i in range(6)]
     ledger.write_text(''.join(json.dumps(r) + '\n' for r in rows))
     monkeypatch.setattr(mr, 'LEDGER', ledger)
     monkeypatch.delenv('RH_LAUNCH_RECEIPTS', raising=False)
     assert flash not in mr.evidence()['batch'] and mr.bench_evidence()['batch'][flash]['n'] == 8
     data = mr.recompute(write=False)
-    assert data['roles']['batch'][0] == 'claude-opus-5-5'
-    assert data['evidence']['batch']['claude-opus-5-5']['rate'] == round(5.5 / 6, 3)  # a partial counts half
+    assert data['roles']['batch'][0] == 'claude-opus-5-6'
+    assert data['evidence']['batch']['claude-opus-5-6']['rate'] == round(5.5 / 6, 3)  # a partial counts half
     page = tmp_path / 'LEADERBOARD.md'
     mr.public(data, page)
     text = page.read_text()
     assert '| Model | Rank (Ricardo: taste + cost) |' in text
-    assert '| batch | claude-opus-5-5 | 1 | - |' in text  # unchanged routing
+    assert '| batch | claude-opus-5-6 | 1 | - |' in text  # unchanged routing
     assert 'gemini-3.8-flash-low / batch 1.0 (n=8)' in text
     assert '| Bench passed |' not in text
 

@@ -48,7 +48,7 @@ from paper_search import arxiv_search_query
 ROOT = Path(__file__).resolve().parent
 # Standalone callers can choose a lane-specific science model in INTAKE.toml.
 # cs.py hard-coded claude-opus-5 until then, which is why so many sessions ran on it.
-CS_DEFAULT_MODEL = 'claude-opus-5-5'
+CS_DEFAULT_MODEL = 'claude-opus-5-6'
 CS_ALTERNATE_MODEL = 'claude-opus-4-6'
 CS_BANNED_MODELS = {'claude-opus-5'}
 CS_MODEL_RULE_MS = 1793387000000  # sessions before this are history, not violations
@@ -59,7 +59,7 @@ STOP_PATTERNS = (r'no ideas', r'out of ideas', r'recommend stopping', r'we could
 STATUSES = {'new', 'testing', 'closed', 'shipped'}
 # Promote and close are taste calls (is it new, is it worth testing, is it dead), so they record who decided,
 # and only these may decide. Sol may close an idea only mechanically: a result file showing the frozen bar failed.
-TASTE_FALLBACK = ('claude-opus-5-5', 'claude-fable', 'claude-science')
+TASTE_FALLBACK = ('claude-opus-5-6', 'claude-opus-5-5', 'claude-fable', 'claude-science')
 ROLES_FILE = settings.path('RH_ROLES_FILE', Path('.runtime/roles.json'))
 
 
@@ -81,7 +81,7 @@ TASTE_RULE_FROM = '2026-11-02T13:30:00'
 
 def taste_error(decided_by):
     if not decided_by:
-        return ('who decided? pass --decided-by (claude-opus-5-5, claude-fable-5-2 or claude-science:<frame url>); '
+        return ('who decided? pass --decided-by (claude-opus-5-6, claude-fable-5-2 or claude-science:<frame url>); '
                 'GPT-6.1 Sol does mechanical checks only (role policy)')
     if not decided_by.startswith(taste_models()):
         return 'decided_by={!r}: novelty and worth calls need a top taste model ({}), not {}'.format(

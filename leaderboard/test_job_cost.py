@@ -95,7 +95,7 @@ def test_retracted_grades_and_other_weekly_windows_do_not_count(tmp_path):
 
 
 def test_cost_only_breaks_ties_and_never_outranks_a_better_record():
-    opus, sonnet, terra = 'anthropic/claude-opus-5.5', 'anthropic/claude-sonnet-5.5', 'openai/gpt-6.1-terra'
+    opus, sonnet, terra = 'anthropic/claude-opus-5.6', 'anthropic/claude-sonnet-5.6', 'openai/gpt-6.1-terra'
     ev = {'batch': {m: dict(n=10, k=k, days={'a', 'b'}) for m, k in ((opus, 8), (sonnet, 8), (terra, 9))}}
     assert mr.rank('batch', ev, {opus: 0.5, sonnet: 2.0})[0][:3] == [terra, opus, sonnet]   # tie: cheaper first
     assert mr.rank('batch', ev, {sonnet: 0.5, opus: 2.0})[0][:3] == [terra, sonnet, opus]

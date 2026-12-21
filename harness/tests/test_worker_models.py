@@ -360,7 +360,7 @@ def test_an_agy_route_is_selected_for_gemini_on_its_own_executor(tmp_path):
 
 
 def judgment_roles(path):
-    ranked = ['claude-opus-5-5', 'gpt-6-astra', 'claude-fable-5-2', 'gpt-6.1-sol']
+    ranked = ['claude-opus-5-6', 'gpt-6-astra', 'claude-fable-5-2', 'gpt-6.1-sol']
     routes = {m: {'cli': 'claude' if m.startswith('claude') else 'codex',
                   'canonical': ('anthropic/' if m.startswith('claude') else 'openai/') + m}
               for m in ranked + ['claude-sonnet-5']}
@@ -373,7 +373,7 @@ def judgment_roles(path):
 def test_judgment_pin_without_a_reason_refuses_and_names_pick(tmp_path, role):
     # 11-20: any non-empty reason pins a judgment role; a blank one still refuses, naming the pick.
     path = judgment_roles(tmp_path / 'roles.json')
-    with pytest.raises(ValueError, match=role + '.*leaderboard picks claude-opus-5-5'):
+    with pytest.raises(ValueError, match=role + '.*leaderboard picks claude-opus-5-6'):
         wm.select(role, 'codex', 'claude-sonnet-5', '  ', path, made_by='gpt-6.1-sol')
     assert not (tmp_path / 'model-overrides.jsonl').exists()
 
@@ -384,8 +384,8 @@ def test_review_requires_maker_and_uses_first_other_family(tmp_path, role):
     with pytest.raises(ValueError, match='requires --made-by'):
         wm.select(role, 'codex', path=path)
     got = wm.select(role, 'codex', path=path, made_by='gpt-6.1-sol')
-    assert (got['model'], got['executor']) == ('claude-opus-5-5', 'claude')
-    got = wm.select(role, 'claude', path=path, made_by='claude-opus-5-5')
+    assert (got['model'], got['executor']) == ('claude-opus-5-6', 'claude')
+    got = wm.select(role, 'claude', path=path, made_by='claude-opus-5-6')
     assert (got['model'], got['executor']) == ('gpt-6.2-astra', 'codex')
 
 
@@ -393,7 +393,7 @@ def test_judgment_own_row_and_exclusions_are_respected(tmp_path):
     path = judgment_roles(tmp_path / 'roles.json')
     data = json.loads(path.read_text())
     data['roles']['judge'] = ['claude-fable-5-2']
-    data['overrides'] = {'review': {'exclude': ['anthropic/claude-opus-5-5']}}
+    data['overrides'] = {'review': {'exclude': ['anthropic/claude-opus-5-6']}}
     path.write_text(json.dumps(data))
     assert wm.select('judge', 'codex', path=path, made_by='gpt-6.1-sol')['model'] == 'claude-fable-5-2'
     assert wm.select('audit', 'codex', path=path, made_by='gpt-6.1-sol')['model'] == 'claude-fable-5-2'
@@ -434,7 +434,7 @@ def test_review_pin_with_an_override_is_selected_and_logged(tmp_path, monkeypatc
 
 def test_review_pin_refusal_names_pick_even_without_maker(tmp_path):
     path = judgment_roles(tmp_path / 'roles.json')
-    with pytest.raises(ValueError, match='review.*leaderboard picks claude-opus-5-5'):
+    with pytest.raises(ValueError, match='review.*leaderboard picks claude-opus-5-6'):
         wm.select('review', 'codex', 'claude-sonnet-5', ' ', path)  # a blank override still refuses
 
 
@@ -448,7 +448,7 @@ def test_judgment_batch_names_use_review_rules(tmp_path, job):
     with pytest.raises(ValueError, match='job name .*judgment job.*--role review --made-by MODEL'):
         wm.select('batch', 'codex', path=path, job=job)
     got = wm.select('batch', 'codex', path=path, job=job, made_by='gpt-6.1-sol')
-    assert (got['role'], got['model'], got['executor']) == ('review', 'claude-opus-5-5', 'claude')
+    assert (got['role'], got['model'], got['executor']) == ('review', 'claude-opus-5-6', 'claude')
 
 
 @pytest.mark.parametrize('reason', ['ordinary reason', 'different-model-independent-checker'])
@@ -496,7 +496,7 @@ def test_inferred_review_also_refuses_models_in_spec(fake_home):
     fake_claude(fake_home)
     result = run_launcher(fake_home, '--made-by', 'gpt-6.1-sol', job=job)
     assert result.returncode == 0, result.stderr       # RULE #1: warned, and the leaderboard pick runs
-    assert 'claude-opus-5-5' in json.loads(Path(env['FAKE_CALL']).read_text())
+    assert 'claude-opus-5-6' in json.loads(Path(env['FAKE_CALL']).read_text())
 
 
 @pytest.mark.parametrize('name', ['sonnet', 'OPUS', 'gpt-6-astra', 'claude-fable-5-2', 'deepseek',
@@ -508,11 +508,11 @@ def test_judgment_spec_names_are_refused_before_executor(fake_home, name):
     fake_claude(fake_home)
     result = run_launcher(fake_home, '--role', 'review', '--made-by', 'gpt-6.1-sol')
     assert result.returncode == 0, result.stderr       # RULE #1: warned, and the leaderboard pick runs
-    assert 'claude-opus-5-5' in json.loads(Path(env['FAKE_CALL']).read_text())
+    assert 'claude-opus-5-6' in json.loads(Path(env['FAKE_CALL']).read_text())
 
 
-@pytest.mark.parametrize('made_by,expected', [('gpt-6.1-sol', 'claude-opus-5-5'),
-                                               ('claude-opus-5-5', 'gpt-6.2-astra')])
+@pytest.mark.parametrize('made_by,expected', [('gpt-6.1-sol', 'claude-opus-5-6'),
+                                               ('claude-opus-5-6', 'gpt-6.2-astra')])
 @pytest.mark.parametrize('job,role_args', [('fixture-job', ['--role', 'review']),
                                          ('math_c38ref_1104', ['--role', 'review']),
                                          ('math_c38ref_1104', [])])
@@ -570,8 +570,8 @@ def overflow_setup(tmp_path, monkeypatch, percent, limit='85'):
     else:
         monkeypatch.setenv('RH_CLAUDE_OVERFLOW_PERCENT', limit)
     p = tmp_path / 'roles.json'
-    p.write_text(json.dumps({'roles': {'batch': ['claude-opus-5-5'], 'cheap': ['claude-haiku-5-5']},
-                             'routes': {'claude-opus-5-5': {'cli': 'claude', 'canonical': 'anthropic/claude-opus-5.5'},
+    p.write_text(json.dumps({'roles': {'batch': ['claude-opus-5-6'], 'cheap': ['claude-haiku-5-5']},
+                             'routes': {'claude-opus-5-6': {'cli': 'claude', 'canonical': 'anthropic/claude-opus-5.6'},
                                         'claude-haiku-5-5': {'cli': 'claude', 'canonical': 'anthropic/claude-haiku-5.5'}}}))
     return p
 
@@ -583,7 +583,7 @@ def test_agy_never_runs_claude_even_above_the_overflow_threshold(tmp_path, monke
     monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'codex,claude,agy')
     got = wm.select('batch', 'claude', path=p)
     assert not (got['executor'] == 'agy' and str(got.get('route_model') or got['model']).startswith('claude')), got
-    assert 'overflow' not in got and wm.claude_overflow('claude', 'claude-opus-5-5') is None
+    assert 'overflow' not in got and wm.claude_overflow('claude', 'claude-opus-5-6') is None
 
 
 @pytest.mark.parametrize('percent,limit', [(84, '85'), (99, None)])
@@ -613,10 +613,10 @@ def test_the_receipt_shows_everyday_rate_and_n_first_and_the_bench_apart(tmp_pat
 
 
 def delegate_roles(path):
-    routes = {'claude-opus-5-5': ('claude', 'anthropic/claude-opus-5.5'), 'gpt-6.2-sol': ('codex', 'openai/gpt-6.2-sol'),
+    routes = {'claude-opus-5-6': ('claude', 'anthropic/claude-opus-5.6'), 'gpt-6.2-sol': ('codex', 'openai/gpt-6.2-sol'),
               'gpt-6.1-sol': ('codex', 'openai/gpt-6.1-sol'), 'gemini-4-hydrogen-high': ('agy', 'google/gemini-4-hydrogen-high'),
               'gemini-4-neon-high': ('agy', 'google/gemini-4-neon-high')}
-    path.write_text(json.dumps({'roles': {'review': ['claude-opus-5-5', 'gpt-6.2-sol'], 'batch': ['claude-opus-5-5']},
+    path.write_text(json.dumps({'roles': {'review': ['claude-opus-5-6', 'gpt-6.2-sol'], 'batch': ['claude-opus-5-6']},
         'routes': {m: {'cli': c, 'canonical': k} for m, (c, k) in routes.items()},
         'evidence': {'review': {'gemini-4-hydrogen-high': {'n': 3, 'rate': 1.0}}}}))
     return path
@@ -698,7 +698,7 @@ def test_a_returned_job_is_graded_into_its_log_and_the_grades_file(tmp_path):
                     '--log', str(log), '--receipt', str(receipt)]) == 0
     assert wm.main(['--grade', 'partial', '--note', 'half the checks', '--receipt', str(receipt), '--log', str(log)]) == 0
     row = json.loads((tmp_path / 'everyday-grades.jsonl').read_text())
-    assert (row['grade'], row['job'], row['model'], row['source_kind']) == ('partial', 'j', 'anthropic/claude-opus-5.5', 'everyday')
+    assert (row['grade'], row['job'], row['model'], row['source_kind']) == ('partial', 'j', 'anthropic/claude-opus-5.6', 'everyday')
     assert 'MODEL_GRADE' in log.read_text()
 
 
@@ -766,17 +766,17 @@ def test_a_lane_with_an_ungraded_returned_job_still_launches(fake_home):
 
 
 def family_roles(path):
-    routes = {'claude-opus-5-5': ('claude', 'anthropic/claude-opus-5.5'), 'claude-sonnet-5-5': ('claude', 'anthropic/claude-sonnet-5.5'),
+    routes = {'claude-opus-5-6': ('claude', 'anthropic/claude-opus-5.6'), 'claude-sonnet-5-6': ('claude', 'anthropic/claude-sonnet-5.6'),
               'gpt-6.2-sol': ('codex', 'openai/gpt-6.2-sol'), 'gpt-6.2-astra': ('codex', 'openai/gpt-6.2-astra'),
               'gemini-4-hydrogen-medium': ('agy', 'google/gemini-4-hydrogen-medium'), 'gemini-4-neon-high': ('agy', 'google/gemini-4-neon-high'),
               'gemini-4-hydrogen-high': ('agy', 'google/gemini-4-hydrogen-high')}
-    path.write_text(json.dumps({'roles': {'review': ['gemini-4-hydrogen-medium', 'claude-opus-5-5', 'gpt-6.2-astra'],
+    path.write_text(json.dumps({'roles': {'review': ['gemini-4-hydrogen-medium', 'claude-opus-5-6', 'gpt-6.2-astra'],
                                           'batch': ['gemini-4-hydrogen-medium', 'gpt-6.2-sol']},
                                 'routes': {m: {'cli': c, 'canonical': k} for m, (c, k) in routes.items()}}))
     return path
 
 
-@pytest.mark.parametrize('producer,family', [('gemini-3.8-flash-low', 'google'), ('claude-opus-5-5', 'anthropic')])
+@pytest.mark.parametrize('producer,family', [('gemini-3.8-flash-low', 'google'), ('claude-opus-5-6', 'anthropic')])
 def test_a_referee_is_never_delegated_to_the_producers_family(tmp_path, monkeypatch, producer, family):
     from bug_verdicts import maker
     p = family_roles(tmp_path / 'roles.json')
@@ -795,7 +795,7 @@ def test_a_planted_referee_batch_reads_the_hunters_family_from_plants(tmp_path, 
     (lane_dir / 'PLANTS.jsonl').write_text(json.dumps(dict(batch='b1', workdir=str(work), hunter_family='Google',
                                                            hunter_model='gemini-4-hydrogen-low', hunter_maker='google')) + '\n')
     for _ in range(40):
-        got = wm.select('review', 'codex', path=p, made_by='claude-opus-5-5', workdir=str(work), lane_dir=str(lane_dir))
+        got = wm.select('review', 'codex', path=p, made_by='claude-opus-5-6', workdir=str(work), lane_dir=str(lane_dir))
         assert maker(got['model'], got['canonical']) not in ('google', 'anthropic'), got
     # A batch-role job on a planted batch: the base pick (Gemini first in batch) moves off the hunter's family too.
     got = wm.select('batch', 'codex', path=p, job='lane-hunt-x', workdir=str(work), lane_dir=str(lane_dir))
@@ -804,7 +804,7 @@ def test_a_planted_referee_batch_reads_the_hunters_family_from_plants(tmp_path, 
 
 def test_a_judging_job_with_an_unknown_producer_is_not_delegated(tmp_path, monkeypatch):
     p = family_roles(tmp_path / 'roles.json')
-    data = json.loads(p.read_text()); data['roles']['taste'] = ['claude-opus-5-5']; p.write_text(json.dumps(data))
+    data = json.loads(p.read_text()); data['roles']['taste'] = ['claude-opus-5-6']; p.write_text(json.dumps(data))
     got = wm.select('taste', 'claude', path=p)
     assert got['source'] == 'leaderboard' and got['producer_family'] == 'unknown'
     assert 'unknown producer family' in got['delegate_skipped']
@@ -871,10 +871,10 @@ def test_retract_marks_a_job_grade_retracted_and_needs_a_reason(tmp_path, capsys
 
 
 def headroom_roles(path):
-    routes = {'claude-opus-5-5': ('claude', 'anthropic/claude-opus-5.5'), 'claude-sonnet-5-5': ('claude', 'anthropic/claude-sonnet-5.5'),
+    routes = {'claude-opus-5-6': ('claude', 'anthropic/claude-opus-5.6'), 'claude-sonnet-5-6': ('claude', 'anthropic/claude-sonnet-5.6'),
               'gpt-6.2-sol': ('codex', 'openai/gpt-6.2-sol'), 'gpt-6.2-astra': ('codex', 'openai/gpt-6.2-astra')}
-    path.write_text(json.dumps({'roles': {'batch': ['gpt-6.2-sol', 'claude-sonnet-5-5'],
-                                          'review': ['claude-opus-5-5', 'gpt-6.2-astra']},
+    path.write_text(json.dumps({'roles': {'batch': ['gpt-6.2-sol', 'claude-sonnet-5-6'],
+                                          'review': ['claude-opus-5-6', 'gpt-6.2-astra']},
                                 'routes': {m: {'cli': c, 'canonical': k} for m, (c, k) in routes.items()}}))
     return path
 
@@ -898,9 +898,9 @@ def test_claude_takes_codex_work_when_codex_is_tight(tmp_path, monkeypatch):
     p = headroom_roles(tmp_path / 'roles.json')
     stub_allowance(monkeypatch, claude=(0, 63), codex=(95, 100))
     got = wm.select('batch', 'codex', path=p)
-    assert (got['model'], got['executor']) == ('claude-sonnet-5-5', 'claude')
+    assert (got['model'], got['executor']) == ('claude-sonnet-5-6', 'claude')
     assert got['executor_choice'].startswith('executor claude: headroom 100% / 63h to reset vs codex 5% / 100h')
-    assert 'moved to claude-sonnet-5-5' in got['executor_choice']
+    assert 'moved to claude-sonnet-5-6' in got['executor_choice']
 
 
 def test_codex_takes_claude_work_when_claude_is_tight(tmp_path, monkeypatch):
@@ -910,7 +910,7 @@ def test_codex_takes_claude_work_when_claude_is_tight(tmp_path, monkeypatch):
     assert (got['model'], got['executor']) == ('gpt-6.2-astra', 'codex')
     assert got['executor_choice'].startswith('executor codex: headroom 90% / 100h')
     monkeypatch.setenv('RH_HEADROOM_ROUTING', '0')
-    assert wm.select('review', 'codex', path=p, made_by='gemini-4-hydrogen-low')['model'] == 'claude-opus-5-5'
+    assert wm.select('review', 'codex', path=p, made_by='gemini-4-hydrogen-low')['model'] == 'claude-opus-5-6'
 
 
 def test_the_85_percent_brake_no_longer_sends_claude_to_agy(tmp_path, monkeypatch):
@@ -926,7 +926,7 @@ def test_the_headroom_pick_keeps_the_referee_out_of_the_producers_family(tmp_pat
     from bug_verdicts import maker
     p = headroom_roles(tmp_path / 'roles.json')
     stub_allowance(monkeypatch, claude=(0, 63), codex=(95, 100))
-    got = wm.select('review', 'codex', path=p, made_by='claude-opus-5-5')
+    got = wm.select('review', 'codex', path=p, made_by='claude-opus-5-6')
     assert maker(got['model'], got['canonical']) != 'anthropic' and got['executor'] == 'codex'
 
 
@@ -961,7 +961,7 @@ def test_unknown_or_stale_claude_usage_keeps_the_last_policy_and_leaves_an_alert
     # A fresh reading routes by headroom again (Claude 100% left vs Codex 5%).
     real_allowance_state(tmp_path / 'fresh', monkeypatch, 600)
     got = wm.select('batch', 'codex', path=p)
-    assert (got['model'], got['executor']) == ('claude-sonnet-5-5', 'claude')
+    assert (got['model'], got['executor']) == ('claude-sonnet-5-6', 'claude')
 
 
 def test_the_picker_does_not_overwrite_the_readers_own_failure_row(tmp_path, monkeypatch):
@@ -977,25 +977,25 @@ def science_gate(tmp_path, monkeypatch):
     gate = tmp_path / 'science-publish-gate'
     gate.write_text("#!/usr/bin/env python3\nREVIEWERS = ('fable', 'claude-science', 'opus', 'astra')\nMIN_ACCEPTS = 2\n")
     monkeypatch.setenv('RH_SCIENCE_PUBLISH_GATE', str(gate))
-    routes = {'claude-sonnet-5-5': ('claude', 'anthropic/claude-sonnet-5.5'), 'claude-opus-5-5': ('claude', 'anthropic/claude-opus-5.5'),
+    routes = {'claude-sonnet-5-6': ('claude', 'anthropic/claude-sonnet-5.6'), 'claude-opus-5-6': ('claude', 'anthropic/claude-opus-5.6'),
               'gemini-4-neon-high': ('agy', 'google/gemini-4-neon-high'), 'gpt-6.2-astra': ('codex', 'openai/gpt-6.2-astra'),
               'gpt-6.2-sol': ('codex', 'openai/gpt-6.2-sol'), 'claude-fable-5-2': ('claude', 'anthropic/claude-fable-5.2')}
     p = tmp_path / 'roles.json'
-    p.write_text(json.dumps({'roles': {'review': ['claude-sonnet-5-5', 'gemini-4-neon-high', 'claude-opus-5-5', 'gpt-6.2-astra']},
+    p.write_text(json.dumps({'roles': {'review': ['claude-sonnet-5-6', 'gemini-4-neon-high', 'claude-opus-5-6', 'gpt-6.2-astra']},
                              'routes': {m: {'cli': c, 'canonical': k} for m, (c, k) in routes.items()}}))
     return p
 
 
 def test_a_science_publish_review_is_held_to_the_gates_reviewers_and_a_plain_review_still_delegates(tmp_path, monkeypatch):
-    # 11-20, math: math_c82r12rvb2_1120 (a public PR text review) was delegated to claude-sonnet-5-5, a reviewer
+    # 11-20, math: math_c82r12rvb2_1120 (a public PR text review) was delegated to claude-sonnet-5-6, a reviewer
     # science-publish-gate never counts, so it could not reach the two accepts.
     p = science_gate(tmp_path, monkeypatch)
     monkeypatch.setenv('RH_CLAUDE_DELEGATE_DEFAULT', '1')
     monkeypatch.setenv('RH_HEADROOM_ROUTING', '0')
-    for made_by in ('gpt-6.2-sol', 'claude-opus-5-5'):
+    for made_by in ('gpt-6.2-sol', 'claude-opus-5-6'):
         for _ in range(30):
             got = wm.select('review', 'codex', path=p, made_by=made_by, gate='science-publish')
-            assert got['model'] in ('claude-opus-5-5', 'gpt-6.2-astra'), got
+            assert got['model'] in ('claude-opus-5-6', 'gpt-6.2-astra'), got
             assert got['source'] != 'delegate' and got['model_pin'].startswith('science-publish gate')
     assert wm.select('review', 'codex', path=p, made_by='gpt-6.2-sol', gate='science-publish')['executor'] == 'claude'
     # Without the gate line a review still takes part in the delegated share.
@@ -1010,7 +1010,7 @@ def test_a_science_publish_review_is_held_to_the_gates_reviewers_and_a_plain_rev
         assert wm.main(['--role', 'review', '--made-by', 'gpt-6.2-sol', '--roles-file', str(p), '--spec', str(spec),
                         '--print-route', '--job', 'j', '--log', str(tmp_path / 'j.log'),
                         '--receipt', str(tmp_path / 'j.json')]) == 0
-    assert out.getvalue().split()[0] == 'claude-opus-5-5'
+    assert out.getvalue().split()[0] == 'claude-opus-5-6'
     # An unreadable gate refuses rather than guessing a reviewer.
     monkeypatch.setenv('RH_SCIENCE_PUBLISH_GATE', str(tmp_path / 'absent'))
     with pytest.raises(ValueError, match='REVIEWERS cannot be read'):
@@ -1025,14 +1025,14 @@ def test_a_quota_fallback_stays_with_science_publish_reviewers(tmp_path, monkeyp
     args = dict(path=p, model='gpt-6.2-astra', override='reviewer',
                 made_by='gemini-4-neon', gate='science-publish')
     monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'codex,agy,claude')
-    assert wm.select('review', 'codex', **args)['model'] == 'claude-opus-5-5'
+    assert wm.select('review', 'codex', **args)['model'] == 'claude-opus-5-6'
     monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'codex,agy')
     args['made_by'] = 'another-family'
     with pytest.raises(wm.QuotaUnavailable, match='no compatible subscription route'):
         wm.select('review', 'codex', **args)
 
 
-@pytest.mark.parametrize('role_args,expected', [(['--role', 'review', '--made-by', 'claude-opus-5-5'], 'referee'),
+@pytest.mark.parametrize('role_args,expected', [(['--role', 'review', '--made-by', 'claude-opus-5-6'], 'referee'),
                                                 ([], 'batch')])
 def test_the_codex_call_is_told_whether_it_referees(fake_home, role_args, expected):
     """11-20: the Codex wrapper's referee bucket admits only referee calls; launch.sh says which one this is."""
@@ -1073,9 +1073,9 @@ def cap_setup(tmp_path, monkeypatch, used, hours=100, history=None, shares=None)
     if shares is not None:
         (tmp_path / 'shares.json').write_text(json.dumps(shares))
     p = tmp_path / 'roles.json'
-    p.write_text(json.dumps({'roles': {'batch': ['claude-opus-5-5'], 'review': ['claude-opus-5-5']}, 'routes': {
-        'claude-opus-5-5': {'cli': 'claude', 'canonical': 'anthropic/claude-opus-5.5'},
-        'claude-sonnet-5-5': {'cli': 'claude', 'canonical': 'anthropic/claude-sonnet-5.5'},
+    p.write_text(json.dumps({'roles': {'batch': ['claude-opus-5-6'], 'review': ['claude-opus-5-6']}, 'routes': {
+        'claude-opus-5-6': {'cli': 'claude', 'canonical': 'anthropic/claude-opus-5.6'},
+        'claude-sonnet-5-6': {'cli': 'claude', 'canonical': 'anthropic/claude-sonnet-5.6'},
         'gpt-6.2-astra': {'cli': 'codex', 'canonical': 'openai/gpt-6.2-astra'},
         'gpt-6.2-sol': {'cli': 'codex', 'canonical': 'openai/gpt-6.2-sol'}}}))
     return p
@@ -1106,7 +1106,7 @@ def test_live_deadline_keeps_opus_above_pacing_or_budget_line(tmp_path, monkeypa
     plain = wm.select('batch', 'claude', path=p, lane='plain', lane_dir=lanes / 'plain')
     assert plain['executor'] == 'codex' and pressure in plain['claude_cap']
     timed = wm.select('batch', 'claude', path=p, lane='timed', lane_dir=lanes / 'timed')
-    assert (timed['executor'], timed['model']) == ('claude', 'claude-opus-5-5')
+    assert (timed['executor'], timed['model']) == ('claude', 'claude-opus-5-6')
     assert timed['deadline'] == entry
     assert 'Fixture final ends ' + entry['ends'] in timed['claude_cap']
 
@@ -1118,8 +1118,8 @@ def test_live_deadline_is_exempt_from_share(tmp_path, monkeypatch, deadline_regi
     plain = wm.select('review', 'claude', path=p, lane='plain', made_by='gemini-3')
     assert plain['executor'] == 'codex' and '0% share' in plain['claude_cap']
     monkeypatch.setenv('RH_LANE_REGISTRY', str(lanes / 'REGISTRY.json'))
-    timed = wm.claude_cap.decide('claude-opus-5-5', 'timed', 'review', True, wm._allowance())
-    assert timed['leave'] == '' and timed['model'] == 'claude-opus-5-5'
+    timed = wm.claude_cap.decide('claude-opus-5-6', 'timed', 'review', True, wm._allowance())
+    assert timed['leave'] == '' and timed['model'] == 'claude-opus-5-6'
     assert any('share do not apply' in note for note in timed['notes'])
 
 
@@ -1143,7 +1143,7 @@ def test_live_deadline_skips_gemini_first_and_exploration(tmp_path, monkeypatch,
                     '--lane', 'timed', '--lane-dir', str(lanes / 'timed'), '--print-route',
                     '--log', str(log), '--receipt', str(receipt)]) == 0
     timed = json.loads(receipt.read_text())
-    assert (timed['executor'], timed['model'], timed['source']) == ('claude', 'claude-opus-5-5', 'leaderboard')
+    assert (timed['executor'], timed['model'], timed['source']) == ('claude', 'claude-opus-5-6', 'leaderboard')
     assert timed['deadline'] == entry
     logged = next(line for line in log.read_text().splitlines() if line.startswith('MODEL_SELECTION '))
     assert json.loads(logged.split(' ', 1)[1])['deadline'] == entry
@@ -1167,7 +1167,7 @@ def test_deadline_ranking_respects_quota_family_and_executor(tmp_path, monkeypat
     p.write_text(json.dumps(data))
     monkeypatch.setenv('RH_HEADROOM_ROUTING', '0')
     monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'codex,claude,agy')
-    select = dict(path=p, lane='timed', lane_dir=lanes / 'timed', made_by='claude-sonnet-5-5')
+    select = dict(path=p, lane='timed', lane_dir=lanes / 'timed', made_by='claude-sonnet-5-6')
     top = wm.select('review', 'codex', **select)
     assert top['model'] == 'gemini-4-neon-high' and top['deadline'] == entry
 
@@ -1181,7 +1181,7 @@ def test_deadline_ranking_respects_quota_family_and_executor(tmp_path, monkeypat
     monkeypatch.setenv('RSTACK_STATE_DIR', str(tmp_path / 'no-quota'))
     monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'claude')
     available = wm.select('review', 'claude', **dict(select, made_by='gpt-6.2-sol'))
-    assert (available['executor'], available['model']) == ('claude', 'claude-opus-5-5')
+    assert (available['executor'], available['model']) == ('claude', 'claude-opus-5-6')
 
 
 def test_unreadable_deadline_registry_changes_nothing(tmp_path, monkeypatch, deadline_registry):
@@ -1202,22 +1202,22 @@ def test_sonnet_is_preferred_only_for_mechanical_and_batch_claude_picks(tmp_path
     # 11-20 (Ricardo): "it shouldn't be the default ... it's more for mechanical work." No global Sonnet default.
     p = cap_setup(tmp_path, monkeypatch, 10, hours=160, history=[(2, 9.5), (0, 10)])
     data = json.loads(p.read_text())
-    data['roles'].update({r: ['claude-opus-5-5'] for r in ('mechanical', 'review', 'judge', 'taste', 'ideation', 'builder', 'design')})
+    data['roles'].update({r: ['claude-opus-5-6'] for r in ('mechanical', 'review', 'judge', 'taste', 'ideation', 'builder', 'design')})
     p.write_text(json.dumps(data))
     for role in ('batch', 'mechanical'):
         got = wm.select(role, 'claude', path=p)
-        assert got['model'] == 'claude-sonnet-5-5' and 'Sonnet 5.5 preferred' in got['claude_cap'], role
+        assert got['model'] == 'claude-sonnet-5-6' and 'Sonnet 5.6 preferred' in got['claude_cap'], role
     for role in ('review', 'judge', 'taste', 'ideation', 'builder', 'design'):
         got = wm.select(role, 'claude', path=p, made_by='gpt-6.2-sol')
-        assert got['model'] == 'claude-opus-5-5' and 'claude_cap' not in got, role
+        assert got['model'] == 'claude-opus-5-6' and 'claude_cap' not in got, role
     # an explicit model or spec pin wins over the preference
-    assert wm.select('batch', 'claude', path=p, pin='sealed referee')['model'] == 'claude-opus-5-5'
+    assert wm.select('batch', 'claude', path=p, pin='sealed referee')['model'] == 'claude-opus-5-6'
     # a spec line "Model: opus" is no longer parsed or required
     spec, log, receipt = tmp_path / 'spec.md', tmp_path / 'job.log', tmp_path / 'r.json'
     spec.write_text('do it\nModel: opus\n')
     assert wm.main(['--role', 'review', '--made-by', 'gpt-6.2-sol', '--executor', 'claude', '--roles-file', str(p),
                     '--spec', str(spec), '--job', 'j', '--log', str(log), '--receipt', str(receipt)]) == 0
-    assert json.loads(receipt.read_text())['model'] == 'claude-opus-5-5'
+    assert json.loads(receipt.read_text())['model'] == 'claude-opus-5-6'
 
 
 def test_at_the_ceiling_claude_is_refused_and_the_job_takes_codex_then_agy(tmp_path, monkeypatch):
@@ -1243,13 +1243,13 @@ def test_at_the_ceiling_claude_is_refused_and_the_job_takes_codex_then_agy(tmp_p
 
 
 def test_a_claude_hold_falls_back_to_agys_gemini_not_agys_claude(tmp_path, monkeypatch):
-    # 11-22 (bio via general): Codex refused a builder job and the fallback took claude-sonnet-5-5 during a hold.
+    # 11-22 (bio via general): Codex refused a builder job and the fallback took claude-sonnet-5-6 during a hold.
     p = cap_setup(tmp_path, monkeypatch, 40, hours=160, history=[(2, 40), (0, 40)],
                   shares={'default': {'max_week_percent': 0}})
     data = json.loads(p.read_text())
     data['routes'].update({m: {'cli': 'agy', 'canonical': 'google/' + m}
                            for m in ('gemini-4-neon-high', 'gemini-4-hydrogen-high')})
-    data['roles']['builder'] = ['claude-opus-5-5']
+    data['roles']['builder'] = ['claude-opus-5-6']
     p.write_text(json.dumps(data))
     monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'claude,agy')   # Codex closed or absent
     got = wm.select('batch', 'claude', path=p)
@@ -1265,7 +1265,7 @@ def test_a_claude_hold_falls_back_to_agys_gemini_not_agys_claude(tmp_path, monke
 def test_a_referee_never_falls_back_into_the_family_it_judges(tmp_path, monkeypatch):
     p = cap_setup(tmp_path, monkeypatch, 85)
     data = json.loads(p.read_text())
-    data['roles']['review'] = ['claude-opus-5-5']
+    data['roles']['review'] = ['claude-opus-5-6']
     p.write_text(json.dumps(data))
     monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'claude,agy')
     got = wm.select('review', 'claude', path=p, made_by='gpt-6.2-sol')
@@ -1286,11 +1286,11 @@ def test_from_70_percent_the_receipt_warns(tmp_path, monkeypatch):
 def test_pacing_downshifts_opus_to_sonnet_then_claude_to_codex(tmp_path, monkeypatch):
     # 40% now, +0.2%/h x 100 h = 60%: under 80, Opus (with a reason) stays
     p = cap_setup(tmp_path, monkeypatch, 40, history=[(5, 39), (0, 40)])
-    assert wm.select('review', 'claude', path=p, made_by='gpt-6.2-sol')['model'] == 'claude-opus-5-5'
+    assert wm.select('review', 'claude', path=p, made_by='gpt-6.2-sol')['model'] == 'claude-opus-5-6'
     # +0.5%/h x 100 h = 90%: past 80, short of the wall: Opus goes to Sonnet and the receipt says why
     p = cap_setup(tmp_path, monkeypatch, 40, history=[(5, 37.5), (0, 40)])
     got = wm.select('review', 'claude', path=p, made_by='gpt-6.2-sol')
-    assert got['model'] == 'claude-sonnet-5-5' and got['executor'] == 'claude'
+    assert got['model'] == 'claude-sonnet-5-6' and got['executor'] == 'claude'
     assert 'projects 90% > 80%' in got['claude_cap'] and 'Opus downshifted' in got['claude_cap']
     # +1%/h x 100 h = 140%: on course for 100%, so the job leaves Claude
     p = cap_setup(tmp_path, monkeypatch, 40, history=[(5, 35), (0, 40)])
@@ -1306,13 +1306,13 @@ def test_a_pinned_job_on_course_for_the_wall_stays_on_claude(tmp_path, monkeypat
     # 11-27: a math referee (science-publish gate, GPT producer) had no route at a 130% projection and was refused.
     # A projection is not the ceiling, so a pinned or gated job stays on its model with the reason in the receipt.
     p = cap_setup(tmp_path, monkeypatch, 40, history=[(5, 35), (0, 40)])
-    got = wm.select('review', 'claude', path=p, made_by='gpt-6.2-sol', model='claude-opus-5-5', override='test pin')
-    assert got['executor'] == 'claude' and got['model'] == 'claude-opus-5-5'
+    got = wm.select('review', 'claude', path=p, made_by='gpt-6.2-sol', model='claude-opus-5-6', override='test pin')
+    assert got['executor'] == 'claude' and got['model'] == 'claude-opus-5-6'
     assert 'projects 140%' in got['claude_cap'] and 'pinned, so it stays on Claude' in got['claude_cap']
     # 11-29: past the ceiling too, a pinned job stays on its model (no refusal)
     p = cap_setup(tmp_path, monkeypatch, 85, history=[(5, 84), (0, 85)])
-    got = wm.select('review', 'claude', path=p, made_by='gpt-6.2-sol', model='claude-opus-5-5', override='test pin')
-    assert got['model'] == 'claude-opus-5-5' and 'ceiling' in got['claude_cap']
+    got = wm.select('review', 'claude', path=p, made_by='gpt-6.2-sol', model='claude-opus-5-6', override='test pin')
+    assert got['model'] == 'claude-opus-5-6' and 'ceiling' in got['claude_cap']
 
 
 def test_burn_rate_ignores_readings_from_before_a_reset(tmp_path, monkeypatch):
@@ -1338,13 +1338,13 @@ def test_a_lane_over_its_share_is_refused_claude_and_falls_back(tmp_path, monkey
     proj = tmp_path / 'projects'
     monkeypatch.setenv('RH_CLAUDE_PROJECTS', str(proj))
     # meccog holds 600 of 1000 weighted tokens = 18% of the 30% week; other lanes hold the rest
-    write_transcript(proj, '-h-wt-kb-meccog-apoe4', 'claude-sonnet-5-5', 600)
-    write_transcript(proj, '-h-dev-tools', 'claude-sonnet-5-5', 400)
+    write_transcript(proj, '-h-wt-kb-meccog-apoe4', 'claude-sonnet-5-6', 600)
+    write_transcript(proj, '-h-dev-tools', 'claude-sonnet-5-6', 400)
     got = wm.select('batch', 'claude', path=p, lane='meccog-apoe4')
     assert got['executor'] == 'codex'
     assert 'lane meccog-apoe4 used 18.0% of 30% weekly' in got['claude_cap'] and '5% share' in got['claude_cap']
     # the same week, a lane without an entry gets the default cap and keeps Claude
-    write_transcript(proj, '-h-share-lanes-math-j1', 'claude-sonnet-5-5', 100)
+    write_transcript(proj, '-h-share-lanes-math-j1', 'claude-sonnet-5-6', 100)
     got = wm.select('batch', 'claude', path=p, lane='math')
     assert got['executor'] == 'claude' and 'share' in got['claude_cap']
     # a lane under its cap stays on Claude; its models list moves Opus to Sonnet
@@ -1352,13 +1352,13 @@ def test_a_lane_over_its_share_is_refused_claude_and_falls_back(tmp_path, monkey
     (tmp_path / 'shares.json').write_text(json.dumps(shares))
     (tmp_path / 'state/usage/claude-lanes-cache.json').unlink()
     got = wm.select('review', 'claude', path=p, lane='meccog-apoe4', made_by='gpt-6.2-sol')
-    assert (got['executor'], got['model']) == ('claude', 'claude-sonnet-5-5') and 'allows sonnet' in got['claude_cap']
+    assert (got['executor'], got['model']) == ('claude', 'claude-sonnet-5-6') and 'allows sonnet' in got['claude_cap']
 
 
 def test_opus_weighs_five_times_sonnet_in_a_lanes_share(tmp_path):
     proj = tmp_path / 'p'
-    write_transcript(proj, '-a-lanes-x', 'claude-opus-5-5', 100)
-    write_transcript(proj, '-a-lanes-y', 'claude-sonnet-5-5', 500)
+    write_transcript(proj, '-a-lanes-x', 'claude-opus-5-6', 100)
+    write_transcript(proj, '-a-lanes-y', 'claude-sonnet-5-6', 500)
     import time
     w = wm.claude_cap.lane_weights(time.time() - 86400, proj)
     assert w == {'-a-lanes-x': 500.0, '-a-lanes-y': 500.0}
@@ -1384,16 +1384,16 @@ def test_math_producers_and_proof_run_on_astra_and_carbon_referees_math(tmp_path
         'gemini-4-hydrogen-low', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high')}
     routes['gpt-6.2-sol'] = {'cli': 'codex', 'canonical': 'openai/gpt-6.2-sol'}
     routes['gpt-6.2-astra'] = {'cli': 'codex', 'canonical': 'openai/gpt-6.2-astra'}
-    routes['claude-opus-5-5'] = {'cli': 'claude', 'canonical': 'anthropic/claude-opus-5.5'}
+    routes['claude-opus-5-6'] = {'cli': 'claude', 'canonical': 'anthropic/claude-opus-5.6'}
     gemini_roles = wm.GEMINI_ROLES['neon'] + wm.GEMINI_ROLES['hydrogen']
     p = tmp_path / 'roles.json'
-    p.write_text(json.dumps({'roles': {r: ['gpt-6.2-sol', 'claude-opus-5-5'] for r in gemini_roles}, 'routes': routes}))
+    p.write_text(json.dumps({'roles': {r: ['gpt-6.2-sol', 'claude-opus-5-6'] for r in gemini_roles}, 'routes': routes}))
     monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'codex,claude,agy')
     monkeypatch.setenv('RH_HEADROOM_ROUTING', '0')
     monkeypatch.setenv('RH_CLAUDE_DELEGATE_DEFAULT', '1')
     for role in gemini_roles:
         got = wm.select(role, 'codex', path=p, lane='planets',
-                        made_by='claude-opus-5-5' if role in wm.INDEPENDENT else '')
+                        made_by='claude-opus-5-6' if role in wm.INDEPENDENT else '')
         assert got['model'] == ('gemini-4-hydrogen-high' if role in wm.GEMINI_ROLES['hydrogen']
                                 else 'gemini-4-neon-high'), (role, got['model'])
         got_math = wm.select(role, 'codex', path=p, lane='math',
@@ -1406,7 +1406,7 @@ def test_math_producers_and_proof_run_on_astra_and_carbon_referees_math(tmp_path
     assert (got['model'], got['executor']) == ('gemini-4-carbon-high', 'agy')
     monkeypatch.delenv('RH_CODEX_CLOSED')
     # proof goes to Astra from any lane (even with a Claude leaderboard pick), via ROLE_ROWS -> builder
-    p.write_text(json.dumps({'roles': {**{r: ['gpt-6.2-sol'] for r in gemini_roles}, 'builder': ['claude-opus-5-5']},
+    p.write_text(json.dumps({'roles': {**{r: ['gpt-6.2-sol'] for r in gemini_roles}, 'builder': ['claude-opus-5-6']},
                              'routes': routes}))
     got_proof = wm.select('proof', 'claude', path=p, lane='planets')
     assert (got_proof['model'], got_proof['executor']) == ('gpt-6.2-astra', 'codex')
@@ -1430,11 +1430,11 @@ def test_a_model_trial_alternates_by_job_keeps_a_jobs_arm_and_stops_at_n(tmp_pat
     # 11-22 (Ricardo via general): Neon-medium vs Opus 5.5 on the next builder jobs, by turns, graded as usual.
     p = cap_setup(tmp_path, monkeypatch, 10, hours=160, history=[(2, 9.5), (0, 10)])
     data = json.loads(p.read_text())
-    data['roles']['builder'] = ['claude-opus-5-5', 'gpt-6.2-sol']
+    data['roles']['builder'] = ['claude-opus-5-6', 'gpt-6.2-sol']
     data['routes']['gemini-4-neon-medium'] = {'cli': 'agy', 'canonical': 'google/gemini-4-neon-medium'}
     p.write_text(json.dumps(data))
     (tmp_path / 'trial.json').write_text(json.dumps({'name': 't1', 'role': 'builder', 'n': 3,
-                                                     'models': ['gemini-4-neon-medium', 'claude-opus-5-5']}))
+                                                     'models': ['gemini-4-neon-medium', 'claude-opus-5-6']}))
     monkeypatch.setenv('RH_MODEL_TRIAL', str(tmp_path / 'trial.json'))
     monkeypatch.setenv('RH_MODEL_TRIAL_LEDGER', str(tmp_path / 'trial.jsonl'))
 
@@ -1445,9 +1445,9 @@ def test_a_model_trial_alternates_by_job_keeps_a_jobs_arm_and_stops_at_n(tmp_pat
         return json.loads(receipt.read_text())
     got = [run(j) for j in ('a', 'b', 'c')]
     assert [(r['model'], r['executor'], r['trial']) for r in got] == [
-        ('gemini-4-neon-medium', 'agy', 't1'), ('claude-opus-5-5', 'claude', 't1'), ('gemini-4-neon-medium', 'agy', 't1')]
+        ('gemini-4-neon-medium', 'agy', 't1'), ('claude-opus-5-6', 'claude', 't1'), ('gemini-4-neon-medium', 'agy', 't1')]
     assert 'model trial t1 (builder job 2 of 3)' in got[1]['delegate']
-    assert run('b')['model'] == 'claude-opus-5-5'          # a reselected job keeps its arm
+    assert run('b')['model'] == 'claude-opus-5-6'          # a reselected job keeps its arm
     assert 'trial' not in run('d', executor='claude')                          # n reached: back to the leaderboard and the draw
     assert 'trial' not in run('e', role='batch', executor='claude')           # other roles are untouched
     # the report reads grades and wall time beside each receipt
@@ -1455,7 +1455,7 @@ def test_a_model_trial_alternates_by_job_keeps_a_jobs_arm_and_stops_at_n(tmp_pat
     (tmp_path / 'everyday-grades.jsonl').write_text(json.dumps({'id': 'grade-' + rec['selection_id'], 'grade': 'pass'}) + '\n')
     lines = wm.trial_report('t1', [tmp_path / 'trial.jsonl'], p)
     assert any(l.startswith('builder gemini-4-neon-medium: 1 graded (pass 1') and '1 pending' in l for l in lines)
-    assert any(l.startswith('builder claude-opus-5-5: 0 graded') and '1 pending' in l for l in lines)
+    assert any(l.startswith('builder claude-opus-5-6: 0 graded') and '1 pending' in l for l in lines)
 
 
 def test_the_trial_runs_in_several_roles_against_each_jobs_own_pick_and_takes_explore_jobs(tmp_path, monkeypatch):
@@ -1463,8 +1463,8 @@ def test_the_trial_runs_in_several_roles_against_each_jobs_own_pick_and_takes_ex
     # lanes launch builder work with --explore, which skipped it.
     p = cap_setup(tmp_path, monkeypatch, 10, hours=160, history=[(2, 9.5), (0, 10)])
     data = json.loads(p.read_text())
-    data['roles']['builder'] = ['claude-opus-5-5', 'gpt-6.2-sol']
-    data['roles']['review'] = ['gpt-6.2-astra', 'claude-opus-5-5']
+    data['roles']['builder'] = ['claude-opus-5-6', 'gpt-6.2-sol']
+    data['roles']['review'] = ['gpt-6.2-astra', 'claude-opus-5-6']
     data['routes']['gemini-4-neon-medium'] = {'cli': 'agy', 'canonical': 'google/gemini-4-neon-medium'}
     p.write_text(json.dumps(data))
     (tmp_path / 'trial.json').write_text(json.dumps({'name': 't2', 'roles': ['builder', 'review'], 'n': 2,
@@ -1482,8 +1482,8 @@ def test_the_trial_runs_in_several_roles_against_each_jobs_own_pick_and_takes_ex
     b = run('b', '--explore', 'gpt-6.2-sol')                      # the other arm is what the job would have run
     assert (b['model'], b['trial']) == ('gpt-6.2-sol', 't2')
     assert 'trial' not in run('c', '--explore', 'gpt-6.2-sol')    # builder n reached
-    r1 = run('r1', '--made-by', 'claude-opus-5-5', role='review', executor='codex')
-    r2 = run('r2', '--made-by', 'claude-opus-5-5', role='review', executor='codex')
+    r1 = run('r1', '--made-by', 'claude-opus-5-6', role='review', executor='codex')
+    r2 = run('r2', '--made-by', 'claude-opus-5-6', role='review', executor='codex')
     assert [(r['model'], r.get('trial')) for r in (r1, r2)] == [('gemini-4-neon-medium', 't2'), ('gpt-6.2-astra', 't2')]
     assert wm.gradeable(a) and wm.gradeable(r1)                   # every trial job owes a grade
     pinned = run('d', '--model', 'gpt-6.2-sol', '--model-override', 'operator choice', executor='codex')
@@ -1517,13 +1517,13 @@ def test_the_last_hours_before_the_reset_spend_down_on_their_own(tmp_path, monke
     # 11-22 (Ricardo via general): "You have 5 hours to spend the money." No dated file, no manual step.
     p = cap_setup(tmp_path, monkeypatch, 85, hours=4, history=[(2, 70), (0, 85)])
     data = json.loads(p.read_text())
-    data['roles']['builder'] = ['claude-opus-5-5']
+    data['roles']['builder'] = ['claude-opus-5-6']
     p.write_text(json.dumps(data))
     got = wm.select('builder', 'claude', path=p, made_by='gpt-6.2-sol')
-    assert (got['executor'], got['model']) == ('claude', 'claude-opus-5-5')           # no Sonnet move, no leave
+    assert (got['executor'], got['model']) == ('claude', 'claude-opus-5-6')           # no Sonnet move, no leave
     assert 'spend-down' in got['claude_cap'] and 'ceiling 95%' in got['claude_cap']
     monkeypatch.setenv('RH_CLAUDE_OVERFLOW_PERCENT', '85')
-    assert wm.claude_overflow('claude', 'claude-opus-5-5') is None                     # 85% brake moved to 95
+    assert wm.claude_overflow('claude', 'claude-opus-5-6') is None                     # 85% brake moved to 95
     (tmp_path / "b").mkdir()
     p96 = cap_setup(tmp_path / "b", monkeypatch, 96, hours=4)
     assert '>= 95% ceiling' in wm.select('batch', 'claude', path=p96)['claude_cap']     # general's last 5%
@@ -1531,7 +1531,7 @@ def test_the_last_hours_before_the_reset_spend_down_on_their_own(tmp_path, monke
     p = cap_setup(tmp_path / "c", monkeypatch, 85, hours=30, history=[(2, 84), (0, 85)])
     assert '>= 80% ceiling' in wm.select('batch', 'claude', path=p)['claude_cap']      # earlier in the week: 80
     monkeypatch.setenv('RH_CLAUDE_OVERFLOW_PERCENT', '85')   # cap_setup clears it
-    assert wm.claude_overflow('claude', 'claude-opus-5-5') is None                     # 11-27: agy never runs Claude
+    assert wm.claude_overflow('claude', 'claude-opus-5-6') is None                     # 11-27: agy never runs Claude
 
 def test_a_returned_review_job_owes_a_grade_however_it_was_picked(tmp_path, monkeypatch, capsys):
     # 11-22: Astra is the leaderboard's own review pick, so its referee runs were never on the ungraded list.
@@ -1577,7 +1577,7 @@ def test_claude_is_off_by_default_in_build_and_review_roles_unless_pinned(tmp_pa
     # 11-23 (Ricardo via general): "We're already at 21%, and it's Monday... run more on Codex and on Gemini".
     p = cap_setup(tmp_path, monkeypatch, 10, hours=160, history=[(2, 9.5), (0, 10)])
     data = json.loads(p.read_text())
-    data['roles'].update({r: ['claude-opus-5-5'] for r in ('builder', 'mechanical', 'judge', 'taste')})
+    data['roles'].update({r: ['claude-opus-5-6'] for r in ('builder', 'mechanical', 'judge', 'taste')})
     data['routes'].update({m: {'cli': 'agy', 'canonical': 'google/' + m} for m in
                            ('gemini-4-neon-high', 'gemini-4-hydrogen-high')})
     p.write_text(json.dumps(data))
@@ -1589,7 +1589,7 @@ def test_claude_is_off_by_default_in_build_and_review_roles_unless_pinned(tmp_pa
     got = wm.select('taste', 'claude', path=p)                       # Ricardo-facing writing keeps Claude
     assert got['executor'] == 'claude'
     got = wm.select('review', 'claude', path=p, made_by='gpt-6.2-sol', pin='sealed cross-lab referee')
-    assert got['executor'] == 'claude' and got['model'] == 'claude-opus-5-5'
+    assert got['executor'] == 'claude' and got['model'] == 'claude-opus-5-6'
     monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'claude')            # nowhere to go: stays, and says so
     got = wm.select('builder', 'claude', path=p)
     assert got['executor'] == 'claude' and 'neither Codex nor Gemini is open' in got['delegate_skipped']
@@ -1627,7 +1627,7 @@ def test_the_daily_line_gives_each_session_and_lane_its_claude_share(tmp_path, m
                          ('-Users-x--local-state-bio-jobs-hunt-h2-ref', 500), ('-Users-x--local-state-bio-jobs-hunt-h3-ref', 500)):
         (proj / name).mkdir(parents=True)
         (proj / name / 's.jsonl').write_text(json.dumps({'timestamp': stamp, 'uuid': name, 'message': {
-            'id': name, 'model': 'claude-sonnet-5-5', 'usage': {'input_tokens': tokens}}}) + '\n')
+            'id': name, 'model': 'claude-sonnet-5-6', 'usage': {'input_tokens': tokens}}}) + '\n')
     text = wm.claude_cap.lanes_text(wm._allowance(), projects=proj, lanes_root=lanes)
     assert text.startswith('Claude this week: 20% of the weekly limit, the budget line is at ')
     assert 'general 10.0%, adaptyv-c4 6.0%, bio 4.0%' in text, text
@@ -1648,7 +1648,7 @@ def test_a_trial_of_one_model_still_runs_when_the_jobs_pick_is_another(tmp_path,
     # 11-23 (general): the neon-1123 trial's third arm left Claude, so every arm is Neon-high.
     p = cap_setup(tmp_path, monkeypatch, 10, hours=160, history=[(2, 9.5), (0, 10)])
     data = json.loads(p.read_text())
-    data['roles']['builder'] = ['claude-opus-5-5']
+    data['roles']['builder'] = ['claude-opus-5-6']
     data['routes']['gemini-4-neon-high'] = {'cli': 'agy', 'canonical': 'google/gemini-4-neon-high'}
     p.write_text(json.dumps(data))
     (tmp_path / 'trial.json').write_text(json.dumps({'name': 't1', 'roles': ['builder'], 'n': 3,
@@ -1721,11 +1721,11 @@ def test_astra_6_3_takes_escalation_review_and_math_only(tmp_path, monkeypatch):
     routes = {'gpt-6.2-sol': {'cli': 'codex', 'canonical': 'openai/gpt-6.2-sol'},
               'gpt-6.2-astra': {'cli': 'codex', 'canonical': 'openai/gpt-6.2-astra'},
               'gpt-6.3-astra': {'cli': 'codex', 'canonical': 'openai/gpt-6.3-astra'},
-              'claude-opus-5-5': {'cli': 'claude', 'canonical': 'anthropic/claude-opus-5.5'}}
+              'claude-opus-5-6': {'cli': 'claude', 'canonical': 'anthropic/claude-opus-5.6'}}
     data = {'routes': routes}
     for role in ('review', 'judge', 'audit'):
         assert wm.provider_default('codex', role, data) == 'gpt-6.3-astra'
-        assert wm.escalation_astra(role, ['gpt-6.2-astra', 'claude-opus-5-5'], routes) == ['gpt-6.3-astra', 'claude-opus-5-5']
+        assert wm.escalation_astra(role, ['gpt-6.2-astra', 'claude-opus-5-6'], routes) == ['gpt-6.3-astra', 'claude-opus-5-6']
     for role in ('taste', 'design', 'ideation'):
         assert wm.provider_default('codex', role, data) == 'gpt-6.2-astra'
         assert wm.escalation_astra(role, ['gpt-6.2-astra'], routes) == ['gpt-6.2-astra']
@@ -1738,10 +1738,10 @@ def test_astra_6_3_takes_escalation_review_and_math_only(tmp_path, monkeypatch):
     assert wm.codex_pick('proof', {'routes': old}, [], frozenset(), {'codex'}) == 'gpt-6.2-astra'
     # End to end: a review of Opus work whose leaderboard pick is 6.2 Astra runs on 6.3.
     p = tmp_path / 'roles.json'
-    p.write_text(json.dumps({'roles': {'review': ['gpt-6.2-astra', 'claude-opus-5-5'],
-                                       'taste': ['gpt-6.2-astra', 'claude-opus-5-5']}, 'routes': routes}))
+    p.write_text(json.dumps({'roles': {'review': ['gpt-6.2-astra', 'claude-opus-5-6'],
+                                       'taste': ['gpt-6.2-astra', 'claude-opus-5-6']}, 'routes': routes}))
     monkeypatch.setenv('RH_LAUNCHER_EXECUTORS', 'codex,claude')
     monkeypatch.setenv('RH_HEADROOM_ROUTING', '0')
     monkeypatch.setenv('RH_DELEGATE_ROLES', '')
-    got = wm.select('review', 'codex', path=p, made_by='claude-opus-5-5')
+    got = wm.select('review', 'codex', path=p, made_by='claude-opus-5-6')
     assert (got['model'], got['executor']) == ('gpt-6.3-astra', 'codex'), got
