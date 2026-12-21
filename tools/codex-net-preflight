@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Fail-fast preflight gate for Codex batch/swarm orchestrators.
+
+Enforces architecture > prose: verifies that `codex exec` with the requested
+sandbox flags actually has outbound HTTPS access BEFORE fanning out N workers,
+so a silent `CODEX_SANDBOX_NETWORK_DISABLED` misconfiguration can never burn
+quota producing offline synthetic-control stubs.
+
+Usage:
+    codex-net-preflight [--url https://example.com/] [--cwd .] [--model gpt-6.2-sol]
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Verify Codex sandbox outbound HTTPS before fan-out.")
+    ap.add_argument("--url", default="https://eutils.ncbi.nlm.nih.gov/", help="Target URL to HEAD-probe.")
+    ap.add_argument("--cwd", default=os.getcwd(), help="Working directory for codex exec.")
+    ap.add_argument("--model", default="gpt-6.2-sol", help="Codex model for the lightweight probe.")
+    ap.add_argument("--codex-bin", default=os.path.expanduser("~/.local/bin/codex"), help="Path to codex binary.")
+    ap.add_argument("--timeout", type=int, default=60, help="Timeout in seconds.")
+    args = ap.parse_args()
+
+    cmd = [
+        args.codex_bin,
+        "exec",
+        "-m", args.model,
+        "-c", 'model_reasoning_effort="low"',
+        "-s", "workspace-write",
+        "-c", "sandbox_workspace_write.network_access=true",
+        "--skip-git-repo-check",
+        "-C", args.cwd,
+        f"Run: curl -fsSI --max-time 10 '{args.url}' | head -n 1",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=args.timeout)
+    combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    if proc.returncode != 0 or "CODEX_SANDBOX_NETWORK_DISABLED" in combined or "HTTP/" not in combined:
+        sys.stderr.write(
+            f"CODEX_NET_PREFLIGHT_FAIL (rc={proc.returncode}): outbound HTTPS unavailable in codex sandbox.\n"
+        )
+        return 2
+    print(f"CODEX_NET_PREFLIGHT_PASS: {args.url}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
