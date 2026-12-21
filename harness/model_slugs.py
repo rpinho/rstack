@@ -5,9 +5,14 @@ Canonical keys retain provider and explicit effort; native CLI spellings are ali
 import re
 
 MODELS = {'anthropic/claude-opus-5.5': ('claude', 'claude-opus-5-5'),
+ # 12-21: Opus 5.6 and Sonnet 5.6 launched and are the Claude Code defaults (~/.claude/settings.json).
+ # Registered so their rows canonicalize and route; they are NOT ranked and inherit no evidence (no INHERITS
+ # pair), and the owner's defaults below (CS_DEFAULT_MODEL, TASTE_FALLBACK, bare 'opus') still point at 5.5.
+ 'anthropic/claude-opus-5.6': ('claude', 'claude-opus-5-6'),
  'anthropic/claude-fable-5.1': ('claude', 'claude-fable-5-1'),
  'anthropic/claude-fable-5.2': ('claude', 'claude-fable-5-2'),
  'anthropic/claude-sonnet-5.5': ('claude', 'claude-sonnet-5-5'),
+ 'anthropic/claude-sonnet-5.6': ('claude', 'claude-sonnet-5-6'),
  'anthropic/claude-haiku-5.5': ('claude', 'claude-haiku-5-5'),
  'anthropic/claude-opus-4.6': ('claude', 'claude-opus-4-6'),
  'openai/gpt-6.2-sol': ('codex', 'gpt-6.2-sol'),
@@ -53,7 +58,9 @@ INHERITS = {'openai/gpt-6.2-sol': 'openai/gpt-6.1-sol', 'openai/gpt-6.2-astra': 
 SUPERSEDED = {old: new for new, old in INHERITS.items()}
 
 # bare 'opus': family-alert-watch rows, 11-10..16; 'claude-opus-5': one laptop grades-feed row, 10-28
-ALIASES = [('opus[- ]?5[.-]5|^opus$|^claude-opus-5$', 'anthropic/claude-opus-5.5'),
+ALIASES = [('opus[- ]?5[.-]6', 'anthropic/claude-opus-5.6'),
+ ('sonnet[- ]?5[.-]6', 'anthropic/claude-sonnet-5.6'),
+ ('opus[- ]?5[.-]5|^opus$|^claude-opus-5$', 'anthropic/claude-opus-5.5'),
  ('fable[- ]?5[.-]1|fable-5-1', 'anthropic/claude-fable-5.1'),
  ('sonnet[- ]?5[.-]5', 'anthropic/claude-sonnet-5.5'),
  ('haiku[- ]?5[.-]5', 'anthropic/claude-haiku-5.5'),
