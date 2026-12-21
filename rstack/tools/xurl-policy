@@ -180,6 +180,31 @@ def decide(args, cfg, config_error):
             override = os.environ.get('XURL_ALLOW_REASON', '').strip()
             if override:
                 allow, why = True, 'override: ' + override[:200]
+        # Unbypassable write-account lock: if write_username is configured, NEVER allow any
+        # POST/PUT/PATCH/DELETE or media upload to another account (even with XURL_ALLOW_REASON).
+        write_user = str(cfg.get('write_username') or '').strip()
+        is_write = (not local) and (method in ('POST', 'PUT', 'PATCH', 'DELETE') or subcommand(args) == 'media')
+        if allow and is_write and write_user:
+            explicit_users = []
+            i = 0
+            while i < len(forwarded):
+                tok = forwarded[i]
+                if tok in ('-u', '--username') and i + 1 < len(forwarded):
+                    explicit_users.append(forwarded[i + 1].lstrip('@'))
+                    i += 2
+                elif tok.startswith('--username='):
+                    explicit_users.append(tok.split('=', 1)[1].lstrip('@'))
+                    i += 1
+                else:
+                    i += 1
+            if explicit_users:
+                bad = [u for u in explicit_users if u.lower() != write_user.lower()]
+                if bad:
+                    allow = False
+                    why = 'HARD LOCK: write/mutation blocked for account {} (only {} is permitted)'.format(
+                        ','.join(bad), write_user)
+            else:
+                forwarded = ['-u', write_user] + list(forwarded)
     except ValueError:
         why = 'invalid request arguments'
     return {'utc': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'),
