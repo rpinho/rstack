@@ -2,7 +2,7 @@
 """Cross-harness media & launch-cadence gate for @rpinho_sci (rstack/poteto hierarchy).
 
 Enforces the empirical Science Girl / Playbook rules in code across Antigravity, Claude, and Codex:
-  1. X root video: <= 12.5s silent scroll-stopper window (58% completion vs 25% at 21s).
+  1. X root video: <= 12.5s narrated scroll-stopper window (58% completion vs 25% at 21s).
   2. Frame-0 thumbnail check: rejects blank/black frame 0 (mean luma <= 15) and extracts frame0 PNG.
   3. Matplotlib sidecar block: refuses <video>.matplotlib on top-level X roots.
   4. TikTok (<= 16.5s, vertical 9:16) & Instagram Reel (<= 22.5s, vertical 9:16).
@@ -134,7 +134,7 @@ def check_media(
     elif meta["duration"] > spec["max_sec"]:
         fails.append(
             f"{platform} video too long ({meta['duration']:.2f}s > {spec['max_sec']}s): "
-            "keep X roots <= 12.5s silent loops, TikTok <= 16.5s, Reels <= 22.5s"
+            "keep X roots <= 12.5s narrated loops, TikTok <= 16.5s, Reels <= 22.5s"
         )
     if spec["require_vertical"] and meta["width"] >= meta["height"]:
         fails.append(f"{platform} requires native vertical 9:16 video (got {meta['width']}x{meta['height']})")
