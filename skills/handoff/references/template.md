@@ -1,6 +1,6 @@
 # Handoff template
 
-Copy this into `docs/handoffs/<topic>-from-<author-harness>.md`. Replace every
+Copy this into `docs/handoffs/<project>/<harness>.md`. Replace every
 angle-bracket placeholder. Delete a section's placeholder text, never the
 section heading; an empty section with "none" tells the reader the state was
 considered.
@@ -77,7 +77,7 @@ Open questions:
 ## 8. History pointer
 
 - <link to older or superseded handoff, one line on what it covered>
-- <link to `<topic>-history-through-<YYYY-MM-DD>-from-<harness>.md` after a consolidation>
+- <link to `<project>/history/<harness>-through-<YYYY-MM-DD>.md` after a consolidation>
 ```
 
 ## Reconstructed briefs
