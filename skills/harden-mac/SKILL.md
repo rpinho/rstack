@@ -51,7 +51,7 @@ on. This pass finds what is exposed without breaking those services.
 
 ## Fixes an agent can apply after an OK (all reversible)
 - AirDrop to Contacts Only.
-- Trash: retired SSH keys, an unused CA key, stale LaunchAgent plists.
+- Trash: retired SSH keys and an unused CA key. Stale LaunchAgent plists go to a dated backup folder (see Lessons).
 - Bind local servers to the tailnet or loopback, then check every client still reaches them.
 - Remove history lines once the secret is rotated.
 

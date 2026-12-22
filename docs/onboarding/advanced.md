@@ -14,6 +14,6 @@ Start with these, in order:
 4. Build a map of your own setup with `rstack/coverage.py` (README, "Using it"). The point is the
    list of rules that are still only prose, ranked by how often they broke.
 5. [The harness](../../harness/README.md), if you run agents on open research problems: lanes,
-   frozen tests, independent scoring, and the yield check that stops a lane spending without finding anything.
+   frozen tests, independent scoring, and the yield report that shows what a lane spent and what it found.
 
 There's no "next one" after this. You move up here by moving rules up the ladder.

@@ -34,7 +34,7 @@ a patch, or a speedup that gives the same answers. Not a code review, and not a 
    as a patch against their latest commit, describe it in `SPEEDUP.json`, and run
    `rh bughunt speedup-verify LANE DIR` on the compute host. It checks equal outputs (byte-identical
    or within a stated tolerance) and a real margin, and records the benchmark.
-4. **Report.** One email per person per day, batched with `rh outreach batch`: draft with
+4. **Report.** Combine unsent drafts to the same person with `rh outreach batch`: draft with
    `--kind code-bug` or `--kind code-speedup`, `--target`, and `--recheck DIR` or `--speedup DIR`;
    lint; read; approve; send; then `sent`. Lint enforces the target check, the verified speedup,
    their own speed work, the contact's address and scrutiny, and the lane's required questions.

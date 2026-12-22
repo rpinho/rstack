@@ -23,7 +23,7 @@ their table is homework, not a gift. The point is a result they would want to kn
    novelty is a separate, stronger model's call, not the checker's. The objection becomes the next
    round's bar.
 5. **Report.** Emails carry only refereed results, reviewed once adversarially on the exact final text, read by
-   the owner, and sent through `rh outreach` with `--kind paper`: one email per person per day, the
+   the owner, and sent through `rh outreach` with `--kind paper`: unsent drafts to one person combined with `rh outreach batch`, the
    lane's required questions, the contact's scrutiny level. The author is the judge of whether it is
    useful; record their answer and let it steer their next targets.
 

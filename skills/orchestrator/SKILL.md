@@ -73,7 +73,7 @@ ownership and parentage before stopping any leftover worker.
 - Run the standard method and trivial baselines before any predictive claim, and have every
   result say whether it is new (yes or no).
 - Flag a lane that is burning (about 20 job-hours in 48 h with no refereed new result) or
-  rubber-stamping (referee passes 90%+ of its claims), and hold it. Every green activity check
+  rubber-stamping (referee passes 90%+ of its claims), and review its goal with the owner. Every green activity check
   can coexist with a drifted goal and nothing worth sending.
 - Referee rounds converge: at most three blind rounds. A later round blocks only on FATAL (the
   core claim is wrong, already known, an artefact, or does not reproduce); anything else ships

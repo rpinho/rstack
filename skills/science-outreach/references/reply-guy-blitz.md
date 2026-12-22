@@ -19,7 +19,7 @@ Open X Search in the logged-in Chrome session and run **3 distinct, on-topic que
 ## Step 2 — Filter for High-Reach, High-Signal Target Threads
 
 Select **5 target posts** that meet all of these criteria:
-- Posted recently (ideally within the last 24–72 hours, or an actively discussed thread).
+- Posted within the last 6 hours, ideally the last 2.
 - High-reach or domain-relevant account (active astronomers, science communicators, physics educators, telescope builders, or space news accounts with real engagement).
 - Distinct authors (do not reply twice to the same author in one blitz).
 - Clear conversational hook where our finding directly answers a question, adds a fresh data point, or extends the exact point being discussed.
@@ -31,7 +31,7 @@ Write 5 completely distinct replies (one per target thread):
 - **Humble, grounded tone:** Match the tone benchmark accounts listed in your local sidecar (pick 1-2 calm, expert accounts whose replies you admire) — no hype, no exclamation marks, no em-dashes, no hashtags, no emojis, no AI-slop antithesis (`"isn't X, it's Y"`).
 - **Specific to the parent post:** Reference the actual detail the author raised — never paste a generic blurb.
 - **Native X link only:** When linking our discovery, link ONLY `https://x.com/<your-x-handle>/status/<ID>` so X keeps traffic native (never drop external GitHub/Zenodo URLs into casual blitz replies).
-- **Length:** `<= 240` characters per reply.
+- **Length:** `<= 240` characters with a link, `<= 160` without.
 
 Save the 5 drafts to a temporary JSON file (e.g., `candidates.json`):
 

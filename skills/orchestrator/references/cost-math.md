@@ -6,11 +6,11 @@ Use your provider's real prices; the shape matters more than the numbers.
   Every message re-reads the whole context, so a big session costs mostly in cache reads.
 - **Sawtooth:** after a compaction a session restarts at B tokens (80-120k measured) and grows by g
   per turn (about 1.5k measured) until it compacts again at T. Average context ≈ (B + T) / 2.
-- **Per-turn cost, in input-token units:** 0.05(B + T) for cache reads at a tenth of the input
-  price, plus 2g for cache writes, plus C/N for the compaction itself, where N = (T − B)/g turns per
-  cycle and C ≈ 0.1T + 75k (the summary) + 2B (rebuilding the cache).
-- **The threshold:** the pure-cost optimum is where (T − B)² = g·C/0.05, about 200k with the measured
-  B and g. Per turn that gives roughly 24k units at 200k, 30k at 400k, 35k at 500k and 47k at 750k:
+- **Per-turn cost, in input-token units:** r(B + T)/2 for cache reads, where r is the cache-read
+  price over the input price (0.05 on Claude Opus 5.6 and Sonnet 5.6), plus 2g for cache writes, plus C/N for the compaction itself, where N = (T − B)/g turns per
+  cycle and C ≈ rT + 75k (the summary) + 2B (rebuilding the cache).
+- **The threshold:** the pure-cost optimum is where (T − B)² = 2g·C/r, about 250k at r = 0.05 with the
+  measured B and g. Per turn that gives roughly 16k units at 200k, 17k at 400k, 20k at 500k and 25k at 750k:
   500k is about a quarter cheaper than 750k. A larger context buys quality, so the threshold is a
   choice between the two, not the optimum alone.
 - **Measured split** (one fleet, all sessions, one day): cache reads 71%, cache writes 22%, output 7%.
