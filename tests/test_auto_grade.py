@@ -417,3 +417,33 @@ def test_a_verdict_line_before_shipped_still_counts(tmp_path, monkeypatch):
     monkeypatch.setenv('LAUNCH_SSH', str(ssh))
     auto_grade.main(['--receipt', str(receipt), '--log', str(log), '--dir', str(work), '--spec', str(spec), '--host', 'm5'])
     assert graded(tmp_path)['grade'] == 'pass'
+
+
+def capped_log(log, line, rc):
+    """The log of one attempt whose executor printed LINE before it stopped."""
+    log.write_text('MODEL_SELECTION {"selection_id": "sid1"}\n' + line + '\nMODEL_OUTCOME '
+                   + json.dumps(dict(selection_id='sid1', exit_code=rc)) + '\n')
+
+
+def test_a_spend_cap_is_labelled_and_never_scored_against_the_model(tmp_path):
+    """Ricardo, 12-21: a $1 cap is the harness's limit. Shipped or not, the run is void, not a fail."""
+    for report in ('Working on it.', 'Shipped: the table'):
+        receipt, log, work, spec = returned(tmp_path, rc=1, report=report)
+        capped_log(log, 'spend cap of $1.00 reached; stopped', 1)
+        auto_grade.main(['--receipt', str(receipt), '--log', str(log), '--dir', str(work), '--spec', str(spec)])
+        row = graded(tmp_path)
+        assert (row['grade'], row['grader'], row['capped']) == ('void: spend cap', 'harness', 'spend')
+
+
+def test_a_clock_cap_is_labelled_but_keeps_its_grade(tmp_path):
+    receipt, log, work, spec = returned(tmp_path, rc=124, report='Working on it.')
+    capped_log(log, 'wall-clock cap of 5400s reached; stopped', 124)
+    auto_grade.main(['--receipt', str(receipt), '--log', str(log), '--dir', str(work), '--spec', str(spec)])
+    row = graded(tmp_path)
+    assert (row['grade'], row['capped']) == ('fail', 'wall-clock')
+
+
+def test_the_grader_is_told_when_text_was_cut():
+    assert auto_grade.clip('short') == 'short'
+    cut = auto_grade.clip('x' * (auto_grade.PROMPT_CHARS + 7))
+    assert cut.endswith('[cut here: 7 more characters are not shown]')

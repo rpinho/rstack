@@ -595,3 +595,22 @@ def test_a_claude_job_writes_its_last_md_only_when_it_ends(tmp_path):
     assert done.returncode == 0, done.stderr
     assert seen.read_text() == 'False'                       # nothing at --output while the CLI ran
     assert json.loads(out.read_text())['result'] == 'ok' and not out.with_name(out.name + '.partial').exists()
+
+
+def test_a_spend_cap_says_so_and_still_fails(tmp_path):
+    fake = tmp_path/'fake-cli'
+    fake.write_text('#!'+sys.executable+'\nimport sys\nprint(\'{"is_error":true,"subtype":"error_max_budget_usd"}\')\nsys.exit(1)\n')
+    fake.chmod(0o755)
+    repo = Path(__file__).resolve().parents[1]
+    proc = subprocess.run([sys.executable, str(repo/'harness/agent_executor.py'),
+        '--backend', 'claude', '--executable', str(fake), '--model', 'fixture', '--budget', '2.50',
+        '--effort', 'low', '--directory', str(tmp_path), '--output', str(tmp_path/'last')],
+        capture_output=True, text=True, timeout=10)
+    assert proc.returncode == 1 and 'spend cap of $2.50 reached; stopped' in proc.stderr
+
+
+def test_a_claude_tool_list_without_edits_cannot_edit():
+    from agent_executor import command
+    cmd = command('claude', 'claude', 'm', 'low', '.', 'o', tools='Read,Glob,Grep')
+    assert 'acceptEdits' not in cmd and cmd[cmd.index('--tools')+1] == 'Read,Glob,Grep'
+    assert 'acceptEdits' in command('claude', 'claude', 'm', 'low', '.', 'o', tools='Read,Edit')

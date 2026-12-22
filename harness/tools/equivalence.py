@@ -91,7 +91,10 @@ def run(result_dir, statement, producer_model, lane='', roles_file=None, scope='
     referee = pick.get('route_model') or pick['model']
     if sf.maker(referee) == sf.maker(producer_model):
         raise ValueError('the referee pick {} is the producer\'s family; not running'.format(referee))
-    a_text, b_text = (d / sf.SOURCE).read_text()[:LIMIT], Path(statement).read_text()[:LIMIT]
+    a_text, b_text = (d / sf.SOURCE).read_text(), Path(statement).read_text()
+    for name, text in ((sf.SOURCE, a_text), (statement.name, b_text)):
+        if len(text) > LIMIT:   # a verdict on a cut statement would not cover the rest of it
+            raise ValueError('{} is {} characters; the referee sees at most {}'.format(name, len(text), LIMIT))
     if scope == 'equivalent':
         prompt = PROMPT.format(a_text, b_text)
     elif scope in SCOPES:

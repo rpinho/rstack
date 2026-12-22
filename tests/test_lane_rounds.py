@@ -84,3 +84,18 @@ def test_codex_round_has_no_provider_fallback(tmp_path, monkeypatch):
     monkeypatch.setattr(lane_rounds, 'attempt', quota)
     lane_rounds.run(tmp_path, 'example', backend_only='codex', once=True)
     assert attempts == [('codex', 'plain')]
+
+
+def test_the_credit_line_names_the_model_that_runs(tmp_path, monkeypatch):
+    """A prompt that names any Claude model is credited to this round's route, not only one naming Opus 5.5."""
+    lane = tmp_path / 'lane'
+    lane.mkdir()
+    sent = []
+    monkeypatch.setattr(lane_rounds.shutil, 'which', lambda _: '/bin/true')
+    monkeypatch.setattr(lane_rounds, 'bounded', lambda _argv, _dir, _env, prompt, *_: sent.append(prompt) or 0)
+    for written in ('claude-opus-5-5', 'claude-opus-5-6'):
+        (lane / 'PROMPT.md').write_text(
+            f'Run OMA_AGENT=claude-code OMA_MODEL={written} tools/oma.sh. Sign as claude-code ({written}).')
+        with (tmp_path / 'log').open('a+b') as log:
+            lane_rounds.attempt('example', lane, tmp_path, 'codex', 'gpt-6.2-sol', tmp_path, log, 1)
+        assert 'OMA_AGENT=codex OMA_MODEL=gpt-6.2-sol tools/oma.sh. Sign as codex (gpt-6.2-sol).' in sent[-1]

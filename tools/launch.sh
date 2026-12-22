@@ -318,7 +318,11 @@ json.dump(d, open(p, "w"), indent=2)' "$receipt" 2>/dev/null || true
     done
     [[ ! -f $lane_dir/GOAL.md ]] || { printf -- '--- LANE GOAL (%s, the owner'\''s words; agents never edit it) ---\n' "$lane"; cat "$lane_dir/GOAL.md"; printf '\n---\n\n'; }
     [[ -z $lessons ]] || { printf -- '--- LESSONS THIS LANE ALREADY PAID FOR ---\n%s\n---\n\n' "$lessons"; }
-    cat "$spec"; (( i > 1 )) && resume_prompt "$i"; } > "$log.prompt"
+    cat "$spec"; (( i > 1 )) && resume_prompt "$i"
+    # A Claude run can't see its own limits, and either one stops it without warning.
+    [[ $backend != claude ]] || printf '\n\nThis run is stopped without warning at $%s of usage%s. Keep STATUS.md and REPORT.md current as you go, so that a stopped run is still usable.\n' \
+      "${LAUNCH_CLAUDE_BUDGET:-1.00}" "$( (( LAUNCH_TIMEOUT_SECONDS > 0 )) && printf ' or after %d minutes' $(( LAUNCH_TIMEOUT_SECONDS / 60 )) )"
+  } > "$log.prompt"
 }
 record_outcome() {
   python3 "$selector" --log "$log" --receipt "$receipt" --outcome "$rc" "$@" || true

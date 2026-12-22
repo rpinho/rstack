@@ -38,6 +38,14 @@ PROVIDER_REFUSAL = re.compile(r'flagged for possible cybersecurity risk|content 
 CHECK = re.compile(r'^[ \t]*[-*]?[ \t]*check:[ \t]*(\S.*)$', re.I | re.M)
 VERDICT = re.compile(r'\b(PASS|PARTIAL|FAIL)\b')
 CHECK_SECONDS = 600
+CAPPED = re.compile(r'^(wall-clock|spend) cap of \S+ reached; stopped', re.M)   # agent_executor's own lines
+PROMPT_CHARS = 12000
+
+
+def clip(text, limit=PROMPT_CHARS):
+    """TEXT for the grader's prompt, saying so when it is cut."""
+    return text if len(text) <= limit else '{}\n[cut here: {} more characters are not shown]'.format(
+        text[:limit], len(text) - limit)
 
 
 VERDICT_LINE = re.compile(r'\s*(RESULT|Verdict):')
@@ -221,6 +229,7 @@ def ask(pick, prompt, workdir, job):
                                    # 11-29 (math): codex exits 1 at once on a relative --directory ("No such file or
                                    # directory"); claude tolerated it. Always pass an absolute path.
                                    '--directory', str(Path(workdir).expanduser().resolve()), '--model', model,
+                                   '--allowed-tools', 'Read,Glob,Grep',   # a grader reads the job, never edits it
                                    '--effort', 'low', '--output', str(out), '--timeout-seconds', '900'],
                                   env={**{k: v for k, v in os.environ.items() if not k.startswith('RH_LAUNCH_')},
                                        'RH_JOB': job, 'RSTACK_CALL_ROLE': 'review'},
@@ -243,14 +252,14 @@ def review(receipt, spec_text, workdir, roles_file=None):
     model = pick.get('route_model') or pick['model']
     report = ''
     try:
-        report = (Path(workdir) / 'REPORT.md').read_text(errors='replace')[:12000]
+        report = clip((Path(workdir) / 'REPORT.md').read_text(errors='replace'))
     except OSError:
         pass
     prompt = ('You grade a finished job. Read its spec and its REPORT.md below, and check the work dir {} if you '
               'need to. Answer on the first line with exactly one word: PASS (it shipped what the spec asked), '
               'PARTIAL (some of it) or FAIL (not usable), then explain why. Include CONTROLS, CONTRADICTING, '
               'LABELS and CLEAN_ROOM with the file, command, count or line you checked for each.\n\n--- SPEC ---\n{}\n\n'
-              '--- REPORT.md ---\n{}\n').format(workdir, (spec_text or '')[:12000], report)
+              '--- REPORT.md ---\n{}\n').format(workdir, clip(spec_text or ''), report)
     text, rc = ask(pick, prompt, workdir, receipt.get('job', '') + '-grade')
     if text is None:
         return None, model, 'grader did not run: {}'.format(rc)
@@ -342,6 +351,7 @@ def grade(receipt_path, log, workdir, spec, roles_file=None, no_checks=False, ho
             cached.append(final_response(spec, host))
         return cached[0]
 
+    capped = CAPPED.search(selection_text(log, receipt.get('selection_id'), run_id))
     refused = harness_refusal(log, receipt, rc)
     missing = []
     if run_records.is_probe(receipt) or os.environ.get('RH_RUN_PURPOSE') == 'probe':
@@ -353,6 +363,10 @@ def grade(receipt_path, log, workdir, spec, roles_file=None, no_checks=False, ho
         result, grader, reason = 'ungraded', 'quota', quota
     elif refused:
         result, grader, reason = 'ungraded', 'harness', refused
+    elif capped and capped[1] == 'spend':
+        # Ricardo, 12-21: the dollar cap is the harness's limit, so stopping on it never counts for or against the
+        # model. A timeout before shipping is still the model's (11-27).
+        result, grader, reason = 'void: spend cap', 'harness', capped[0]
     elif rc in (-15, -2, -1, 129, 130, 143) or (launcher_exit and rc is None):
         result, grader, reason = 'void: launcher interrupted', 'launcher', 'launcher interrupted (exit {})'.format(
             rc if rc is not None else 'unknown')
@@ -412,6 +426,11 @@ def grade(receipt_path, log, workdir, spec, roles_file=None, no_checks=False, ho
                grader=grader, role=receipt.get('role'), auto=True, note=reason[:500],
                reason='quota' if quota else reason, grade_host=host or socket.gethostname(),
                grade_dir=str(workdir), missing_files=missing)
+    if capped:
+        row['capped'] = capped[1]   # stopped by the harness's own limit, whatever the grade
+    served = ((closed or {}).get('token_usage') or {}).get('served_models')
+    if served:
+        row['served_models'] = served   # can differ from `model` after a refusal fallback
     if run_id:
         row['run_id'] = run_id
         row['cost_usd'] = run_records.grade_cost(run_id, closed, local=not host)

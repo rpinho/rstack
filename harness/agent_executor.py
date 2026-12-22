@@ -150,9 +150,14 @@ def command(backend, executable, model, effort, directory, output, budget='1.00'
         # that has to run its own code needs more, and the caller says so explicitly rather than
         # every job getting it. There is no --max-turns on this CLI, so a run is bounded by
         # --max-budget-usd here and by --timeout-seconds in main().
+        # acceptEdits approves Write and Edit whatever --allowedTools says, so a list without them (a grader's)
+        # also restricts the tools that exist.
+        names = [t.strip().split('(')[0] for t in tools.split(',') if t.strip()]
+        access = (['--permission-mode', 'acceptEdits'] if {'Write', 'Edit', 'NotebookEdit'} & set(names)
+                  else ['--tools', ','.join(names)])
         return [executable, '-p', '--model', model, '--effort', effort,
                 '--output-format', 'json', '--max-budget-usd', budget,
-                '--permission-mode', 'acceptEdits', '--allowedTools', tools,
+                *access, '--allowedTools', tools,
                 '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
                 '--setting-sources', '', '--disable-slash-commands',
                 '--no-session-persistence']
@@ -763,6 +768,15 @@ def claude_quota(output):
     return ''
 
 
+def spend_capped(output):
+    """True when the Claude result says --max-budget-usd ended the run."""
+    try:
+        result = json.loads(Path(output).read_text(errors='replace'))
+    except (OSError, ValueError):
+        return False
+    return isinstance(result, dict) and result.get('subtype') == 'error_max_budget_usd'
+
+
 def run_backend(cmd, a, errors):
     if a.backend == 'codex':
         # No OpenAI API key or base URL reaches codex: with one in the environment it can bill the API instead of
@@ -818,6 +832,9 @@ def run_backend(cmd, a, errors):
         print('wall-clock cap of {:g}s reached; stopped'.format(a.timeout_seconds),
               file=sys.stderr)
         return 124
+    if spend_capped(a.output):
+        print('spend cap of ${} reached; stopped'.format(a.budget), file=sys.stderr)
+        return code or 1
     if code == 0:
         try:
             result = json.loads(a.output.read_text())

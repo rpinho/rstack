@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Downgrade-guarded wrapper for Claude Opus 5.6 / Sonnet 5.6 headless workers.
 
-Runs `claude -p --model <model> --output-format json < /dev/null` and inspects the
-actual returned `modelUsage` keys + refusal flags. If Anthropic's safety classifier
-silently downgrades the worker (e.g. claude-opus-5-6 -> claude-opus-5, or
-claude-fable-5-2 -> claude-opus-4-8), this wrapper:
+Runs `claude -p` with the restricted tool list and isolation flags of harness/agent_executor.py, and
+inspects the actual returned `modelUsage` keys + refusal flags. If another Opus or Sonnet answered any
+part of the run in place of the requested model (e.g. claude-opus-5-6 -> claude-opus-5-5 after a safety
+fallback), this wrapper:
   1. Logs the downgrade to stderr and optional --downgrade-log JSONL.
-  2. Never silently returns degraded output as if it came from the requested model.
-  3. Either exits 42 (DOWNGRADE_DETECTED) or automatically fails over to --fallback
-     (e.g. gpt-6.3-astra / gpt-6.2-sol via `codex exec`).
+  2. Never returns degraded output as if it came from the requested model.
+  3. Exits 42 (DOWNGRADE_DETECTED). The orchestrator decides what happens next.
+
+It never reroutes to another model or provider: a safety stop is for the caller to re-scope.
+Exit codes: 0 answered by the requested model; 42 downgrade; 124 timed out; otherwise an error.
 """
 
 import argparse
@@ -16,8 +18,12 @@ import datetime as dt
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import sys
+
+
+DEFAULT_TOOLS = "Read,Write,Edit"  # harness/agent_executor.py DEFAULT_TOOLS; a test keeps them equal
 
 
 def utc_now() -> str:
@@ -29,13 +35,58 @@ def family_prefix(model: str) -> str:
     return model.split("[", 1)[0].strip().lower()
 
 
+def command(model: str, tools: str) -> list[str]:
+    """The executor's Claude command (harness/agent_executor.py), without its effort and spend cap."""
+    names = [t.strip().split("(")[0] for t in tools.split(",") if t.strip()]
+    # acceptEdits approves Write and Edit whatever --allowedTools says, so a read-only list also limits the tools.
+    access = (["--permission-mode", "acceptEdits"] if {"Write", "Edit", "NotebookEdit"} & set(names)
+              else ["--tools", ",".join(names)])
+    return ["claude", "-p", "--model", model, "--output-format", "json", *access, "--allowedTools", tools,
+            "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--setting-sources", "",
+            "--disable-slash-commands", "--no-session-persistence"]
+
+
+def other_answering_models(requested: str, used: list[str]) -> list[str]:
+    """Models in `used` that may have answered in place of `requested`.
+
+    A refusal fallback stays in the Opus line (claude-opus-5-5, claude-opus-5 or claude-opus-4-8), or in the
+    Sonnet line for a Sonnet. Haiku is left out: the CLI also uses it for small side calls.
+    """
+    families = {"sonnet"} if "sonnet" in requested else {"opus"}
+    return [m for m in used if requested not in m.lower() and any(f in m.lower() for f in families)]
+
+
+def run(cmd: list[str], prompt: str, cwd: str, timeout: float) -> subprocess.CompletedProcess:
+    """Run CMD with PROMPT on stdin, as the executor does: --allowedTools takes every word after it.
+
+    The worker gets its own session, so a timeout also stops whatever it started.
+    """
+    with subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+        # As in harness/agent_executor.py: a hook's `ask` becomes a deny, since nobody can answer it here.
+        env=dict(os.environ, RSTACK_UNATTENDED="1"),
+    ) as proc:
+        try:
+            out, err = proc.communicate(prompt, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            raise
+        return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description="Downgrade-guarded runner for Claude 5.6 workers.")
     p.add_argument("--model", default="claude-opus-5-6", help="Requested Claude model ID.")
     p.add_argument("--cwd", default=".", help="Working directory for the worker.")
     p.add_argument("--timeout", type=int, default=900, help="Timeout in seconds.")
-    p.add_argument("--fallback", default="", help="Optional Codex fallback model on downgrade (e.g. gpt-6.3-astra, gpt-6.2-sol).")
-    p.add_argument("--fallback-effort", default="high", help="Codex reasoning effort for fallback.")
+    p.add_argument("--allowed-tools", default=DEFAULT_TOOLS,
+                   help="Tools the worker may use. A job that runs its own code adds Bash and says so here.")
     p.add_argument("--downgrade-log", default="", help="Optional JSONL path to record downgrade events.")
     p.add_argument("--out", default="", help="Optional path to write final text output.")
     p.add_argument("prompt", help="Prompt text (or @path/to/prompt.txt).")
@@ -45,21 +96,12 @@ def main() -> int:
     if prompt.startswith("@") and pathlib.Path(prompt[1:]).is_file():
         prompt = pathlib.Path(prompt[1:]).read_text(encoding="utf-8")
 
-    cmd = [
-        "claude", "-p",
-        "--model", args.model,
-        "--output-format", "json",
-        "--dangerously-skip-permissions",
-        prompt,
-    ]
-    res = subprocess.run(
-        cmd,
-        cwd=args.cwd,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=args.timeout,
-    )
+    cmd = command(args.model, args.allowed_tools)
+    try:
+        res = run(cmd, prompt, args.cwd, args.timeout)
+    except subprocess.TimeoutExpired:
+        print(f"[claude-56-safe] TIMED OUT after {args.timeout}s; no result", file=sys.stderr)
+        return 124
 
     req_norm = family_prefix(args.model)
     used_models = []
@@ -77,20 +119,23 @@ def main() -> int:
         if payload.get("is_error"):
             is_error = True
             reason = f"is_error=true: {text_out[:160]}"
+        elif not used_models:
+            is_error = True
+            reason = "no modelUsage in the result; the model that answered is unknown"
         # Check whether any actually-billed model matches the requested 5-6 model
         if used_models and not any(req_norm in m.lower() for m in used_models):
             downgraded = True
             reason = f"SILENT_DOWNGRADE: requested={args.model} actual={used_models}"
-        elif any(bad in m.lower() for m in used_models for bad in ("opus-5-", "opus-5@", "opus-4-8")) and "5-6" in req_norm:
+        elif other_answering_models(req_norm, used_models):
             # Guard against mixed-turn downgrade inside a single -p run
-            if any(m.lower().startswith("claude-opus-5") and "5-6" not in m.lower() and "5-5" not in m.lower() for m in used_models):
-                downgraded = True
-                reason = f"MID_TURN_DOWNGRADE: requested={args.model} actual={used_models}"
+            downgraded = True
+            reason = f"MID_TURN_DOWNGRADE: requested={args.model} actual={used_models}"
     except Exception as exc:
         if res.returncode != 0:
             reason = f"rc={res.returncode} stderr={res.stderr.strip()[:200]}"
         else:
-            text_out = raw
+            is_error = True
+            reason = f"exit 0 but no result JSON ({type(exc).__name__}); the model that answered is unknown"
 
     if downgraded:
         evt = {
@@ -99,7 +144,6 @@ def main() -> int:
             "actual_models": used_models,
             "reason": reason,
             "cwd": str(pathlib.Path(args.cwd).resolve()),
-            "fallback": args.fallback or None,
         }
         print(f"[claude-56-safe] ALERT {reason}", file=sys.stderr)
         if args.downgrade_log:
@@ -107,33 +151,15 @@ def main() -> int:
             lp.parent.mkdir(parents=True, exist_ok=True)
             with lp.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(evt) + "\n")
-
-        if args.fallback:
-            print(f"[claude-56-safe] FAILOVER -> codex -m {args.fallback} ({args.fallback_effort})", file=sys.stderr)
-            codex_bin = os.path.expanduser("~/.local/bin/codex")
-            fb_cmd = [
-                codex_bin, "exec",
-                "-m", args.fallback,
-                "-c", f'model_reasoning_effort="{args.fallback_effort}"',
-                "-s", "workspace-write",
-                "-c", "sandbox_workspace_write.network_access=true",
-                "--skip-git-repo-check",
-                "-C", args.cwd,
-                prompt,
-            ]
-            env = os.environ.copy()
-            env.pop("OPENAI_BASE_URL", None)
-            env.pop("OPENAI_API_KEY", None)
-            fb = subprocess.run(fb_cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env, timeout=args.timeout)
-            if args.out and fb.stdout:
-                pathlib.Path(args.out).write_text(fb.stdout, encoding="utf-8")
-            sys.stdout.write(fb.stdout)
-            return fb.returncode
         return 42
 
     if is_error:
         print(f"[claude-56-safe] ERROR {reason or res.stderr.strip()[:200]}", file=sys.stderr)
         return res.returncode or 1
+
+    if not text_out.strip():
+        print("[claude-56-safe] EMPTY REPLY: exit 0 with no text", file=sys.stderr)
+        return 1
 
     if args.out:
         pathlib.Path(args.out).write_text(text_out, encoding="utf-8")

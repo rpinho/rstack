@@ -194,9 +194,10 @@ def attempt(name, lane, workdir, backend, model, runs, log, timeout):
     run_id = uuid.uuid4().hex
     output = runs / f'{run_id}.last'
     prompt = (lane / 'PROMPT.md').read_text()
-    prompt = prompt.replace('OMA_AGENT=claude-code OMA_MODEL=claude-opus-5-5',
-                            f'OMA_AGENT={LABEL[backend]} OMA_MODEL={model}')
-    prompt = prompt.replace('claude-code (claude-opus-5-5)', f'{LABEL[backend]} ({model})')
+    # Any Claude model the lane's prompt names, so the credit line always states what this round runs on.
+    prompt = re.sub(r'OMA_AGENT=claude-code OMA_MODEL=claude-[a-z0-9-]+',
+                    lambda _: f'OMA_AGENT={LABEL[backend]} OMA_MODEL={model}', prompt)
+    prompt = re.sub(r'claude-code \(claude-[a-z0-9-]+\)', lambda _: f'{LABEL[backend]} ({model})', prompt)
     if backend == 'codex':
         prompt = prompt.replace('🤖 Generated with [Claude Code](https://claude.com/claude-code)',
                                 'Generated with OpenAI Codex')

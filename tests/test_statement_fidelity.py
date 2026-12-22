@@ -191,3 +191,16 @@ def test_an_instance_scope_asks_the_scoped_question_and_labels_the_logged_row(tm
 def test_an_equivalent_pass_logs_no_scope_label(tmp_path):
     rc, rows = log(lane(tmp_path), result(tmp_path))
     assert rc == 0 and 'statement_scope' not in json.loads(rows[-1])
+
+
+def test_a_statement_too_long_to_show_whole_is_refused_before_the_referee_runs(tmp_path, monkeypatch):
+    """A verdict on the first 12,000 characters would say nothing about the rest."""
+    import auto_grade
+    import worker_models as wm
+    d = result(tmp_path)
+    monkeypatch.setattr(wm, 'select', lambda *_, **__: dict(model='claude-opus-5-6', executor='claude'))
+    monkeypatch.setattr(auto_grade, 'ask', lambda *_: pytest.fail('the referee ran on a cut statement'))
+    statement = tmp_path / 'long.lean'
+    statement.write_text('x' * (eq.LIMIT + 1))
+    with pytest.raises(ValueError, match='long.lean is 12001 characters'):
+        eq.run(d, statement, 'gpt-6.2-sol')

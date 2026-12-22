@@ -110,3 +110,12 @@ def test_the_shared_blocks_are_not_counted_against_the_cap(tmp_path):
     proc, prompt = run(tmp_path, near)
     assert proc.returncode == 0, proc.stderr
     assert len(prompt.split()) > 1100, 'the prompt is over the cap once shared blocks are added'
+
+
+def test_a_claude_job_is_told_its_limits(tmp_path):
+    proc, prompt = run(tmp_path, ASK, env={'LAUNCH_CLAUDE_BUDGET': '3.00', 'LAUNCH_TIMEOUT_SECONDS': '1200'})
+    assert proc.returncode == 0, proc.stderr
+    assert 'at $3.00 of usage or after 20 minutes' in prompt
+    (tmp_path / 'untimed').mkdir()
+    _, prompt = run(tmp_path / 'untimed', ASK, env={'LAUNCH_TIMEOUT_SECONDS': '0'})
+    assert 'at $1.00 of usage. Keep STATUS.md' in prompt
