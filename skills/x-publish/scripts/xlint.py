@@ -22,6 +22,9 @@ import sys
 
 FLAGS = {'--reply', '--long', '--doc', '--singular'}
 args = [a for a in sys.argv[1:] if a not in FLAGS]
+unknown = [a for a in args if re.fullmatch(r'--[a-z][\w-]*', a)]
+if unknown:   # linting the flag itself would print PASS for text nobody checked
+    sys.exit(f"FAIL: unknown flag {unknown[0]}; known: {' '.join(sorted(FLAGS))}")
 reply = '--reply' in sys.argv
 long_post = '--long' in sys.argv
 doc = '--doc' in sys.argv
