@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Downgrade-guarded wrapper for Claude Opus 5.6 / Sonnet 5.6 headless workers.
+
+Runs `claude -p --model <model> --output-format json < /dev/null` and inspects the
+actual returned `modelUsage` keys + refusal flags. If Anthropic's safety classifier
+silently downgrades the worker (e.g. claude-opus-5-6 -> claude-opus-5, or
+claude-fable-5-2 -> claude-opus-4-8), this wrapper:
+  1. Logs the downgrade to stderr and optional --downgrade-log JSONL.
+  2. Never silently returns degraded output as if it came from the requested model.
+  3. Either exits 42 (DOWNGRADE_DETECTED) or automatically fails over to --fallback
+     (e.g. gpt-6.3-astra / gpt-6.2-sol via `codex exec`).
+"""
+
+import argparse
+import datetime as dt
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+
+def utc_now() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def family_prefix(model: str) -> str:
+    # Normalize e.g. claude-sonnet-5-6[1m] -> claude-sonnet-5-6
+    return model.split("[", 1)[0].strip().lower()
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description="Downgrade-guarded runner for Claude 5.6 workers.")
+    p.add_argument("--model", default="claude-opus-5-6", help="Requested Claude model ID.")
+    p.add_argument("--cwd", default=".", help="Working directory for the worker.")
+    p.add_argument("--timeout", type=int, default=900, help="Timeout in seconds.")
+    p.add_argument("--fallback", default="", help="Optional Codex fallback model on downgrade (e.g. gpt-6.3-astra, gpt-6.2-sol).")
+    p.add_argument("--fallback-effort", default="high", help="Codex reasoning effort for fallback.")
+    p.add_argument("--downgrade-log", default="", help="Optional JSONL path to record downgrade events.")
+    p.add_argument("--out", default="", help="Optional path to write final text output.")
+    p.add_argument("prompt", help="Prompt text (or @path/to/prompt.txt).")
+    args = p.parse_args()
+
+    prompt = args.prompt
+    if prompt.startswith("@") and pathlib.Path(prompt[1:]).is_file():
+        prompt = pathlib.Path(prompt[1:]).read_text(encoding="utf-8")
+
+    cmd = [
+        "claude", "-p",
+        "--model", args.model,
+        "--output-format", "json",
+        "--dangerously-skip-permissions",
+        prompt,
+    ]
+    res = subprocess.run(
+        cmd,
+        cwd=args.cwd,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=args.timeout,
+    )
+
+    req_norm = family_prefix(args.model)
+    used_models = []
+    text_out = ""
+    is_error = res.returncode != 0
+    downgraded = False
+    reason = ""
+
+    raw = res.stdout.strip()
+    try:
+        payload = json.loads(raw)
+        mu = payload.get("modelUsage") or {}
+        used_models = sorted(mu.keys())
+        text_out = payload.get("result") or ""
+        if payload.get("is_error"):
+            is_error = True
+            reason = f"is_error=true: {text_out[:160]}"
+        # Check whether any actually-billed model matches the requested 5-6 model
+        if used_models and not any(req_norm in m.lower() for m in used_models):
+            downgraded = True
+            reason = f"SILENT_DOWNGRADE: requested={args.model} actual={used_models}"
+        elif any(bad in m.lower() for m in used_models for bad in ("opus-5-", "opus-5@", "opus-4-8")) and "5-6" in req_norm:
+            # Guard against mixed-turn downgrade inside a single -p run
+            if any(m.lower().startswith("claude-opus-5") and "5-6" not in m.lower() and "5-5" not in m.lower() for m in used_models):
+                downgraded = True
+                reason = f"MID_TURN_DOWNGRADE: requested={args.model} actual={used_models}"
+    except Exception as exc:
+        if res.returncode != 0:
+            reason = f"rc={res.returncode} stderr={res.stderr.strip()[:200]}"
+        else:
+            text_out = raw
+
+    if downgraded:
+        evt = {
+            "ts": utc_now(),
+            "requested": args.model,
+            "actual_models": used_models,
+            "reason": reason,
+            "cwd": str(pathlib.Path(args.cwd).resolve()),
+            "fallback": args.fallback or None,
+        }
+        print(f"[claude-56-safe] ALERT {reason}", file=sys.stderr)
+        if args.downgrade_log:
+            lp = pathlib.Path(args.downgrade_log)
+            lp.parent.mkdir(parents=True, exist_ok=True)
+            with lp.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(evt) + "\n")
+
+        if args.fallback:
+            print(f"[claude-56-safe] FAILOVER -> codex -m {args.fallback} ({args.fallback_effort})", file=sys.stderr)
+            codex_bin = os.path.expanduser("~/.local/bin/codex")
+            fb_cmd = [
+                codex_bin, "exec",
+                "-m", args.fallback,
+                "-c", f'model_reasoning_effort="{args.fallback_effort}"',
+                "-s", "workspace-write",
+                "-c", "sandbox_workspace_write.network_access=true",
+                "--skip-git-repo-check",
+                "-C", args.cwd,
+                prompt,
+            ]
+            env = os.environ.copy()
+            env.pop("OPENAI_BASE_URL", None)
+            env.pop("OPENAI_API_KEY", None)
+            fb = subprocess.run(fb_cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env, timeout=args.timeout)
+            if args.out and fb.stdout:
+                pathlib.Path(args.out).write_text(fb.stdout, encoding="utf-8")
+            sys.stdout.write(fb.stdout)
+            return fb.returncode
+        return 42
+
+    if is_error:
+        print(f"[claude-56-safe] ERROR {reason or res.stderr.strip()[:200]}", file=sys.stderr)
+        return res.returncode or 1
+
+    if args.out:
+        pathlib.Path(args.out).write_text(text_out, encoding="utf-8")
+    sys.stdout.write(text_out + ("\n" if text_out and not text_out.endswith("\n") else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
