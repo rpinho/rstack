@@ -23,7 +23,7 @@ Before running any channel step, read the local (uncommitted) sidecar at `~/.con
 2. **Discovery-Only Publishing Mode:** Run the full Zenodo + video + social launch funnel ONLY for verified real discoveries and major breakthroughs (`CLEAN_ROOM` blind referee `VERDICT: ACCEPT`). Routine null results stay local verified notes — never spam feeds with routine nulls.
 3. **Tone & Anti-Slop:** Strict `"I"` voice (never `"we"`, `"our"`, `"us"`), humble and respectful tone (match the tone benchmark accounts in your local sidecar), zero AI slop, zero bare astronomy jargon in mass-audience hooks. Enforced in code by `xlint.py` and `scripts/blitz_lint.py`.
 4. **Never Print Secrets:** Never echo, log, or paste API keys or tokens from `~/.config/zenodo` or `~/.config/instagram/zernio.env`.
-5. **Scientific Fidelity, Empirical X Media Hierarchy & One Launch a Day:** Never dilute a real scientific result with a simpler toy visual — animate the real trajectories/phenomena cleanly stylized (still zero graphs/axes). On X (`<10K` science accounts), **native video** is the #1 breakout lever (`10.55x` reach multiplier vs static `photo`, `p = 0.0128`), and **6–8s silent MP4s driven by real data/physics animations or real telescope/survey footage (`real_video_or_data_anim`)** beat generic `ai_video` by **~2.55x** (`p = 0.0223` pooled across `N = 101` visually verified science posts) while accounting for top viral breakouts. Reserve clean static data plots (`clean_data_plot_or_map` — weak Post 1 breakout at `0.11x–0.13x`, strong bookmark/engagement rates at `0.33%` / `2.26%`) for the final technical receipts reply, and keep **Instagram Reels & TikTok** distinct (short narrated `9:16` vertical video with burned-in captions). Publish at most **one flagship X launch thread per day** and queue extras for the next morning, so posts do not cannibalize each other's early velocity.
+5. **Scientific Fidelity, Empirical X Media Hierarchy & One Launch a Day:** Never dilute a real scientific result with a simpler toy visual — animate the real trajectories/phenomena cleanly stylized (still zero graphs/axes). On X (`<10K` science accounts), **native video** is the #1 breakout lever (`10.55x` reach multiplier vs static `photo`, `p = 0.0128`), and **6–8s MP4s driven by real data/physics animations or real telescope/survey footage (`real_video_or_data_anim`)** beat generic `ai_video` by **~2.55x** (`p = 0.0223` pooled across `N = 101` visually verified science posts) while accounting for top viral breakouts. Reserve clean static data plots (`clean_data_plot_or_map` — weak Post 1 breakout at `0.11x–0.13x`, strong bookmark/engagement rates at `0.33%` / `2.26%`) for the final technical receipts reply, and keep **Instagram Reels & TikTok** distinct (short narrated `9:16` vertical video with burned-in captions). Publish at most **one flagship X launch thread per day** and queue extras for the next morning, so posts do not cannibalize each other's early velocity.
 
 ## Channel Routing Table
 
@@ -31,14 +31,18 @@ Before running any channel step, read the local (uncommitted) sidecar at `~/.con
 |---|---|---|---|
 | **GitHub + Zenodo DOI + Skydex** | `science-publish` | Blind `CLEAN_ROOM` referee `VERDICT: ACCEPT`; `egress-gate scan` PASS; Zenodo author `<Last, First>`, ORCID `<your-orcid>`, `CC-BY-4.0`, truthful AI disclosure; `doi.org/10.5281/zenodo.*` returns HTTP 200 | `~/.local/share/research-harness/rstack/tools/egress-gate` |
 | **Cinema Video (`16:9` + `9:16`)** | `gemini-api-cli` / `gemini-omni-flash-api` | `xlint.py --doc --singular` PASS (`<= 52` words, zero jargon, `"I"` voice, plain-English glosses, 1-sentence human payoff); `Charon` TTS; pure cinema / **ZERO** technical graphs; `ffprobe` stream check + 6-frame storyboard visual QC; `x-media-gate --platform x-root` PASS on `16:9` | `../x-publish/scripts/xlint.py --doc --singular` + `~/.local/share/research-harness/rstack/tools/x-media-gate` |
-| **X / Twitter Launch Funnel (`<your-x-handle>`)** | `x-publish` | `xlint.py` PASS on root & replies; Scroll-Stopper root (6–8s narrated `real_video_or_data_anim` MP4 preferred over generic `ai_video` and static images/plots, 1-sentence deadpan normie caption, **zero external links**) → plain-English story beat(s) → final receipts reply (clean static technical plot, stats, GitHub, Skydex, Zenodo DOI) | `../x-publish/scripts/xlint.py` + `$0`-API Chrome browser |
-| **Reply-Guy Blitz (`<your-x-handle>`)** | [references/reply-guy-blitz.md](references/reply-guy-blitz.md) | `blitz_lint.py` PASS (`xlint.py --reply`, pairwise uniqueness, native `x.com` link only, topic embargo); 5 unique on-topic replies on high-reach threads where our finding genuinely adds value; never spam unrelated threads | `scripts/blitz_lint.py` + `$0`-API Chrome browser |
+| **X / Twitter Launch Funnel (`<your-x-handle>`)** | `x-publish` | `xlint.py` PASS on root & replies; Scroll-Stopper root (6–8s narrated `real_video_or_data_anim` MP4 preferred over generic `ai_video` and static images/plots, 1-sentence deadpan normie caption, **zero external links**) → plain-English story beat(s) → final receipts reply (clean static technical plot, stats, GitHub, Skydex, Zenodo DOI) | `../x-publish/scripts/xlint.py`, then the X posting route below |
+| **Reply-Guy Blitz (`<your-x-handle>`)** | [references/reply-guy-blitz.md](references/reply-guy-blitz.md) | `blitz_lint.py` PASS (`xlint.py --reply`, pairwise uniqueness, native `x.com` link only, topic embargo); **only when the owner asks for it**; at most 5 unique on-topic replies, at least 3 minutes apart, on high-reach threads where our finding genuinely adds value; never spam unrelated threads | `scripts/blitz_lint.py`, then the X posting route below |
 | **Instagram Reels + IG Stories + TikTok** | This skill (`zernio_publish.py`) | Copyright-safe `9:16` cinema video (`1080x1920`, audio + burned-in captions); topic embargo gate; IG Reel (`contentType: "reel"`, `shareToFeed: true`) + IG Story (`contentType: "story"`) + TikTok (`is_aigc: true`, `PUBLIC_TO_EVERYONE`) via `~/.config/instagram/zernio.env` | `scripts/zernio_publish.py` |
 | **Scientist / Collaborator Email** | `email-sweep` + `author-voice` | Inline Gmail reply in browser (never API drafts on warm threads); explicit approval from the owner before sending | Chrome Gmail UI (`author-voice` gate) |
 
+## X Posting Route
+
+Post every X root, thread reply and blitz reply through the first route that works: (1) `xurl -u <your-x-handle>`, (2) `x-route` / `grok-post`, (3) Chrome. Each one needs its approved `rh outreach` row first. Use only the configured posting account, never a personal one. Move to the next route only when the previous one clearly sent nothing. If a send may have gone out, check the account's timeline and don't resend; if X reports a posting limit, stop until it resets.
+
 ## End-to-End Discovery Launch Sequence
 
-When a real discovery clears blind referee (`VERDICT: ACCEPT`):
+When a real discovery clears blind referee (`VERDICT: ACCEPT`), prepare the release bundle and launch copy, then get the owner's explicit approval of the exact version before anything goes public (repo push, DOI, X, Instagram, TikTok or email). Then:
 
 1. **Permanent Scientific Record (`science-publish`):**
    - Run `egress-gate scan` on the clean release bundle.
@@ -47,14 +51,14 @@ When a real discovery clears blind referee (`VERDICT: ACCEPT`):
    - **X Post 1 (`16:9`):** Prioritize a **6–8s narrated `real_video_or_data_anim` MP4** driven by real data/physics simulations or real telescope/survey imagery (preferred over generic `ai_video` and static images/plots; ZERO technical graphs/axes).
    - **IG Reels & TikTok (`9:16`):** Lint voiceover script with `../x-publish/scripts/xlint.py --doc --singular`, then generate narrated vertical footage (`gemini-omni-1.2-flash` / real-data cinema, ZERO graphs/plots) + `Charon` TTS narration + synced burned-in captions.
    - Verify streams with `ffprobe`, visually inspect a 6-frame storyboard, and run `x-media-gate --platform x-root` on the `16:9` cut.
-3. **X Launch Funnel (`x-publish`, `$0`-API Chrome):**
+3. **X Launch Funnel (`x-publish`, X posting route above):**
    - Lint root post (`xlint.py`) and every reply (`xlint.py --reply`).
    - Post Scroll-Stopper root (zero links, zero jargon) → plain-English story beat(s) → final technical receipts reply (GitHub + Skydex + Zenodo DOI).
    - Capture the live root URL (`https://x.com/<your-x-handle>/status/<id>`).
-4. **Reply-Guy Blitz (`references/reply-guy-blitz.md`):**
+4. **Reply-Guy Blitz (`references/reply-guy-blitz.md`), only when the owner asks for it:**
    - Follow the SOP in `references/reply-guy-blitz.md`.
-   - Pre-flight all 5 candidate replies with `scripts/blitz_lint.py` before opening the composer.
-   - Post via `$0`-API Chrome, verify HTTP 200, and append to `~/.codex/skills/science-outreach/blitz_log.jsonl`.
+   - Pre-flight all candidate replies (at most 5) with `scripts/blitz_lint.py` before opening the composer.
+   - Post through the X posting route, at least 3 minutes apart, verify HTTP 200, and append to `~/.codex/skills/science-outreach/blitz_log.jsonl`.
 5. **Instagram Reel + IG Story + TikTok (`scripts/zernio_publish.py`):**
    - Run `--dry-run` first, then publish all three targets in one command:
      ```bash

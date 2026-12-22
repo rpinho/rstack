@@ -1,3 +1,6 @@
+You asked: <the owner's ask, in their words>
+I will: <what this job delivers>
+
 Read <RULES path> first and follow it.
 
 # <Job title> (time box: ~N h)
@@ -16,4 +19,4 @@ Before relaunching, count this job's processes with `pgrep -f JOBNAME | wc -l` o
 4. Independent verification: <a separate script or checker, never the search code>.
 
 ## Deliverable
-REPORT.md (headline + verification status, reproduction commands, sources checked, next steps), STATUS.md checkpoints, and a final message under <150-250> words.
+REPORT.md (opens with `Shipped: ...`, then headline + verification status, reproduction commands, sources checked, next steps), STATUS.md checkpoints, and a short final message: the result, its evidence, and what is still unverified.

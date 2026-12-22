@@ -1,9 +1,10 @@
-# Reply-Guy Blitz SOP (`<your-x-handle>`, `$0`-API Chrome)
+# Reply-Guy Blitz SOP (`<your-x-handle>`)
 
-Targeted, value-adding reply distribution on X/Twitter after a verified discovery is live on `<your-x-handle>`. Zero X API spend — all discovery and posting happens through the logged-in Chrome browser.
+Targeted, value-adding reply distribution on X/Twitter after a verified discovery is live on `<your-x-handle>`. Find threads in the logged-in Chrome browser, with no paid API reads. Post through the X posting route in [SKILL.md](../SKILL.md).
 
 ## Hard Pre-Flight Conditions
 
+0. **Owner's Request:** Run a blitz only when the owner asks for it for this launch. At most 5 replies, at least 3 minutes apart, each with an `xlint.py` PASS. A pause on autonomous background replies stays in place; a requested blitz doesn't lift it.
 1. **Live Root Post:** Confirm the discovery's root thread is live on `<your-x-handle>` and copy its exact native URL: `https://x.com/<your-x-handle>/status/<ID>`.
 2. **Topic Social Embargoes:** NEVER run a blitz on an embargoed topic (`~/.config/rstack/embargo.txt`) unless the owner explicitly gives a green light (enforced by `blitz_lint.py`).
 3. **On-Topic Only:** Every target thread must be genuinely about the same scientific phenomenon, instrument, or dataset. Never spam unrelated viral posts, politics, or tragedies.
@@ -18,22 +19,22 @@ Open X Search in the logged-in Chrome session and run **3 distinct, on-topic que
 
 ## Step 2 — Filter for High-Reach, High-Signal Target Threads
 
-Select **5 target posts** that meet all of these criteria:
+Select **up to 5 target posts** that meet all of these criteria:
 - Posted within the last 6 hours, ideally the last 2.
 - High-reach or domain-relevant account (active astronomers, science communicators, physics educators, telescope builders, or space news accounts with real engagement).
 - Distinct authors (do not reply twice to the same author in one blitz).
 - Clear conversational hook where our finding directly answers a question, adds a fresh data point, or extends the exact point being discussed.
 
-## Step 3 — Draft 5 Unique, Non-Slop Replies
+## Step 3 — Draft Unique, Non-Slop Replies
 
-Write 5 completely distinct replies (one per target thread):
+Write completely distinct replies (one per target thread):
 - **Strict `"I"` voice:** Never `"we"`, `"our"`, or `"us"`.
 - **Humble, grounded tone:** Match the tone benchmark accounts listed in your local sidecar (pick 1-2 calm, expert accounts whose replies you admire) — no hype, no exclamation marks, no em-dashes, no hashtags, no emojis, no AI-slop antithesis (`"isn't X, it's Y"`).
 - **Specific to the parent post:** Reference the actual detail the author raised — never paste a generic blurb.
 - **Native X link only:** When linking our discovery, link ONLY `https://x.com/<your-x-handle>/status/<ID>` so X keeps traffic native (never drop external GitHub/Zenodo URLs into casual blitz replies).
 - **Length:** `<= 240` characters with a link, `<= 160` without.
 
-Save the 5 drafts to a temporary JSON file (e.g., `candidates.json`):
+Save the drafts to a temporary JSON file (e.g., `candidates.json`):
 
 ```json
 [
@@ -56,14 +57,14 @@ python3 ~/.codex/skills/science-outreach/scripts/blitz_lint.py candidates.json
 `blitz_lint.py` enforces:
 - `xlint.py --reply` on every reply (`"I"` voice, anti-slop, length `<= 240`, no em-dash/emoji/hashtag/exclamation).
 - **Pairwise uniqueness:** Blocks copy-pasted or near-duplicate replies via unigram and bigram Jaccard similarity checks.
-- **Native X-link rule:** Blocks external non-X URLs in blitz replies.
+- **Native X-link rule:** Blocks external non-X URLs, and fails any reply without a native `x.com/<handle>/status/<id>` link. For replies that carry no link on purpose (the visual loops below), pass `--allow-no-link`.
 - **Embargo guard:** Blocks any embargoed topic unless `--allow-embargo TOPIC` is explicitly passed.
 
 Do not post until `blitz_lint.py` exits `0`.
 
-## Step 5 — Post via `$0`-API Chrome & Verify HTTP 200
+## Step 5 — Post & Verify HTTP 200
 
-1. Open each target post in Chrome, confirm the thread context still makes sense, and post the exact lint-passed reply.
+1. Open each target post, confirm the thread context still makes sense, and post the exact lint-passed reply through the X posting route in [SKILL.md](../SKILL.md): (1) `xurl -u <your-x-handle>`, (2) `x-route` / `grok-post`, (3) Chrome. Leave at least 3 minutes between replies.
 2. Copy each live reply URL (`https://x.com/<your-x-handle>/status/<REPLY_ID>`).
 3. Verify each live reply loads cleanly (HTTP 200 / visible in thread).
 
