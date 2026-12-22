@@ -65,7 +65,7 @@ Point the MCP client at the exact same server command (expanding `$HOME` to your
 ## 4. Claude Code `asks-pane` Mod Setup
 
 For Claude Code (`~/.claude/mods/asks-pane/`):
-- **Unified `ASK` regex (`hooks/register.tsx`):** Match all three forms in one pattern — `**🟣 Say "phrase"**: desc`, `**🟣 Say "phrase"** → desc` (and `->`), and inline routed `**🟣 Say "phrase" → target**` (with optional `— extra`) — while skipping fenced code blocks, blockquotes, and inline backtick examples.
+- **Unified `ASK` regex (`~/.claude/mods/asks-pane/hooks/register.tsx`):** Match all three forms in one pattern — `**🟣 Say "phrase"**: desc`, `**🟣 Say "phrase"** → desc` (and `->`), and inline routed `**🟣 Say "phrase" → target**` (with optional `— extra`) — while skipping fenced code blocks, blockquotes, and inline backtick examples.
 - **Fast-click ordering:** In both `say()` and `drop()` click handlers, call `void update($, asks, ...)` (and `dropped` for `drop`) and `$.ui.toast(...)` **before** `void $.prompt.submit({ text, asUser: true })`. Because `$.prompt.submit` waits for the session to go idle, updating UI state first removes the clicked button immediately.
 - **Validate & test:**
   ```bash

@@ -3,14 +3,10 @@ name: handoff
 description: >-
   Write or update a same-machine handoff document that transfers ownership
   of this task to another agent session (Claude, Codex, Cursor, Conductor, Pi,
-  or another session), which then owns it outright. Encodes the convention:
-  docs/handoffs/<project>/<harness>.md (one folder per project, one file per harness),
-  author-owned living doc, "Last updated" UTC line, self-contained, not
-  committed. Triggers: "write a handoff", "hand this off", "handoff doc",
-  "save everything to a handoff", "continue this in Codex" or "continue this in
-  Claude", "update the handoff", the end of a long session, before switching
-  harness, when the user says another agent will pick this up, or "park this
-  session" for an orchestrator's ledger.
+  or another session), which then owns it outright. Use when the user says
+  "hand off" or "hand this off", wants a different agent or harness to continue
+  the work, wants a long session's state saved for a later one, asks to update
+  an existing handoff, or parks a session for an orchestrator.
 ---
 
 # Handoff
@@ -135,7 +131,7 @@ eight sections in this order:
    Tell your other agent:
 
    ```text
-   Read /absolute/path/to/docs/handoffs/<project>/<harness>.md and take over from there; first tell me its next step and ask whether I still want it.
+   Read /absolute/path/to/docs/handoffs/<project>/<harness>.md and take over from there. Tell me its next step, and wait for my answer only if that step is external or irreversible.
    ```
 
    One sentence, nothing else in the block.
@@ -173,11 +169,19 @@ The live file stays small and current. The history file is never edited again.
 
 ## Reading a handoff
 
-The receiving session now owns the work. Its first move is a question to the
-user, not work: it states the handoff's next step and asks whether the user
-still wants it ("The handoff's next step was X. Do you still want me to do
-that?"), then waits for the answer before starting. If the handoff leaves it
-unsure what to do, it asks the user an open question instead of guessing.
+The receiving session now owns the work. Its first move is to tell the user the
+handoff's next step. What it does next depends on that step:
+
+- **External or irreversible** (sending, publishing, pushing, buying, deleting,
+  or changing something other people use): ask whether the user still wants it
+  ("The handoff's next step was X. Do you still want me to do that?") and wait
+  for the answer.
+- **Anything else**, such as local read-only checks or research: start, without
+  waiting for an answer. Stop and ask when the work reaches an external or
+  irreversible step.
+
+If the handoff leaves it unsure what to do, it asks the user an open question
+instead of guessing.
 
 It starts from the live checkout, not from the brief's claims. Before changing
 anything, it:
