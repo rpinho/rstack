@@ -85,6 +85,47 @@ def inspect_video_ffprobe(filepath: str) -> dict | None:
     width = int(v_stream.get("width") or 0)
     height = int(v_stream.get("height") or 0)
     duration = float(info.get("format", {}).get("duration") or v_stream.get("duration") or 0.0)
+    # Detect letterboxed landscape padded into a 9:16 portrait canvas (any solid color, incl. dark navy)
+    active_height_ratio = 1.0
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg and height > width and width > 0:
+        sample_ts = max(1.0, min(duration * 0.5, 10.0)) if duration > 2.0 else 0.0
+        # Downscale 1 mid-video frame to 90x160 grayscale raw bytes to measure active vertical band
+        cproc = subprocess.run(
+            [
+                ffmpeg,
+                "-v",
+                "error",
+                "-ss",
+                f"{sample_ts:.2f}",
+                "-i",
+                filepath,
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale=90:160,format=gray",
+                "-f",
+                "rawvideo",
+                "pipe:1",
+            ],
+            capture_output=True,
+        )
+        raw = cproc.stdout or b""
+        if len(raw) == 90 * 160:
+            top_bg = sum(raw[:90]) / 90.0
+            bot_bg = sum(raw[-90:]) / 90.0
+            active_rows = []
+            for r in range(160):
+                row = raw[r * 90 : (r + 1) * 90]
+                mean_r = sum(row) / 90.0
+                mad_r = sum(abs(px - mean_r) for px in row) / 90.0
+                if mad_r > 2.5 or (abs(mean_r - top_bg) > 8.0 and abs(mean_r - bot_bg) > 8.0):
+                    active_rows.append(r)
+            if active_rows:
+                span = (max(active_rows) - min(active_rows) + 1) / 160.0
+                active_height_ratio = round(span, 3)
+            else:
+                active_height_ratio = 0.0
     return {
         "has_video": True,
         "has_audio": a_stream is not None,
@@ -92,6 +133,8 @@ def inspect_video_ffprobe(filepath: str) -> dict | None:
         "height": height,
         "duration_s": round(duration, 2),
         "is_vertical_9x16": (height > width and width > 0),
+        "active_height_ratio": active_height_ratio,
+        "is_letterboxed": (active_height_ratio < 0.72),
     }
 
 
@@ -299,10 +342,19 @@ def main() -> int:
             return 1
         if not video_meta.get("is_vertical_9x16"):
             print(
-                f"WARNING: {os.path.basename(video_path)} is {video_meta.get('width')}x{video_meta.get('height')} "
-                "(expected vertical 9:16)",
+                f"ERROR: PORTRAIT_REQUIRED — {os.path.basename(video_path)} is "
+                f"{video_meta.get('width')}x{video_meta.get('height')} (must be vertical 9:16 portrait)",
                 file=sys.stderr,
             )
+            return 2
+        if video_meta.get("is_letterboxed"):
+            print(
+                f"ERROR: LETTERBOXED_LANDSCAPE_IN_PORTRAIT — {os.path.basename(video_path)} "
+                f"only fills {int(video_meta.get('active_height_ratio', 0)*100)}% of vertical height "
+                "(re-render native 9:16 portrait layout, no letterbox bars)",
+                file=sys.stderr,
+            )
+            return 2
 
     if args.dry_run:
         dry_reel_url = f"https://media.zernio.com/dry-run/{os.path.basename(video_path)}"
