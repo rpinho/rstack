@@ -20,15 +20,29 @@ import os
 import re
 import sys
 
-FLAGS = {'--reply', '--long', '--doc', '--singular'}
-args = [a for a in sys.argv[1:] if a not in FLAGS]
-unknown = [a for a in args if re.fullmatch(r'--[a-z][\w-]*', a)]
-if unknown:   # linting the flag itself would print PASS for text nobody checked
-    sys.exit(f"FAIL: unknown flag {unknown[0]}; known: {' '.join(sorted(FLAGS))}")
+FLAGS = {'--reply', '--long', '--doc', '--singular', '--launch'}
+VALUE_FLAGS = {'--benchmark-receipt'}
+args = []
+benchmark_receipt_path = None
+_expect = None
+for _a in sys.argv[1:]:
+    if _expect == '--benchmark-receipt':
+        benchmark_receipt_path = _a
+        _expect = None
+        continue
+    if _a in VALUE_FLAGS:
+        _expect = _a
+        continue
+    if _a in FLAGS:
+        continue
+    if re.fullmatch(r'--[a-z][\w-]*', _a):   # linting the flag itself would print PASS for text nobody checked
+        sys.exit(f"FAIL: unknown flag {_a}; known: {' '.join(sorted(FLAGS | VALUE_FLAGS))}")
+    args.append(_a)
 reply = '--reply' in sys.argv
 long_post = '--long' in sys.argv
 doc = '--doc' in sys.argv
 singular = '--singular' in sys.argv
+launch = '--launch' in sys.argv
 text = args[0] if args else sys.stdin.read()
 
 fails = []
@@ -106,6 +120,29 @@ if not reply and not doc and not stripped.startswith('@'):
         fails.append('receipt post (PR/merged/filed/unrefereed/update): share the insight, not the receipt')
     if len(re.findall(r'\d+\.\d+|\d+(\.\d+)?x\b', text)) >= 2:
         fails.append('receipt post (multiple numbers): one idea, at most one number')
+    if launch:
+        if not benchmark_receipt_path or not os.path.isfile(benchmark_receipt_path):
+            fails.append('VIRAL_BENCHMARK_MISSING: pass --benchmark-receipt <json> with >=2 real viral X posts in the same category and AI-slop scores <= 2/10 for Post 1 and all replies')
+        else:
+            try:
+                _br = json.loads(open(benchmark_receipt_path, encoding='utf-8').read())
+                _valid_bms = [
+                    b for b in (_br.get('benchmarks') or [])
+                    if isinstance(b, dict)
+                    and re.match(r'^https?://(x|twitter)\.com/\S+/status/\d+', str(b.get('url', '')))
+                    and isinstance(b.get('slop_score'), (int, float))
+                    and 0 <= b['slop_score'] <= 10
+                ]
+                if len(_valid_bms) < 2:
+                    fails.append(f'VIRAL_BENCHMARK_TOO_FEW: found {len(_valid_bms)} valid viral X benchmark(s); need >= 2 with url + slop_score (0-10)')
+                _ds = _br.get('draft_slop_score')
+                if not isinstance(_ds, (int, float)) or _ds > 2:
+                    fails.append(f'AI_SLOP_SCORE_TOO_HIGH: draft_slop_score={_ds} (hard bar <= 2/10)')
+                for _ri, _rs in enumerate(_br.get('reply_slop_scores') or [], 1):
+                    if not isinstance(_rs, (int, float)) or _rs > 2:
+                        fails.append(f'REPLY_AI_SLOP_TOO_HIGH: Reply {_ri} slop_score={_rs} (hard bar <= 2/10)')
+            except Exception as _e:
+                fails.append(f'VIRAL_BENCHMARK_INVALID: could not parse {benchmark_receipt_path}: {_e}')
 
 if not doc:
     tco = _tco_text(stripped)
