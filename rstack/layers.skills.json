@@ -18,6 +18,7 @@
     {"type": "skill", "match": "author-voice", "layer": "03-comms"},
     {"type": "skill", "match": "reciprocate", "layer": "03-comms"},
     {"type": "skill", "match": "voice", "layer": "03-comms"},
+    {"type": "skill", "match": "bio-raw-audit", "layer": "04-harness"},
     {"type": "skill", "match": "bug-hunt", "layer": "04-harness"},
     {"type": "skill", "match": "check-overfitting", "layer": "04-harness"},
     {"type": "skill", "match": "compete", "layer": "04-harness"},

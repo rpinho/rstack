@@ -277,28 +277,14 @@ The last two cost the most to learn. Read them before adding anything.
 
 ## What it has produced
 
-All of it unrefereed by a human expert unless stated. [harness/README.md](harness/README.md#what-it-has-produced-as-of-2026-11-06)
-has the full account, with every number, link and correction.
+All of it unrefereed by a human expert unless stated. Earlier November 2026 logs live in [harness/README.md](harness/README.md#what-it-has-produced-as-of-2026-11-06).
 
-- **Mathematics.** Six bounds merged into Terence Tao's [public table of constants from extremal
-  problems](https://github.com/teorth/optimizationproblems), sixteen more pull requests open.
-  Certificates and independent checkers at [math-certificates](https://github.com/rpinho/math-certificates).
-- **Coding theory.** Six linear codes over GF(5) and GF(9), each one above the current lower bound,
-  sent to the [codetables.de](https://www.codetables.de/) maintainer on 6 November 2026; submitted,
-  not yet accepted.
-- **Exoplanets.** Four candidate reports from NASA TESS data under review at RNAAS, all four
-  corrected after a re-audit, corrected versions on Zenodo. Pipeline:
-  [planet-hunt](https://github.com/rpinho/planet-hunt).
-- **Collected where each field can find it.** Two public hubs gather the work and the code behind
-  it: [ai-biology](https://github.com/rpinho/ai-biology) (protein design, the Arc Virtual Cell and
-  Virtual Embryo challenges, open drug-target discovery, and refereed bug reports on scientists'
-  published software) and [ai-physics](https://github.com/rpinho/ai-physics) (certified bounds on
-  published results, exact checks with independent referees, and bug reports on physics software).
-  Both went public on 7 November 2026. They are where the results above are indexed, not results in
-  their own right.
-- **The negative results were the useful ones.** In two protein design challenges the structure
-  prediction models' own confidence scores could not rank designs; in a cell biology challenge a
-  local score ranked two candidates in the opposite order to the official scorer.
+- **Computational biology & raw-data audits.** Verified and cataloged Anthropic's 270 Claude Conjectures with CRO wet-lab economics, Blue/Red Court verdicts, and an 8-species chelicerate trans-splicing extension (`c/297`, extending into deer tick *Ixodes scapularis*): [claude-conjectures](https://github.com/rpinho/claude-conjectures) ([interactive explorer](https://rpinho.github.io/claude-conjectures/)). Also audited 31,545 clinical trials and 994 *Nature* Portfolio Excel Source Data workbooks ([rct-arithmetic-consistency-audit-2026](https://github.com/rpinho/rct-arithmetic-consistency-audit-2026), [nature-sourcedata-consistency-audit-2026](https://github.com/rpinho/nature-sourcedata-consistency-audit-2026)).
+- **Formal verification (Lean 4) & mathematics.** Independent Lean 4 kernel replay & audit of `anthropics/crypto-notes` plus 5 original zero-`sorry` protocol formalizations (Casper FFG, Tower BFT, Starknet FRI, Hyperliquid HotStuff, Monero RingCT) in [claude-crypto-notes](https://github.com/rpinho/claude-crypto-notes). Six extremal bounds merged into Terence Tao's [public table of constants](https://github.com/teorth/optimizationproblems) ([math-certificates](https://github.com/rpinho/math-certificates)).
+- **Astronomy & exoplanets.** Two NASA TESS Director's Discretionary Time (DDT) 2-minute cadence approvals (`TIC 106734003` Sector 113 & `TIC 205067995` Sector 118), 18 hidden multi-star systems in ESA Gaia DR4 ([DOI 10.5281/zenodo.25075218](https://doi.org/10.5281/zenodo.25075218)), and ESO twin-star spectra ([planet-hunt](https://github.com/rpinho/planet-hunt), [exotic-star-multiples-2026](https://github.com/rpinho/exotic-star-multiples-2026), [eso-planet-eating-twins-2026](https://github.com/rpinho/eso-planet-eating-twins-2026)).
+- **Coding theory.** Six linear codes over GF(5) and GF(9) above the previous lower bound, submitted to [codetables.de](https://www.codetables.de/).
+- **Domain hubs.** [ai-biology](https://github.com/rpinho/ai-biology), [ai-physics](https://github.com/rpinho/ai-physics), [mh370](https://github.com/rpinho/mh370), and [aliens](https://github.com/rpinho/aliens) index ongoing scans, verified nulls, and refereed bug reports on open-source scientific software.
+- **The negative results were the useful ones.** In two protein design challenges the structure prediction models' own confidence scores could not rank designs; in a cell biology challenge a local score ranked two candidates in the opposite order to the official scorer; and one-sided red-teaming overturned 4/4 initial "myth-bust" claims once we added a Blue Team Defense Counsel.
 
 ## References
 
