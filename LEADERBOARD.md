@@ -1,10 +1,10 @@
 # Model leaderboard
 
-Ricardo's own rank (2026-12-20): Gemini 4 Neon #1 (daily driver & orchestrator), Claude Opus 5.5 #2, GPT-6.3 Astra #3 (supervised reviews/math/UI/grunt work), Claude Fable 5.2 #4 (escalation only — too expensive), GPT-6.2 Sol #5, Claude Sonnet 5.5 #6, Argon and Carbon #7; the rest are unranked.
+Ricardo's own rank (2026-12-21): Gemini 4 Neon #1 (daily driver & orchestrator), Claude Opus 5.6 #2, GPT-6.3 Astra #3 (supervised reviews/math/UI/grunt work), Claude Fable 5.2 #4 (escalation only — too expensive), GPT-6.2 Sol #5, Claude Sonnet 5.6 #6 (routing tasks to test against Opus), Argon and Carbon #7; the rest are unranked.
 
 Current Codex models (2026-12-12): GPT-6.3 Astra (gpt-6.3-astra) is the escalation reviewer (review, judge, audit) and the math expert (proof, math lanes); GPT-6.2 Sol stays the Codex default, and GPT-6.2 Astra keeps taste, design, ideation and biology. GPT-6.2 Astra's rows below are history for the roles 6.3 took over.
 
-Everyday work over 30 days: 2026-11-20 through 2026-12-20 (UTC). The window uses run start time when available and grade time or date for historical grades. This table uses eligible grades from the scorer's grade ledgers, including mirrors. The weighted score uses pass=1, partial=half and fail=0. The daily grades-feed tally uses observation dates and reports each verdict separately. Routing positions below may use inherited evidence. Each weighted score here uses grades for the displayed model version.
+Everyday work over 30 days: 2026-11-26 through 2026-12-26 (UTC). The window uses run start time when available and grade time or date for historical grades. This table uses eligible grades from the scorer's grade ledgers, including mirrors. The weighted score uses pass=1, partial=half and fail=0. The daily grades-feed tally uses observation dates and reports each verdict separately. Routing positions below may use inherited evidence. Each weighted score here uses grades for the displayed model version.
 
 Runs includes ungraded work. The score denominator n counts eligible pass, partial and fail grades, including historical grades without a run record, so n can exceed Runs. Within-role ranks use the Wilson lower bound and require n>=20. Owner ranks retain taste + cost. The intervals describe these observations. Task mix, correlated jobs and subjective grades limit comparisons.
 
@@ -12,68 +12,82 @@ Cost per passed task is a model-wide estimate. Cells give median / mean and the 
 
 | Model | Rank (Ricardo: taste + cost) | Runs | Overall weighted score (Wilson 95%) | Role | Role weighted score (Wilson 95%) | Within-role rank | API cost per pass (USD) | Plan cost per pass (USD) |
 |---|---:|---:|---|---|---|---|---|---|
-| gpt-6.2-sol | 5 | 4901 | 93.4% [91.1%, 95.1%] (n=589) | batch | 93.0% [90.4%, 94.9%] (n=491) | 1 | USD 0.9144 / USD 1.262 (405/525) | unknown |
-| gpt-6.2-astra | 3 | 304 | 95.8% [92.9%, 97.5%] (n=307) | batch | 91.2% [83.0%, 95.7%] (n=80) | 2 | USD 5.657 / USD 6.3 (210/287) | unknown |
-| gemini-4-neon-high | 1 | 2589 | 84.7% [82.6%, 86.7%] (n=1188) | batch | 83.3% [81.0%, 85.4%] (n=1078) | 3 | USD 4.436 / USD 4.576 (7/885) | unknown |
-| gemini-4-neon-medium | 1 | 143 | 89.9% [81.6%, 94.7%] (n=84) | batch | 89.0% [77.4%, 95.0%] (n=50) | 4 | USD 1.651 / USD 2.204 (38/75) | unknown |
-| claude-opus-5-5 | 2 | 856 | 85.1% [81.6%, 88.0%] (n=474) | batch | 78.9% [73.9%, 83.1%] (n=298) | 5 | USD 0.9549 / USD 1.609 (66/400) | unknown |
-| claude-sonnet-5-5 | 6 | 254 | 77.2% [68.7%, 83.9%] (n=114) | batch | 73.7% [64.2%, 81.4%] (n=97) | 6 | USD 0.7621 / USD 0.7783 (10/87) | unknown |
-| gemini-4-carbon-high | 7 | 101 | 83.7% [71.0%, 91.5%] (n=49) | batch | 83.3% [62.6%, 93.7%] (n=21) | 7 | unknown | unknown |
-| claude-fable-5-2 | 4 | 52 | 50.0% [33.6%, 66.4%] (n=32) | batch | 50.0% [33.6%, 66.4%] (n=32) | 8 | unknown | unknown |
-| claude-haiku-5-5 | - | 61 | 100.0% [94.0%, 100.0%] (n=60) | batch | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
-| claude-opus-4-8 | - | 9 | 100.0% [34.2%, 100.0%] (n=2) | batch | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
+| gpt-6.2-sol | 5 | 5147 | 94.3% [92.3%, 95.8%] (n=680) | batch | 94.0% [91.8%, 95.6%] (n=589) | 1 | USD 0.8182 / USD 1.275 (569/618) | unknown |
+| gpt-6.2-astra | 3 | 328 | 96.3% [93.5%, 97.9%] (n=299) | batch | 90.1% [81.0%, 95.1%] (n=71) | 2 | USD 3.942 / USD 5.382 (282/282) | unknown |
+| gemini-4-neon-high | 1 | 2909 | 83.5% [81.3%, 85.5%] (n=1190) | batch | 82.6% [80.3%, 84.7%] (n=1117) | 3 | USD 2.9 / USD 3.505 (13/858) | unknown |
+| gemini-4-neon-medium | 1 | 160 | 90.8% [83.1%, 95.2%] (n=92) | batch | 89.0% [77.4%, 95.0%] (n=50) | 4 | USD 1.651 / USD 2.204 (38/83) | unknown |
+| claude-opus-5-5 | 2 | 804 | 84.7% [81.1%, 87.8%] (n=436) | batch | 78.3% [73.0%, 82.7%] (n=276) | 5 | USD 1.013 / USD 1.629 (75/367) | unknown |
+| claude-sonnet-5-5 | 6 | 200 | 66.2% [55.1%, 75.8%] (n=77) | batch | 58.9% [46.5%, 70.3%] (n=62) | 6 | USD 0.7621 / USD 0.7783 (10/50) | unknown |
+| claude-fable-5-2 | 4 | 56 | 55.6% [39.6%, 70.5%] (n=36) | batch | 50.0% [33.6%, 66.4%] (n=32) | 7 | unknown | unknown |
+| claude-haiku-5-5 | - | 46 | 100.0% [92.3%, 100.0%] (n=46) | batch | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
+| claude-opus-4-8 | - | 11 | 100.0% [34.2%, 100.0%] (n=2) | batch | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
+| claude-opus-5-6 | 2 | 11 | 100.0% [70.1%, 100.0%] (n=9) | batch | - (n=0) | n<20, unranked | unknown | unknown |
+| claude-sonnet-5-6 | 6 | 4 | - (n=0) | batch | - (n=0) | n<20, unranked | unknown | unknown |
 | deepseek/deepseek-v4.1-flash-1017 | — | 1 | - (n=0) | batch | - (n=0) | n<20, unranked | unknown | unknown |
-| gemini-4-hydrogen-high | — | 4 | 33.3% [9.7%, 70.0%] (n=6) | batch | 33.3% [9.7%, 70.0%] (n=6) | n<20, unranked | unknown | unknown |
-| gemini-4-hydrogen-medium | — | 0 | 25.0% [4.6%, 69.9%] (n=4) | batch | 0.0% [0.0%, 56.2%] (n=3) | n<20, unranked | unknown | unknown |
-| gpt-6.1-sol | - | 20 | 91.7% [51.7%, 99.1%] (n=6) | batch | 91.7% [51.7%, 99.1%] (n=6) | n<20, unranked | unknown | unknown |
-| gemini-4-neon-high | 1 | 2589 | 84.7% [82.6%, 86.7%] (n=1188) | builder | 99.2% [93.1%, 99.9%] (n=66) | 1 | USD 4.436 / USD 4.576 (7/885) | unknown |
-| gpt-6.2-sol | 5 | 4901 | 93.4% [91.1%, 95.1%] (n=589) | builder | 94.9% [88.3%, 97.9%] (n=89) | 2 | USD 0.9144 / USD 1.262 (405/525) | unknown |
-| claude-opus-5-5 | 2 | 856 | 85.1% [81.6%, 88.0%] (n=474) | builder | 93.5% [82.5%, 97.8%] (n=46) | 3 | USD 0.9549 / USD 1.609 (66/400) | unknown |
-| claude-sonnet-5-5 | 6 | 254 | 77.2% [68.7%, 83.9%] (n=114) | builder | 75.0% [19.8%, 97.3%] (n=2) | n<20, unranked | USD 0.7621 / USD 0.7783 (10/87) | unknown |
-| gemini-4-carbon-high | 7 | 101 | 83.7% [71.0%, 91.5%] (n=49) | builder | 100.0% [79.6%, 100.0%] (n=15) | n<20, unranked | unknown | unknown |
-| gemini-4-hydrogen-low | — | 0 | 50.0% [5.5%, 94.5%] (n=1) | builder | 50.0% [5.5%, 94.5%] (n=1) | n<20, unranked | unknown | unknown |
-| gemini-4-neon-medium | 1 | 143 | 89.9% [81.6%, 94.7%] (n=84) | builder | 84.6% [57.8%, 95.7%] (n=13) | n<20, unranked | USD 1.651 / USD 2.204 (38/75) | unknown |
+| gpt-6.1-sol | - | 6 | - (n=0) | batch | - (n=0) | n<20, unranked | unknown | unknown |
+| gpt-6.3-astra | 3 | 42 | 100.0% [91.6%, 100.0%] (n=42) | builder | 100.0% [89.0%, 100.0%] (n=31) | 1 | unknown | unknown |
+| gpt-6.2-sol | 5 | 5147 | 94.3% [92.3%, 95.8%] (n=680) | builder | 95.6% [88.5%, 98.4%] (n=79) | 2 | USD 0.8182 / USD 1.275 (569/618) | unknown |
+| gemini-4-neon-high | 1 | 2909 | 83.5% [81.3%, 85.5%] (n=1190) | builder | 98.5% [87.0%, 99.8%] (n=33) | 3 | USD 2.9 / USD 3.505 (13/858) | unknown |
+| claude-opus-5-5 | 2 | 804 | 84.7% [81.1%, 87.8%] (n=436) | builder | 93.1% [80.0%, 97.8%] (n=36) | 4 | USD 1.013 / USD 1.629 (75/367) | unknown |
+| claude-sonnet-5-5 | 6 | 200 | 66.2% [55.1%, 75.8%] (n=77) | builder | 75.0% [19.8%, 97.3%] (n=2) | n<20, unranked | USD 0.7621 / USD 0.7783 (10/50) | unknown |
+| gemini-4-carbon-high | 7 | 67 | 87.0% [67.9%, 95.5%] (n=23) | builder | 100.0% [79.6%, 100.0%] (n=15) | n<20, unranked | USD 1.362 / USD 1.363 (3/20) | unknown |
+| gemini-4-neon-medium | 1 | 160 | 90.8% [83.1%, 95.2%] (n=92) | builder | 60.0% [23.1%, 88.2%] (n=5) | n<20, unranked | USD 1.651 / USD 2.204 (38/83) | unknown |
 | google/gemini-4-carbon | 7 | 1 | 100.0% [20.7%, 100.0%] (n=1) | builder | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
 | gpt-6 | - | 2 | 100.0% [34.2%, 100.0%] (n=2) | builder | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
-| gpt-6.3-astra | 3 | 11 | 100.0% [74.1%, 100.0%] (n=11) | builder | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
-| claude-opus-5-5 | 2 | 856 | 85.1% [81.6%, 88.0%] (n=474) | driver | 100.0% [93.8%, 100.0%] (n=58) | 1 | USD 0.9549 / USD 1.609 (66/400) | unknown |
-| gemini-4-neon-high | 1 | 2589 | 84.7% [82.6%, 86.7%] (n=1188) | driver | 96.9% [84.3%, 99.4%] (n=32) | 2 | USD 4.436 / USD 4.576 (7/885) | unknown |
-| claude-opus-4-8 | - | 9 | 100.0% [34.2%, 100.0%] (n=2) | driver | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
-| gemini-4-neon-medium | 1 | 143 | 89.9% [81.6%, 94.7%] (n=84) | driver | 100.0% [34.2%, 100.0%] (n=2) | n<20, unranked | USD 1.651 / USD 2.204 (38/75) | unknown |
-| gpt-6.2-sol | 5 | 4901 | 93.4% [91.1%, 95.1%] (n=589) | driver | 100.0% [51.0%, 100.0%] (n=4) | n<20, unranked | USD 0.9144 / USD 1.262 (405/525) | unknown |
-| claude-opus-5-5 | 2 | 856 | 85.1% [81.6%, 88.0%] (n=474) | judge | 100.0% [91.0%, 100.0%] (n=39) | 1 | USD 0.9549 / USD 1.609 (66/400) | unknown |
-| gemini-4-neon-medium | 1 | 143 | 89.9% [81.6%, 94.7%] (n=84) | judge | 94.4% [74.2%, 99.0%] (n=18) | n<20, unranked | USD 1.651 / USD 2.204 (38/75) | unknown |
-| gpt-6.2-astra | 3 | 304 | 95.8% [92.9%, 97.5%] (n=307) | judge | 100.0% [75.7%, 100.0%] (n=12) | n<20, unranked | USD 5.657 / USD 6.3 (210/287) | unknown |
-| claude-haiku-5-5 | - | 61 | 100.0% [94.0%, 100.0%] (n=60) | mechanical | 100.0% [93.9%, 100.0%] (n=59) | 1 | unknown | unknown |
-| claude-opus-5-5 | 2 | 856 | 85.1% [81.6%, 88.0%] (n=474) | mechanical | 100.0% [61.0%, 100.0%] (n=6) | n<20, unranked | USD 0.9549 / USD 1.609 (66/400) | unknown |
-| claude-sonnet-5-5 | 6 | 254 | 77.2% [68.7%, 83.9%] (n=114) | mechanical | 100.0% [74.1%, 100.0%] (n=11) | n<20, unranked | USD 0.7621 / USD 0.7783 (10/87) | unknown |
-| gpt-6.2-sol | 5 | 4901 | 93.4% [91.1%, 95.1%] (n=589) | mechanical | 100.0% [51.0%, 100.0%] (n=4) | n<20, unranked | USD 0.9144 / USD 1.262 (405/525) | unknown |
-| gpt-6.2-astra | 3 | 304 | 95.8% [92.9%, 97.5%] (n=307) | proof | 99.0% [95.9%, 99.8%] (n=154) | 1 | USD 5.657 / USD 6.3 (210/287) | unknown |
-| gemini-4-carbon-high | 7 | 101 | 83.7% [71.0%, 91.5%] (n=49) | referee | 100.0% [34.2%, 100.0%] (n=2) | n<20, unranked | unknown | unknown |
-| gpt-6.2-astra | 3 | 304 | 95.8% [92.9%, 97.5%] (n=307) | review | 92.6% [83.3%, 96.9%] (n=61) | 1 | USD 5.657 / USD 6.3 (210/287) | unknown |
-| claude-opus-5-5 | 2 | 856 | 85.1% [81.6%, 88.0%] (n=474) | review | 83.3% [65.4%, 93.0%] (n=27) | 2 | USD 0.9549 / USD 1.609 (66/400) | unknown |
-| claude-sonnet-5-5 | 6 | 254 | 77.2% [68.7%, 83.9%] (n=114) | review | 100.0% [51.0%, 100.0%] (n=4) | n<20, unranked | USD 0.7621 / USD 0.7783 (10/87) | unknown |
-| gemini-3.8-flash-high | - | 0 | 100.0% [20.7%, 100.0%] (n=1) | review | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
-| gemini-3.8-flash-low | - | 0 | 100.0% [20.7%, 100.0%] (n=1) | review | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
-| gemini-3.8-flash-medium | - | 0 | 100.0% [20.7%, 100.0%] (n=1) | review | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
-| gemini-4-argon-medium | 7 | 0 | 100.0% [20.7%, 100.0%] (n=1) | review | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
-| gemini-4-carbon-high | 7 | 101 | 83.7% [71.0%, 91.5%] (n=49) | review | 59.1% [31.6%, 81.9%] (n=11) | n<20, unranked | unknown | unknown |
-| gemini-4-hydrogen-medium | — | 0 | 25.0% [4.6%, 69.9%] (n=4) | review | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
-| gemini-4-neon-high | 1 | 2589 | 84.7% [82.6%, 86.7%] (n=1188) | review | 100.0% [75.7%, 100.0%] (n=12) | n<20, unranked | USD 4.436 / USD 4.576 (7/885) | unknown |
-| gemini-4-neon-medium | 1 | 143 | 89.9% [81.6%, 94.7%] (n=84) | review | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | USD 1.651 / USD 2.204 (38/75) | unknown |
-| google/gemini-4-hydrogen | — | 0 | 100.0% [34.2%, 100.0%] (n=2) | review | 100.0% [34.2%, 100.0%] (n=2) | n<20, unranked | unknown | unknown |
-| gpt-6.2-sol | 5 | 4901 | 93.4% [91.1%, 95.1%] (n=589) | review | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | USD 0.9144 / USD 1.262 (405/525) | unknown |
-| gpt-6.3-astra | 3 | 11 | 100.0% [74.1%, 100.0%] (n=11) | review | 100.0% [72.2%, 100.0%] (n=10) | n<20, unranked | unknown | unknown |
+| claude-opus-5-5 | 2 | 804 | 84.7% [81.1%, 87.8%] (n=436) | driver | 100.0% [93.2%, 100.0%] (n=53) | 1 | USD 1.013 / USD 1.629 (75/367) | unknown |
+| gemini-4-neon-high | 1 | 2909 | 83.5% [81.3%, 85.5%] (n=1190) | driver | 96.1% [84.6%, 99.1%] (n=38) | 2 | USD 2.9 / USD 3.505 (13/858) | unknown |
+| claude-opus-4-8 | - | 11 | 100.0% [34.2%, 100.0%] (n=2) | driver | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
+| claude-opus-5-6 | 2 | 11 | 100.0% [70.1%, 100.0%] (n=9) | driver | - (n=0) | n<20, unranked | unknown | unknown |
+| gemini-4-neon-medium | 1 | 160 | 90.8% [83.1%, 95.2%] (n=92) | driver | 100.0% [34.2%, 100.0%] (n=2) | n<20, unranked | USD 1.651 / USD 2.204 (38/83) | unknown |
+| gpt-6.2-sol | 5 | 5147 | 94.3% [92.3%, 95.8%] (n=680) | driver | 100.0% [64.6%, 100.0%] (n=7) | n<20, unranked | USD 0.8182 / USD 1.275 (569/618) | unknown |
+| gpt-6.3-astra | 3 | 42 | 100.0% [91.6%, 100.0%] (n=42) | driver | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
+| claude-opus-5-5 | 2 | 804 | 84.7% [81.1%, 87.8%] (n=436) | judge | 100.0% [91.0%, 100.0%] (n=39) | 1 | USD 1.013 / USD 1.629 (75/367) | unknown |
+| gemini-4-neon-medium | 1 | 160 | 90.8% [83.1%, 95.2%] (n=92) | judge | 94.4% [74.2%, 99.0%] (n=18) | n<20, unranked | USD 1.651 / USD 2.204 (38/83) | unknown |
+| gpt-6.2-astra | 3 | 328 | 96.3% [93.5%, 97.9%] (n=299) | judge | 100.0% [56.6%, 100.0%] (n=5) | n<20, unranked | USD 3.942 / USD 5.382 (282/282) | unknown |
+| claude-haiku-5-5 | - | 46 | 100.0% [92.3%, 100.0%] (n=46) | mechanical | 100.0% [92.1%, 100.0%] (n=45) | 1 | unknown | unknown |
+| claude-fable-5-2 | 4 | 56 | 55.6% [39.6%, 70.5%] (n=36) | mechanical | 100.0% [51.0%, 100.0%] (n=4) | n<20, unranked | unknown | unknown |
+| claude-opus-5-5 | 2 | 804 | 84.7% [81.1%, 87.8%] (n=436) | mechanical | 100.0% [61.0%, 100.0%] (n=6) | n<20, unranked | USD 1.013 / USD 1.629 (75/367) | unknown |
+| claude-opus-5-6 | 2 | 11 | 100.0% [70.1%, 100.0%] (n=9) | mechanical | 100.0% [70.1%, 100.0%] (n=9) | n<20, unranked | unknown | unknown |
+| claude-sonnet-5-5 | 6 | 200 | 66.2% [55.1%, 75.8%] (n=77) | mechanical | 100.0% [74.1%, 100.0%] (n=11) | n<20, unranked | USD 0.7621 / USD 0.7783 (10/50) | unknown |
+| gpt-6.2-sol | 5 | 5147 | 94.3% [92.3%, 95.8%] (n=680) | mechanical | 100.0% [51.0%, 100.0%] (n=4) | n<20, unranked | USD 0.8182 / USD 1.275 (569/618) | unknown |
+| gpt-6.2-astra | 3 | 328 | 96.3% [93.5%, 97.9%] (n=299) | proof | 99.3% [96.9%, 99.8%] (n=203) | 1 | USD 3.942 / USD 5.382 (282/282) | unknown |
+| gemini-4-carbon-high | 7 | 67 | 87.0% [67.9%, 95.5%] (n=23) | referee | 100.0% [34.2%, 100.0%] (n=2) | n<20, unranked | USD 1.362 / USD 1.363 (3/20) | unknown |
+| gpt-6.2-astra | 3 | 328 | 96.3% [93.5%, 97.9%] (n=299) | review | 87.5% [66.9%, 96.0%] (n=20) | 1 | USD 3.942 / USD 5.382 (282/282) | unknown |
+| claude-opus-5-5 | 2 | 804 | 84.7% [81.1%, 87.8%] (n=436) | review | 84.6% [66.5%, 93.9%] (n=26) | 2 | USD 1.013 / USD 1.629 (75/367) | unknown |
+| claude-sonnet-5-5 | 6 | 200 | 66.2% [55.1%, 75.8%] (n=77) | review | 100.0% [34.2%, 100.0%] (n=2) | n<20, unranked | USD 0.7621 / USD 0.7783 (10/50) | unknown |
+| gemini-4-carbon-high | 7 | 67 | 87.0% [67.9%, 95.5%] (n=23) | review | 50.0% [18.8%, 81.2%] (n=6) | n<20, unranked | USD 1.362 / USD 1.363 (3/20) | unknown |
+| gemini-4-neon-high | 1 | 2909 | 83.5% [81.3%, 85.5%] (n=1190) | review | 100.0% [34.2%, 100.0%] (n=2) | n<20, unranked | USD 2.9 / USD 3.505 (13/858) | unknown |
+| gemini-4-neon-medium | 1 | 160 | 90.8% [83.1%, 95.2%] (n=92) | review | 100.0% [81.6%, 100.0%] (n=17) | n<20, unranked | USD 1.651 / USD 2.204 (38/83) | unknown |
+| gpt-6.2-sol | 5 | 5147 | 94.3% [92.3%, 95.8%] (n=680) | review | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | USD 0.8182 / USD 1.275 (569/618) | unknown |
+| gpt-6.3-astra | 3 | 42 | 100.0% [91.6%, 100.0%] (n=42) | review | 100.0% [72.2%, 100.0%] (n=10) | n<20, unranked | unknown | unknown |
 | moonshotai/kimi-k3.1-pro | — | 1 | 0.0% [0.0%, 79.3%] (n=1) | review | 0.0% [0.0%, 79.3%] (n=1) | n<20, unranked | unknown | unknown |
 | gpt-6 | - | 2 | 100.0% [34.2%, 100.0%] (n=2) | verifier | 100.0% [20.7%, 100.0%] (n=1) | n<20, unranked | unknown | unknown |
 
-Dropped 7288 grade rows: harness failure=5, probe=782, quota=740, remote controller grade=24, void=5737. Ungraded runs remain in Runs; probes and bench runs are omitted.
+Dropped 7740 grade rows: harness failure=3, probe=918, quota=725, void=6094. Ungraded runs remain in Runs; probes and bench runs are omitted.
 
-Driver-session work (most Gemini Neon use) is ungraded until driver outputs are scored; 1110/2490 driver outputs have a grade.
+Driver-session work (most Gemini Neon use) is ungraded until driver outputs are scored; 1149/2830 driver outputs have a grade.
 
-Everyday work ranks models, never synthetic. Bench (saturated): no published observations.
+Everyday work ranks models, never synthetic. Bench (saturated): claude-opus-5-5 / builder 0.75 (n=2); gemini-4-neon-high / builder 1.0 (n=3); gemini-4-neon-medium / builder 0.95 (n=30); google/gemini-4-argon / builder 1.0 (n=6); google/gemini-4-carbon / builder 1.0 (n=6); google/gemini-4-hydrogen / builder 1.0 (n=6); gpt-6.2-astra / builder 1.0 (n=6); claude-fable-5-1 / mechanical 1.0 (n=14); claude-fable-5-2 / mechanical 1.0 (n=16); claude-opus-5-5 / mechanical 1.0 (n=19); claude-sonnet-5-5 / mechanical 0.972 (n=18); deepseek/deepseek-v4.1-flash.1017 / mechanical 0.929 (n=14); gemini-4-neon-high / mechanical 1.0 (n=19); google/gemini-4-argon / mechanical 1.0 (n=16); google/gemini-4-carbon / mechanical 1.0 (n=5); google/gemini-4-hydrogen / mechanical 0.95 (n=20); gpt-6.2-astra / mechanical 1.0 (n=19); gpt-6.2-sol / mechanical 1.0 (n=18); gpt-6.3-astra / mechanical 1.0 (n=16); moonshotai/kimi-k3.1-pro / mechanical 0.974 (n=19); x-ai/grok-4.6 / mechanical 1.0 (n=14); x-ai/grok-4.7 / mechanical 0.969 (n=16); z-ai/glm-5.3-flash / mechanical 0.8 (n=15); claude-opus-5-5 / review 1.0 (n=29); claude-sonnet-5-5 / review 1.0 (n=4); gemini-3.8-flash-high / review 1.0 (n=1); gemini-3.8-flash-low / review 1.0 (n=1); gemini-3.8-flash-medium / review 1.0 (n=1); gemini-4-argon-low / review 1.0 (n=1); gemini-4-argon-medium / review 1.0 (n=6); gemini-4-hydrogen-medium / review 1.0 (n=1); gemini-4-neon-high / review 1.0 (n=7); gemini-4-neon-medium / review 1.0 (n=1); google/gemini-4-argon / review 1.0 (n=1); google/gemini-4-hydrogen / review 0.5 (n=2); gpt-5.6-sol / review 0.667 (n=3); gpt-6-astra / review 1.0 (n=3); gpt-6.2-astra / review 0.977 (n=43); gpt-6.3-astra / review 1.0 (n=1); moonshotai/kimi-k3.1-pro / review 1.0 (n=2).
 
 Carbon (10-28) replaced Argon; model versions and effort tiers keep their own records.
+
+## Grades received from the other machine
+
+Counts by observation date, 2026-11-26 through 2026-12-26 (UTC). These aggregate records also inform routing.
+
+| Model | Evidence | Pass | Partial | Fail |
+|---|---|---:|---:|---:|
+| claude-fable-5-2 | everyday | 2 | 0 | 1 |
+| claude-opus-5-5 | everyday | 27 | 7 | 1 |
+| claude-opus-5-6 | everyday | 5 | 1 | 0 |
+| gemini-4-neon-high | bench | 3 | 0 | 0 |
+| gemini-4-neon-high | everyday | 349 | 10 | 5 |
+| gemini-4-neon-medium | bench | 28 | 1 | 1 |
+| gemini-4-neon-medium | everyday | 419 | 13 | 17 |
+| gpt-6.2-astra | everyday | 1 | 0 | 0 |
+| gpt-6.2-sol | everyday | 3 | 1 | 0 |
+| gpt-6.3-astra | bench | 17 | 0 | 0 |
+| gpt-6.3-astra | everyday | 4 | 0 | 0 |
 
 <details>
 <summary>Routing snapshots (positions are routing preferences)</summary>
@@ -1652,6 +1666,103 @@ Carbon (10-28) replaced Argon; model versions and effort tiers keep their own re
 | mechanical | gemini-4-hydrogen-high | 8 | - | 2026-12-20 |
 | mechanical | gemini-4-hydrogen-medium | 9 | - | 2026-12-20 |
 | mechanical | gemini-4-neon-high | 10 | - | 2026-12-20 |
+| taste | claude-opus-5-6 | 1 | - | 2026-12-26 |
+| taste | claude-fable-5-2 | 2 | - | 2026-12-26 |
+| taste | gemini-3.8-flash-high | 3 | - | 2026-12-26 |
+| taste | gemini-3.8-flash-medium | 4 | - | 2026-12-26 |
+| taste | gemini-4-neon-high | 5 | - | 2026-12-26 |
+| taste | gemini-4-neon-medium | 6 | - | 2026-12-26 |
+| review | gpt-6.2-astra | 1 | - | 2026-12-26 |
+| review | gpt-6.3-astra | 2 | - | 2026-12-26 |
+| review | gemini-4-neon-medium | 3 | - | 2026-12-26 |
+| review | gemini-4-neon-high | 4 | - | 2026-12-26 |
+| review | claude-opus-5-6 | 5 | - | 2026-12-26 |
+| review | claude-sonnet-5-6 | 6 | - | 2026-12-26 |
+| review | gpt-6.2-sol | 7 | - | 2026-12-26 |
+| review | gemini-4-carbon-high | 8 | - | 2026-12-26 |
+| review | claude-fable-5-2 | 9 | - | 2026-12-26 |
+| review | gemini-3.8-flash-high | 10 | - | 2026-12-26 |
+| review | gemini-3.8-flash-medium | 11 | - | 2026-12-26 |
+| review | gemini-4-hydrogen-medium | 12 | - | 2026-12-26 |
+| review | claude-fable-5-1 | 13 | - | 2026-12-26 |
+| review | gpt-5.6-sol | 14 | - | 2026-12-26 |
+| mechanical | claude-haiku-5-5 | 1 | - | 2026-12-26 |
+| mechanical | gpt-6.2-sol | 2 | - | 2026-12-26 |
+| mechanical | claude-opus-5-6 | 3 | - | 2026-12-26 |
+| mechanical | claude-sonnet-5-6 | 4 | - | 2026-12-26 |
+| mechanical | gemini-4-neon-medium | 5 | - | 2026-12-26 |
+| mechanical | gemini-3.8-flash-high | 6 | - | 2026-12-26 |
+| mechanical | gemini-3.8-flash-medium | 7 | - | 2026-12-26 |
+| mechanical | gemini-4-hydrogen-high | 8 | - | 2026-12-26 |
+| mechanical | gemini-4-hydrogen-medium | 9 | - | 2026-12-26 |
+| mechanical | claude-fable-5-2 | 10 | - | 2026-12-26 |
+| mechanical | gemini-4-neon-high | 11 | - | 2026-12-26 |
+| builder | gemini-4-neon-high | 1 | - | 2026-12-26 |
+| builder | gemini-4-neon-medium | 2 | - | 2026-12-26 |
+| builder | gpt-6.3-astra | 3 | - | 2026-12-26 |
+| builder | claude-opus-5-6 | 4 | - | 2026-12-26 |
+| builder | gpt-6.2-sol | 5 | - | 2026-12-26 |
+| builder | gemini-4-carbon-high | 6 | - | 2026-12-26 |
+| builder | claude-sonnet-5-6 | 7 | - | 2026-12-26 |
+| builder | gemini-3.8-flash-high | 8 | - | 2026-12-26 |
+| builder | gemini-3.8-flash-medium | 9 | - | 2026-12-26 |
+| builder | gpt-6.2-astra | 10 | - | 2026-12-26 |
+| builder | openai/gpt-6 | 11 | - | 2026-12-26 |
+| builder | claude-fable-5-1 | 12 | - | 2026-12-26 |
+| builder | claude-fable-5-2 | 13 | - | 2026-12-26 |
+| cheap | gpt-6-luna | 1 | - | 2026-12-26 |
+| cheap | claude-haiku-5-5 | 2 | - | 2026-12-26 |
+| cheap | gemini-3.8-flash-high | 3 | - | 2026-12-26 |
+| cheap | gemini-3.8-flash-medium | 4 | - | 2026-12-26 |
+| cheap | gemini-4-hydrogen-high | 5 | - | 2026-12-26 |
+| cheap | gemini-4-hydrogen-medium | 6 | - | 2026-12-26 |
+| biology | claude-opus-5-6 | 1 | - | 2026-12-26 |
+| biology | gpt-6.2-astra | 2 | - | 2026-12-26 |
+| biology | gemini-3.8-flash-high | 3 | - | 2026-12-26 |
+| biology | gemini-3.8-flash-medium | 4 | - | 2026-12-26 |
+| biology | gemini-4-neon-high | 5 | - | 2026-12-26 |
+| biology | gemini-4-neon-medium | 6 | - | 2026-12-26 |
+| batch | gpt-6.2-sol | 1 | - | 2026-12-26 |
+| batch | claude-opus-4-6 | 2 | - | 2026-12-26 |
+| batch | gpt-6.2-astra | 3 | - | 2026-12-26 |
+| batch | gemini-4-neon-high | 4 | - | 2026-12-26 |
+| batch | gemini-4-neon-medium | 5 | - | 2026-12-26 |
+| batch | claude-opus-5-6 | 6 | - | 2026-12-26 |
+| batch | claude-haiku-5-5 | 7 | - | 2026-12-26 |
+| batch | claude-sonnet-5-6 | 8 | - | 2026-12-26 |
+| batch | gemini-4-carbon-high | 9 | - | 2026-12-26 |
+| batch | claude-fable-5-2 | 10 | - | 2026-12-26 |
+| batch | claude-fable-5-1 | 11 | - | 2026-12-26 |
+| batch | gemini-4-hydrogen-medium | 12 | - | 2026-12-26 |
+| batch | gemini-4-hydrogen-high | 13 | - | 2026-12-26 |
+| batch | gemini-3.8-flash-high | 14 | - | 2026-12-26 |
+| batch | gemini-3.8-flash-medium | 15 | - | 2026-12-26 |
+| batch | claude-opus-4-8 | 16 | - | 2026-12-26 |
+| writing | claude-opus-5-6 | 1 | - | 2026-12-26 |
+| ideation | claude-fable-5-2 | 1 | - | 2026-12-26 |
+| ideation | gpt-6.2-astra | 2 | - | 2026-12-26 |
+| ideation | claude-opus-5-6 | 3 | - | 2026-12-26 |
+| ideation | gemini-3.8-flash-high | 4 | - | 2026-12-26 |
+| ideation | gemini-3.8-flash-medium | 5 | - | 2026-12-26 |
+| ideation | gemini-4-neon-high | 6 | - | 2026-12-26 |
+| ideation | gemini-4-neon-medium | 7 | - | 2026-12-26 |
+| design | claude-opus-5-6 | 1 | - | 2026-12-26 |
+| design | claude-fable-5-2 | 2 | - | 2026-12-26 |
+| design | gemini-3.8-flash-high | 3 | - | 2026-12-26 |
+| design | gemini-3.8-flash-medium | 4 | - | 2026-12-26 |
+| design | gemini-4-neon-high | 5 | - | 2026-12-26 |
+| design | gemini-4-neon-medium | 6 | - | 2026-12-26 |
+| design | gpt-6.2-astra | 7 | - | 2026-12-26 |
+| design | gpt-6.2-sol | 8 | - | 2026-12-26 |
+| judge | claude-opus-5-6 | 1 | - | 2026-12-26 |
+| judge | gpt-6.2-astra | 2 | - | 2026-12-26 |
+| judge | gemini-4-neon-medium | 3 | - | 2026-12-26 |
+| judge | claude-fable-5-2 | 4 | - | 2026-12-26 |
+| judge | claude-sonnet-5-6 | 5 | - | 2026-12-26 |
+| judge | gpt-6.2-sol | 6 | - | 2026-12-26 |
+| judge | gemini-3.8-flash-high | 7 | - | 2026-12-26 |
+| judge | gemini-3.8-flash-medium | 8 | - | 2026-12-26 |
+| judge | gemini-4-neon-high | 9 | - | 2026-12-26 |
 
 </details>
 
@@ -2075,7 +2186,11 @@ Historical 0–4 labels; these are not the pass rates above.
 | batch | gemini-4-neon-high | 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-17 |
 | batch | gemini-4-neon-high | 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-18 |
 | batch | gemini-4-neon-high | 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-19 |
-| batch | gemini-4-neon-high | 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4 | 2026-12-20 |
+| batch | gemini-4-neon-high | 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-20 |
+| batch | gemini-4-neon-high | 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-21 |
+| batch | gemini-4-neon-high | 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-24 |
+| batch | gemini-4-neon-high | 0, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-25 |
+| batch | gemini-4-neon-high | 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-26 |
 | batch | gemini-4-neon-medium | 4, 4, 4, 4, 4, 4, 4, 4 | 2026-11-30 |
 | batch | gemini-4-neon-medium | 0, 0, 0, 0, 0, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-01 |
 | batch | gemini-4-neon-medium | 4, 4, 4, 4 | 2026-12-07 |
@@ -2111,7 +2226,10 @@ Historical 0–4 labels; these are not the pass rates above.
 | batch | gpt-6.2-sol | 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-17 |
 | batch | gpt-6.2-sol | 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-18 |
 | batch | gpt-6.2-sol | 0, 0, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-19 |
-| batch | gpt-6.2-sol | 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-20 |
+| batch | gpt-6.2-sol | 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-20 |
+| batch | gpt-6.2-sol | 0, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-24 |
+| batch | gpt-6.2-sol | 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-25 |
+| batch | gpt-6.2-sol | 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-26 |
 | builder | claude-opus-5-5 | 2, 4, 4, 4, 4, 4, 4, 4 | 2026-11-20 |
 | builder | claude-opus-5-5 | 4 | 2026-11-21 |
 | builder | claude-opus-5-5 | 4, 4, 4, 4, 4, 4 | 2026-11-22 |
@@ -2171,10 +2289,18 @@ Historical 0–4 labels; these are not the pass rates above.
 | builder | gpt-6.2-sol | 4, 4 | 2026-12-18 |
 | builder | gpt-6.2-sol | 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-19 |
 | builder | gpt-6.2-sol | 4, 4, 4, 4 | 2026-12-20 |
+| builder | gpt-6.2-sol | 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-24 |
 | builder | gpt-6.3-astra | 4 | 2026-12-20 |
+| builder | gpt-6.3-astra | 4, 4, 4 | 2026-12-22 |
+| builder | gpt-6.3-astra | 4 | 2026-12-23 |
+| builder | gpt-6.3-astra | 4 | 2026-12-24 |
+| builder | gpt-6.3-astra | 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-25 |
+| builder | gpt-6.3-astra | 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-26 |
 | builder | openai/gpt-6 | 4 | 2026-12-19 |
 | design | claude-fable-5-2 | 4, 4 | 2026-11-13 |
 | design | claude-fable-5-2 | 4 | 2026-11-14 |
+| design | gemini-4-neon-medium | 4 | 2026-12-24 |
+| design | gpt-6.2-astra | 4, 4, 4 | 2026-12-24 |
 | ideation | claude-fable-5-2 | 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-11-13 |
 | ideation | claude-fable-5-2 | 4 | 2026-11-14 |
 | ideation | claude-opus-5-5 | 4, 4 | 2026-11-16 |
@@ -2182,6 +2308,7 @@ Historical 0–4 labels; these are not the pass rates above.
 | judge | claude-opus-5-5 | 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-01 |
 | judge | gemini-4-neon-medium | 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-12-01 |
 | judge | gpt-6.2-astra | 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-11-26 |
+| mechanical | claude-fable-5-2 | 4, 4, 4, 4 | 2026-12-21 |
 | mechanical | claude-haiku-5-5 | 0, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-11-02 |
 | mechanical | claude-haiku-5-5 | 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-11-03 |
 | mechanical | claude-haiku-5-5 | 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 | 2026-11-04 |
@@ -2217,6 +2344,8 @@ Historical 0–4 labels; these are not the pass rates above.
 | mechanical | claude-opus-5-5 | 4, 4 | 2026-12-02 |
 | mechanical | claude-opus-5-5 | 4, 4 | 2026-12-04 |
 | mechanical | claude-opus-5-5 | 4 | 2026-12-10 |
+| mechanical | claude-opus-5-6 | 4, 4, 4, 4, 4 | 2026-12-23 |
+| mechanical | claude-opus-5-6 | 4, 4, 4, 4 | 2026-12-24 |
 | mechanical | claude-sonnet-5-5 | 4 | 2026-12-01 |
 | mechanical | claude-sonnet-5-5 | 4 | 2026-12-02 |
 | mechanical | claude-sonnet-5-5 | 4, 4 | 2026-12-03 |
@@ -2263,6 +2392,9 @@ Historical 0–4 labels; these are not the pass rates above.
 | review | gemini-4-neon-high | 4 | 2026-12-07 |
 | review | gemini-4-neon-medium | 4 | 2026-11-19 |
 | review | gemini-4-neon-medium | 4 | 2026-11-25 |
+| review | gemini-4-neon-medium | 4, 4, 4, 4, 4 | 2026-12-24 |
+| review | gemini-4-neon-medium | 4, 4, 4, 4, 4 | 2026-12-25 |
+| review | gemini-4-neon-medium | 4, 4, 4, 4, 4, 4, 4 | 2026-12-26 |
 | review | google/gemini-4-argon | 4 | 2026-11-10 |
 | review | google/gemini-4-argon | 0 | 2026-11-23 |
 | review | google/gemini-4-hydrogen | 0, 4 | 2026-11-16 |
