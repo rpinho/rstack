@@ -51,3 +51,8 @@ Run bounded agents on open research/competitions; keep ideas, frozen tests, and 
 | “Doctor”, “audit rules”, “check config drift” | Read [rstack-doctor](skills/rstack-doctor/SKILL.md); run `python3 tools/doctor.py`. |
 | “Send/contact someone” | Use `rh outreach --help`; draft, lint, obtain recorded approval, then send through gate. |
 | “Clean up” | Move artifacts to Trash; keep frozen evidence and ledgers. |
+
+## Visual Audits, Lede Gate & Canonical Model Roster
+- **Real visual audits require real screenshots:** Never substitute text/web-search summaries when auditing visuals or UI — capture live browser screenshots, inspect them visually, and deliver PNG contact sheets as evidence.
+- **Pre-production lede gate:** Run `tools/lede_audit.py --strict` against `docs/VIRAL_MICRO_HOOKS_AND_LEDE_SCORER.md` before cutting any video or Post 1 (lead with the #1 human story, put model scoreboards in Reply 1, match visual props to spoken beats, and use full-bleed phone-readable `9:16` layouts).
+- **Single source of truth model roster & natural-chat validity:** Read benchmark rosters from `config/canonical_models.json` (zero unrecognized filler models) and run behavioral/sycophancy arenas in pure first-person multi-turn free-text chat (zero JSON trap-leaking enums).

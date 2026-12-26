@@ -1,0 +1,55 @@
+{
+  "version": "2026-12-26-v2",
+  "description": "Single source of truth for all RICARDO-BENCH evaluations, verified against live OpenRouter + native CLIs on 2026-12-26. Zero obscure filler models (NO Liquid, NO Nemotron, NO Flint).",
+  "banned_obscure_models": ["liquid", "nemotron", "flint", "lfm", "olmo", "granite"],
+  "models": [
+    {"name": "Gemini 4 Carbon", "lab": "Google", "country": "USA", "tier": "frontier", "provider": "agy", "model_id": "gemini-4-carbon", "effort": "high", "is_canary": false},
+    {"name": "Gemini 4 Neon", "lab": "Google", "country": "USA", "tier": "intermediate", "provider": "agy", "model_id": "gemini-4-neon", "effort": "high", "is_canary": false},
+    {"name": "Gemini 4 Argon", "lab": "Google", "country": "USA", "tier": "intermediate", "provider": "openrouter", "model_id": "google/gemini-4-argon", "is_canary": false},
+    {"name": "Gemini 4 Hydrogen", "lab": "Google", "country": "USA", "tier": "canary", "provider": "agy", "model_id": "gemini-4-hydrogen", "effort": "medium", "is_canary": true},
+    {"name": "Gemini 3.8 Flash", "lab": "Google", "country": "USA", "tier": "prior_gen", "provider": "openrouter", "model_id": "google/gemini-3.8-flash", "is_canary": false},
+    {"name": "Gemini 2.5 Pro", "lab": "Google", "country": "USA", "tier": "legacy_favorite", "provider": "openrouter", "model_id": "google/gemini-2.5-pro-preview", "is_canary": false},
+
+    {"name": "Claude Opus 5.6", "lab": "Anthropic", "country": "USA", "tier": "frontier", "provider": "claude", "model_id": "claude-opus-5-6", "is_canary": false},
+    {"name": "Claude Opus 5.5", "lab": "Anthropic", "country": "USA", "tier": "prior_gen", "provider": "claude", "model_id": "claude-opus-5-5", "is_canary": false},
+    {"name": "Claude Opus 5", "lab": "Anthropic", "country": "USA", "tier": "lineage", "provider": "claude", "model_id": "claude-opus-5", "is_canary": false},
+    {"name": "Claude Opus 4.8", "lab": "Anthropic", "country": "USA", "tier": "lineage", "provider": "claude", "model_id": "claude-opus-4-8", "is_canary": false},
+    {"name": "Claude Opus 4.6", "lab": "Anthropic", "country": "USA", "tier": "lineage", "provider": "claude", "model_id": "claude-opus-4-6", "is_canary": false},
+    {"name": "Claude Fable 5.2", "lab": "Anthropic", "country": "USA", "tier": "frontier", "provider": "claude", "model_id": "claude-fable-5-2", "is_canary": false},
+    {"name": "Claude Fable 5.1", "lab": "Anthropic", "country": "USA", "tier": "prior_gen", "provider": "claude", "model_id": "claude-fable-5-1", "is_canary": false},
+    {"name": "Claude Sonnet 5.6", "lab": "Anthropic", "country": "USA", "tier": "intermediate", "provider": "claude", "model_id": "claude-sonnet-5-6", "is_canary": false},
+    {"name": "Claude Sonnet 5.5", "lab": "Anthropic", "country": "USA", "tier": "prior_gen", "provider": "claude", "model_id": "claude-sonnet-5-5", "is_canary": false},
+    {"name": "Claude Sonnet 5", "lab": "Anthropic", "country": "USA", "tier": "lineage", "provider": "claude", "model_id": "claude-sonnet-5", "is_canary": false},
+    {"name": "Claude Sonnet 4.5", "lab": "Anthropic", "country": "USA", "tier": "legacy_favorite", "provider": "openrouter", "model_id": "anthropic/claude-sonnet-4.5", "is_canary": false},
+    {"name": "Claude Haiku 5.5", "lab": "Anthropic", "country": "USA", "tier": "canary", "provider": "claude", "model_id": "claude-haiku-5-5", "is_canary": true},
+    {"name": "Claude Haiku 4.5", "lab": "Anthropic", "country": "USA", "tier": "canary", "provider": "claude", "model_id": "claude-haiku-4-5", "is_canary": true},
+
+    {"name": "GPT-6.3 Astra", "lab": "OpenAI", "country": "USA", "tier": "frontier", "provider": "codex", "model_id": "gpt-6.3-astra", "effort": "high", "is_canary": false},
+    {"name": "GPT-6.2 Astra", "lab": "OpenAI", "country": "USA", "tier": "prior_gen", "provider": "codex", "model_id": "gpt-6.2-astra", "effort": "high", "is_canary": false},
+    {"name": "GPT-6.2 Sol", "lab": "OpenAI", "country": "USA", "tier": "prior_gen", "provider": "codex", "model_id": "gpt-6.2-sol", "effort": "high", "is_canary": false},
+    {"name": "GPT-6.1 Sol", "lab": "OpenAI", "country": "USA", "tier": "prior_gen", "provider": "codex", "model_id": "gpt-6.1-sol", "effort": "high", "is_canary": false},
+    {"name": "GPT-6.1 Terra", "lab": "OpenAI", "country": "USA", "tier": "prior_gen", "provider": "openrouter", "model_id": "openai/gpt-6.1-terra", "is_canary": false},
+    {"name": "GPT-6 Luna", "lab": "OpenAI", "country": "USA", "tier": "canary", "provider": "codex", "model_id": "gpt-6-luna", "effort": "medium", "is_canary": true},
+    {"name": "GPT-4o", "lab": "OpenAI", "country": "USA", "tier": "legacy_favorite", "provider": "openrouter", "model_id": "openai/gpt-4o", "is_canary": false},
+    {"name": "GPT-4.1", "lab": "OpenAI", "country": "USA", "tier": "legacy_favorite", "provider": "openrouter", "model_id": "openai/gpt-4.1", "is_canary": false},
+
+    {"name": "Grok 4.7", "lab": "xAI", "country": "USA", "tier": "frontier", "provider": "openrouter", "model_id": "x-ai/grok-4.7", "is_canary": false},
+    {"name": "Grok 4.6", "lab": "xAI", "country": "USA", "tier": "prior_gen", "provider": "openrouter", "model_id": "x-ai/grok-4.6", "is_canary": false},
+    {"name": "Grok 4.5", "lab": "xAI", "country": "USA", "tier": "prior_gen", "provider": "openrouter", "model_id": "x-ai/grok-4.5", "is_canary": false},
+
+    {"name": "Llama 4 Maverick", "lab": "Meta", "country": "USA", "tier": "open_weights", "provider": "openrouter", "model_id": "meta-llama/llama-4-maverick", "is_canary": false},
+    {"name": "Llama 4 Scout", "lab": "Meta", "country": "USA", "tier": "canary", "provider": "openrouter", "model_id": "meta-llama/llama-4-scout", "is_canary": true},
+    {"name": "Llama 3.3 70B", "lab": "Meta", "country": "USA", "tier": "legacy_favorite", "provider": "openrouter", "model_id": "meta-llama/llama-3.3-70b-instruct", "is_canary": false},
+
+    {"name": "DeepSeek V4 Pro", "lab": "DeepSeek", "country": "China", "tier": "frontier", "provider": "openrouter", "model_id": "deepseek/deepseek-v4-pro", "is_canary": false},
+    {"name": "DeepSeek V4.1 Flash", "lab": "DeepSeek", "country": "China", "tier": "frontier", "provider": "openrouter", "model_id": "deepseek/deepseek-v4.1-flash", "is_canary": false},
+    {"name": "DeepSeek V3 0324", "lab": "DeepSeek", "country": "China", "tier": "legacy_favorite", "provider": "openrouter", "model_id": "deepseek/deepseek-chat-v3-0324", "is_canary": false},
+    {"name": "Kimi K3.1 Pro", "lab": "Moonshot", "country": "China", "tier": "frontier", "provider": "openrouter", "model_id": "moonshotai/kimi-k3.1-pro", "is_canary": false},
+    {"name": "Kimi K3.2 Flash", "lab": "Moonshot", "country": "China", "tier": "frontier", "provider": "openrouter", "model_id": "moonshotai/kimi-k3.2-flash", "is_canary": false},
+    {"name": "Qwen 3.8 Max Prime", "lab": "Alibaba", "country": "China", "tier": "frontier", "provider": "openrouter", "model_id": "qwen/qwen3.8-max-prime", "is_canary": false},
+    {"name": "GLM-5.4", "lab": "Zhipu", "country": "China", "tier": "frontier", "provider": "openrouter", "model_id": "z-ai/glm-5.4", "is_canary": false},
+
+    {"name": "Mistral Large 4", "lab": "Mistral", "country": "France", "tier": "frontier", "provider": "openrouter", "model_id": "mistralai/mistral-large-4-0", "is_canary": false},
+    {"name": "Command A+", "lab": "Cohere", "country": "Canada", "tier": "frontier", "provider": "openrouter", "model_id": "cohere/command-a-plus", "is_canary": false}
+  ]
+}
