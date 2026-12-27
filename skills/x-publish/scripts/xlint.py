@@ -21,13 +21,23 @@ import re
 import sys
 
 FLAGS = {'--reply', '--long', '--doc', '--singular', '--launch'}
-VALUE_FLAGS = {'--benchmark-receipt'}
+VALUE_FLAGS = {'--benchmark-receipt', '--media', '--provenance'}
 args = []
 benchmark_receipt_path = None
+media_paths = []
+provenance_path = None
 _expect = None
 for _a in sys.argv[1:]:
     if _expect == '--benchmark-receipt':
         benchmark_receipt_path = _a
+        _expect = None
+        continue
+    if _expect == '--media':
+        media_paths.append(_a)
+        _expect = None
+        continue
+    if _expect == '--provenance':
+        provenance_path = _a
         _expect = None
         continue
     if _a in VALUE_FLAGS:
@@ -156,6 +166,23 @@ if not reply and not doc and not stripped.startswith('@'):
                         fails.append(f'BENCHMARK_SANITY_ERROR: {_be}')
             except Exception as _e:
                 fails.append(f'VIRAL_BENCHMARK_INVALID: could not parse {benchmark_receipt_path}: {_e}')
+        _mp4s = [m for m in media_paths if m.lower().endswith('.mp4')]
+        if _mp4s or provenance_path:
+            try:
+                _tools_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'tools'))
+                if _tools_dir not in sys.path:
+                    sys.path.insert(0, _tools_dir)
+                import video_pace_gate as _vpg
+                _checked = set()
+                for _mp4 in _mp4s:
+                    _pp = _vpg.resolve_provenance_path(_mp4, provenance_path)
+                    if _pp and _pp not in _checked:
+                        _checked.add(_pp)
+                        fails.extend(_vpg.check_provenance(_pp))
+                if not _mp4s and provenance_path:
+                    fails.extend(_vpg.check_provenance(os.path.expanduser(provenance_path)))
+            except Exception as _pe:
+                fails.append(f'AI_BROLL_BANNED: provenance check error: {_pe}')
 
 if not doc:
     tco = _tco_text(stripped)

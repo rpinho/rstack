@@ -1,11 +1,62 @@
 #!/usr/bin/env python3
-"""Deterministic duration & WPM pacing gate for X (16:9) and Reels/TikTok (9:16) videos."""
-import argparse, json, subprocess, sys
+"""Deterministic duration, WPM pacing, and provenance anti-AI-b-roll gate for X and Reels/TikTok videos."""
+import argparse, json, os, re, subprocess, sys
+from typing import List, Optional
 
 LIMITS = {
     "x":      {"min_s": 28.0, "max_s": 42.0, "min_wpm": 135.0, "max_wpm": 165.0},
     "reels":  {"min_s": 24.0, "max_s": 38.0, "min_wpm": 140.0, "max_wpm": 168.0},
 }
+
+BANNED_AI_BROLL_KEYWORDS = (
+    "ai_image_gen",
+    "ai_video_gen",
+    "imagen",
+    "veo",
+    "gemini-api image",
+    "image-generator",
+    "nano-banana",
+    "sora",
+    "runway",
+    "midjourney",
+    "dalle",
+)
+
+
+def _match_banned_keyword(text: str) -> Optional[str]:
+    low = text.lower()
+    for kw in BANNED_AI_BROLL_KEYWORDS:
+        if re.search(r"(?:^|[^a-z])" + re.escape(kw) + r"(?:[^a-z]|$)", low):
+            return kw
+    return None
+
+
+def check_provenance(provenance_path: str) -> List[str]:
+    """Validate provenance.json sources against banned AI hyperrealistic b-roll keywords."""
+    if not os.path.isfile(provenance_path):
+        return [f"AI_BROLL_BANNED: provenance file not found: {provenance_path}"]
+    try:
+        data = json.loads(open(provenance_path, encoding="utf-8").read())
+    except Exception as exc:
+        return [f"AI_BROLL_BANNED: invalid JSON in {provenance_path}: {exc}"]
+    sources = data.get("sources") if isinstance(data, dict) else None
+    if not isinstance(sources, list):
+        return [f"AI_BROLL_BANNED: 'sources' list missing in {provenance_path}"]
+    errs: List[str] = []
+    for idx, src in enumerate(sources):
+        blob = src if isinstance(src, str) else json.dumps(src, sort_keys=True)
+        hit = _match_banned_keyword(blob)
+        if hit:
+            errs.append(f"AI_BROLL_BANNED: source[{idx}] uses banned keyword '{hit}' ({provenance_path})")
+    return errs
+
+
+def resolve_provenance_path(media_path: str, explicit_path: Optional[str] = None) -> Optional[str]:
+    if explicit_path:
+        return os.path.expanduser(explicit_path)
+    sibling = os.path.join(os.path.dirname(os.path.abspath(os.path.expanduser(media_path))), "provenance.json")
+    return sibling if os.path.isfile(sibling) else None
+
 
 def probe_duration(path: str) -> float:
     out = subprocess.check_output(
@@ -14,27 +65,51 @@ def probe_duration(path: str) -> float:
     ).strip()
     return float(out)
 
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--video", required=True)
     ap.add_argument("--script", required=True, help="Path to VO script txt")
     ap.add_argument("--platform", choices=["x", "reels"], required=True)
+    ap.add_argument("--provenance", default=None, help="Optional path to provenance.json (auto-detects sibling provenance.json)")
     args = ap.parse_args()
 
+    prov_path = resolve_provenance_path(args.video, args.provenance)
+    prov_errs = check_provenance(prov_path) if prov_path else []
+
     dur = probe_duration(args.video)
-    words = len(open(args.script).read().split())
+    words = len(open(args.script, encoding="utf-8").read().split())
     wpm = (words / dur) * 60.0 if dur > 0 else 0.0
     lim = LIMITS[args.platform]
 
-    errs = []
+    pace_errs = []
     if dur < lim["min_s"] or dur > lim["max_s"]:
-        errs.append(f"duration {dur:.2f}s outside [{lim['min_s']}s, {lim['max_s']}s]")
+        pace_errs.append(f"duration {dur:.2f}s outside [{lim['min_s']}s, {lim['max_s']}s]")
     if wpm < lim["min_wpm"] or wpm > lim["max_wpm"]:
-        errs.append(f"WPM {wpm:.1f} outside [{lim['min_wpm']}, {lim['max_wpm']}]")
+        pace_errs.append(f"WPM {wpm:.1f} outside [{lim['min_wpm']}, {lim['max_wpm']}]")
 
-    status = "PACE_PASS" if not errs else "PACE_FAIL"
-    print(json.dumps({"status": status, "platform": args.platform, "duration_s": round(dur, 2), "words": words, "wpm": round(wpm, 1), "errors": errs}))
-    return 0 if not errs else 2
+    errs = prov_errs + pace_errs
+    if prov_errs:
+        status = "AI_BROLL_BANNED"
+        code = 1
+    elif pace_errs:
+        status = "PACE_FAIL"
+        code = 2
+    else:
+        status = "PACE_PASS"
+        code = 0
+
+    print(json.dumps({
+        "status": status,
+        "platform": args.platform,
+        "duration_s": round(dur, 2),
+        "words": words,
+        "wpm": round(wpm, 1),
+        "provenance": prov_path,
+        "errors": errs,
+    }))
+    return code
+
 
 if __name__ == "__main__":
     sys.exit(main())
