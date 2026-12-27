@@ -69,7 +69,7 @@ CHECKS = [
     (r'\b(biggest|key) (lesson|takeaway)\b|\bopen question whether\b|\bis the point\b|\bmattered more than\b', 'packaged lesson'),
     (r'\bnobody has to take my word\b|\bships with a certificate\b', 'method slogan'),
     (r'^(agreed|nice work|great work|love (this|that)|congrats)\b', 'automatic praise opener'),
-    (r'\b(deliberately|at a glance|worth noting|useful denominator|delve|leverage|load[- ]bearing)\b', 'banned slop word'),
+    (r'\b(deliberately|at a glance|worth noting|useful denominator|delve|leverage|load[- ]bearing|held the line|hold the line|holds the line)\b', 'banned slop word'),
     (r'\bnever\b[^.]*,\s*\w+[^.]*\bdoes\b', '"X never does A, Y does" contrast line'),
     (r'^(this is (great|cool|amazing|awesome|impressive)|so good|very cool)\b[^.?]*[.]\s*\S',
      'praise opener plus commentary: like it, or ask what you need'),
