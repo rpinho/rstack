@@ -2,12 +2,13 @@
 """Slop and format linter for an X (Twitter) post or reply.
 
 Usage:
-  xlint.py "text" [--reply | --long | --doc] [--singular]
+  xlint.py "text" [--reply | --long | --doc | --video-vo] [--singular] [--benchmark-receipt <json>]
 
 Flags:
   --reply     Apply reply rules (<= 240 t.co-adjusted chars, either/or warning).
   --long      Allow Premium posts > 280 t.co chars if the point lands in the first 280.
-  --doc       Check repo/PR prose (skips X-only receipt/question/length rules).
+  --doc       Check repo/PR prose (skips X-only receipt/question/length/benchmark rules).
+  --video-vo  Check spoken video VO scripts (enforces slop/slogan/em-dash + benchmark receipt; skips X-only 280-char/receipt/question rules).
   --singular  Reject first-person plural pronouns (we/our/us) in solo-author voice.
 
 Reads optional private dictation bank from:
@@ -20,7 +21,7 @@ import os
 import re
 import sys
 
-FLAGS = {'--reply', '--long', '--doc', '--singular', '--launch'}
+FLAGS = {'--reply', '--long', '--doc', '--singular', '--launch', '--video-vo'}
 VALUE_FLAGS = {'--benchmark-receipt', '--media', '--provenance'}
 args = []
 benchmark_receipt_path = None
@@ -53,6 +54,7 @@ long_post = '--long' in sys.argv
 doc = '--doc' in sys.argv
 singular = '--singular' in sys.argv
 launch = '--launch' in sys.argv
+video_vo = '--video-vo' in sys.argv
 text = args[0] if args else sys.stdin.read()
 
 fails = []
@@ -74,6 +76,10 @@ CHECKS = [
     (r"\bI'?m (building|making|working on)\b[^.?]*\b(too|as well)\b|\b(in|for) the [\w -]+ I'?m (building|making)\b",
      'bolted-on "I\'m building X too" justification'),
     (r'\b(higher|lower) bar\b|\bthan (the|what) we\b|\bthan our\b', 'unsolicited comparison to own work'),
+    (r"\breal\s+[\w\s-]{2,30}\s+(?:don't|doesn't)\s+wait\s+for\b", 'LLM bumper-sticker slogan ("Real X don\'t wait for Y")'),
+    (r"\b(?:doesn't|don't)\s+care\s+about\s+(?:your|the)\b", 'LLM bumper-sticker slogan ("X doesn\'t care about Y")'),
+    (r"\b(?:this\s+changes\s+everything|in\s+a\s+world\s+where|here's\s+the\s+(?:catch|twist)|here's\s+why\s+that\s+matters)\b", 'LLM hype/clickbait trope'),
+    (r"\b(?:it'?s\s+not\s+just\s+[^.]{3,40},\s*it'?s|not\s+just\s+[^.]{3,40}[—-]\s*it'?s)\b", 'LLM contrast formula ("Not just X, it\'s Y")'),
 ]
 
 for pat, why in CHECKS:
@@ -118,6 +124,7 @@ def _own_line(t: str) -> bool:
 if (
     not reply
     and not doc
+    and not video_vo
     and not stripped.startswith('@')
     and re.search(r'\?\s*$', stripped)
     and not re.search(r'https?://', text)
@@ -125,47 +132,60 @@ if (
 ):
     fails.append("top-level question post: ask it as a reply on an expert's thread")
 
-if not reply and not doc and not stripped.startswith('@'):
+if not reply and not doc and not video_vo and not stripped.startswith('@'):
     if re.search(r'\bPRs?\b|pull request|\bmerged\b|\bfiled\b|\bunrefereed\b|\bupdate:|\bcandidate bound\b', text, re.I):
         fails.append('receipt post (PR/merged/filed/unrefereed/update): share the insight, not the receipt')
     if len(re.findall(r'\d+\.\d+|\d+(\.\d+)?x\b', text)) >= 2:
         fails.append('receipt post (multiple numbers): one idea, at most one number')
-    if launch:
-        if not benchmark_receipt_path or not os.path.isfile(benchmark_receipt_path):
-            fails.append('VIRAL_BENCHMARK_MISSING: pass --benchmark-receipt <json> with >=2 real viral X posts in the same category and AI-slop scores <= 2/10 for Post 1 and all replies')
-        else:
-            try:
-                _br = json.loads(open(benchmark_receipt_path, encoding='utf-8').read())
-                _valid_bms = [
-                    b for b in (_br.get('benchmarks') or [])
-                    if isinstance(b, dict)
-                    and re.match(r'^https?://(x|twitter)\.com/\S+/status/\d+', str(b.get('url', '')))
-                    and isinstance(b.get('slop_score'), (int, float))
-                    and 0 <= b['slop_score'] <= 10
-                ]
-                if len(_valid_bms) < 2:
-                    fails.append(f'VIRAL_BENCHMARK_TOO_FEW: found {len(_valid_bms)} valid viral X benchmark(s); need >= 2 with url + slop_score (0-10)')
+
+if not doc:
+    if not benchmark_receipt_path or not os.path.isfile(benchmark_receipt_path):
+        fails.append('VIRAL_BENCHMARK_MISSING: pass --benchmark-receipt <json> with topic, >= 2 real scraped X posts (url + text >= 20 chars + slop_score 0-10), and AI-slop score <= 2/10')
+    else:
+        try:
+            _br = json.loads(open(benchmark_receipt_path, encoding='utf-8').read())
+            _topic = _br.get('topic')
+            if not isinstance(_topic, str) or len(_topic.strip()) < 3:
+                fails.append('VIRAL_BENCHMARK_TOPIC_MISSING: benchmark receipt must include non-empty topic (len >= 3)')
+            _valid_bms = [
+                b for b in (_br.get('benchmarks') or [])
+                if isinstance(b, dict)
+                and re.match(r'^https?://(x|twitter)\.com/\S+/status/\d+', str(b.get('url', '')))
+                and isinstance(b.get('text'), str)
+                and len(b['text'].strip()) >= 20
+                and isinstance(b.get('slop_score'), (int, float))
+                and not isinstance(b.get('slop_score'), bool)
+                and 0 <= b['slop_score'] <= 10
+            ]
+            if len(_valid_bms) < 2:
+                fails.append(f'VIRAL_BENCHMARK_TOO_FEW: found {len(_valid_bms)} valid viral X benchmark(s); need >= 2 with url + verbatim text (>= 20 chars) + slop_score (0-10)')
+            if video_vo:
+                _vs = _br.get('vo_slop_score') if _br.get('vo_slop_score') is not None else _br.get('draft_slop_score')
+                if not isinstance(_vs, (int, float)) or isinstance(_vs, bool) or _vs < 0 or _vs > 2:
+                    fails.append(f'VO_AI_SLOP_SCORE_TOO_HIGH: vo_slop_score={_vs} (hard bar <= 2/10)')
+            else:
                 _ds = _br.get('draft_slop_score')
-                if not isinstance(_ds, (int, float)) or _ds > 2:
+                if not isinstance(_ds, (int, float)) or isinstance(_ds, bool) or _ds < 0 or _ds > 2:
                     fails.append(f'AI_SLOP_SCORE_TOO_HIGH: draft_slop_score={_ds} (hard bar <= 2/10)')
                 for _ri, _rs in enumerate(_br.get('reply_slop_scores') or [], 1):
-                    if not isinstance(_rs, (int, float)) or _rs > 2:
+                    if not isinstance(_rs, (int, float)) or isinstance(_rs, bool) or _rs < 0 or _rs > 2:
                         fails.append(f'REPLY_AI_SLOP_TOO_HIGH: Reply {_ri} slop_score={_rs} (hard bar <= 2/10)')
-                _lb = _br.get('leaderboard_json')
-                if _lb:
-                    try:
-                        sys.path.insert(0, os.path.expanduser('~/dev/ai-research-tools/tools'))
-                        import benchmark_sanity_gate as _bsg
-                        _rows = _bsg.extract_rows(json.loads(open(os.path.expanduser(_lb), encoding='utf-8').read()), _br.get('leaderboard_score_key'))
-                        _bf, _bw = _bsg.audit_rows(_rows)
-                        for _f in _bf:
-                            fails.append(f'BENCHMARK_SANITY_FAIL: {_f}')
-                        if _bw and not _br.get('rca_approved'):
-                            fails.append(f'BENCHMARK_INVERSION_RCA_REQUIRED: {_bw[0]}')
-                    except Exception as _be:
-                        fails.append(f'BENCHMARK_SANITY_ERROR: {_be}')
-            except Exception as _e:
-                fails.append(f'VIRAL_BENCHMARK_INVALID: could not parse {benchmark_receipt_path}: {_e}')
+            _lb = _br.get('leaderboard_json')
+            if _lb:
+                try:
+                    sys.path.insert(0, os.path.expanduser('~/dev/ai-research-tools/tools'))
+                    import benchmark_sanity_gate as _bsg
+                    _rows = _bsg.extract_rows(json.loads(open(os.path.expanduser(_lb), encoding='utf-8').read()), _br.get('leaderboard_score_key'))
+                    _bf, _bw = _bsg.audit_rows(_rows)
+                    for _f in _bf:
+                        fails.append(f'BENCHMARK_SANITY_FAIL: {_f}')
+                    if _bw and not _br.get('rca_approved'):
+                        fails.append(f'BENCHMARK_INVERSION_RCA_REQUIRED: {_bw[0]}')
+                except Exception as _be:
+                    fails.append(f'BENCHMARK_SANITY_ERROR: {_be}')
+        except Exception as _e:
+            fails.append(f'VIRAL_BENCHMARK_INVALID: could not parse {benchmark_receipt_path}: {_e}')
+    if launch:
         _mp4s = [m for m in media_paths if m.lower().endswith('.mp4')]
         if _mp4s or provenance_path:
             try:
@@ -184,7 +204,7 @@ if not reply and not doc and not stripped.startswith('@'):
             except Exception as _pe:
                 fails.append(f'AI_BROLL_BANNED: provenance check error: {_pe}')
 
-if not doc:
+if not doc and not video_vo:
     tco = _tco_text(stripped)
     if reply:
         has_url = bool(re.search(r'https?://', text))
