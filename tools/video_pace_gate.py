@@ -4,8 +4,8 @@ import argparse, json, os, re, subprocess, sys
 from typing import List, Optional
 
 LIMITS = {
-    "x":      {"min_s": 28.0, "max_s": 42.0, "min_wpm": 135.0, "max_wpm": 165.0},
-    "reels":  {"min_s": 24.0, "max_s": 38.0, "min_wpm": 140.0, "max_wpm": 168.0},
+    "x":      {"min_s": 22.0, "max_s": 30.0, "min_wpm": 140.0, "max_wpm": 166.0},
+    "reels":  {"min_s": 22.0, "max_s": 30.0, "min_wpm": 140.0, "max_wpm": 168.0},
 }
 
 BANNED_AI_BROLL_KEYWORDS = (
@@ -112,6 +112,7 @@ def main() -> int:
     ap.add_argument("--platform", choices=["x", "reels"], required=True)
     ap.add_argument("--provenance", default=None, help="Optional path to provenance.json (auto-detects sibling provenance.json)")
     ap.add_argument("--benchmark-receipt", default=None, help="Optional path to benchmark_receipt.json (auto-detects sibling benchmark_receipt.json)")
+    ap.add_argument("--allow-long-cut", action="store_true", help="Allow extended duration up to 58.0s instead of default 30.0s cap")
     args = ap.parse_args()
 
     prov_path = resolve_provenance_path(args.video, args.provenance)
@@ -123,7 +124,9 @@ def main() -> int:
     dur = probe_duration(args.video)
     words = len(open(args.script, encoding="utf-8").read().split())
     wpm = (words / dur) * 60.0 if dur > 0 else 0.0
-    lim = LIMITS[args.platform]
+    lim = dict(LIMITS[args.platform])
+    if args.allow_long_cut:
+        lim["max_s"] = 58.0
 
     pace_errs = []
     if dur < lim["min_s"] or dur > lim["max_s"]:
