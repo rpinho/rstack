@@ -141,6 +141,19 @@ if not reply and not doc and not stripped.startswith('@'):
                 for _ri, _rs in enumerate(_br.get('reply_slop_scores') or [], 1):
                     if not isinstance(_rs, (int, float)) or _rs > 2:
                         fails.append(f'REPLY_AI_SLOP_TOO_HIGH: Reply {_ri} slop_score={_rs} (hard bar <= 2/10)')
+                _lb = _br.get('leaderboard_json')
+                if _lb:
+                    try:
+                        sys.path.insert(0, os.path.expanduser('~/dev/ai-research-tools/tools'))
+                        import benchmark_sanity_gate as _bsg
+                        _rows = _bsg.extract_rows(json.loads(open(os.path.expanduser(_lb), encoding='utf-8').read()), _br.get('leaderboard_score_key'))
+                        _bf, _bw = _bsg.audit_rows(_rows)
+                        for _f in _bf:
+                            fails.append(f'BENCHMARK_SANITY_FAIL: {_f}')
+                        if _bw and not _br.get('rca_approved'):
+                            fails.append(f'BENCHMARK_INVERSION_RCA_REQUIRED: {_bw[0]}')
+                    except Exception as _be:
+                        fails.append(f'BENCHMARK_SANITY_ERROR: {_be}')
             except Exception as _e:
                 fails.append(f'VIRAL_BENCHMARK_INVALID: could not parse {benchmark_receipt_path}: {_e}')
 
