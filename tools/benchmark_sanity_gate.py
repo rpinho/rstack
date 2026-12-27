@@ -32,6 +32,8 @@ WEAK_CANARY_TOKENS = (
     "luna",
     "flash lite",
     "flash-lite",
+    "deepseek v4.1 flash",
+    "deepseek-v4.1-flash",
     "llama 4 scout",
     "llama-4-scout",
     "mythomax",
