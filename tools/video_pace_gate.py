@@ -3,8 +3,8 @@
 import argparse, json, subprocess, sys
 
 LIMITS = {
-    "x":      {"min_s": 28.0, "max_s": 40.0, "min_wpm": 155.0, "max_wpm": 185.0},
-    "reels":  {"min_s": 22.0, "max_s": 35.0, "min_wpm": 165.0, "max_wpm": 195.0},
+    "x":      {"min_s": 28.0, "max_s": 42.0, "min_wpm": 135.0, "max_wpm": 165.0},
+    "reels":  {"min_s": 24.0, "max_s": 38.0, "min_wpm": 140.0, "max_wpm": 168.0},
 }
 
 def probe_duration(path: str) -> float:
