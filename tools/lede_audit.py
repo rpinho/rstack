@@ -18,6 +18,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+_TOOLS_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_DIR)
+
+from story_gate import HUMAN_STAKES_RE as STORY_HUMAN_STAKES_RE
+from story_gate import evaluate_story, extract_draft_text as story_extract_draft_text
+
 
 @dataclass(frozen=True)
 class MicroHook:
@@ -547,23 +554,15 @@ def extract_content_tokens(text: str) -> set[str]:
 
 
 def extract_draft_text(args: argparse.Namespace) -> str | None:
-    if args.draft_text:
-        return args.draft_text.strip()
-    if args.draft:
-        return Path(args.draft).read_text(encoding="utf-8").strip()
-    if args.draft_json:
-        data = json.loads(Path(args.draft_json).read_text(encoding="utf-8"))
-        if isinstance(data, list) and data:
-            first = data[0]
-            if isinstance(first, dict):
-                return str(first.get("text") or first.get("body") or first.get("script") or "").strip()
-            return str(first).strip()
-        if isinstance(data, dict):
-            return str(data.get("post1") or data.get("text") or data.get("script") or "").strip()
-    return None
+    return story_extract_draft_text(args.draft_text, args.draft, args.draft_json)
 
 
-def audit_draft(draft_text: str, ranked: list[dict[str, Any]]) -> dict[str, Any]:
+def audit_draft(
+    draft_text: str,
+    ranked: list[dict[str, Any]],
+    *,
+    include_story_gate: bool = True,
+) -> dict[str, Any]:
     """Audit Post 1 or opening video script against the #1 Take-Home Lede."""
     lines = [ln.strip() for ln in draft_text.splitlines() if ln.strip()]
     lead_window = draft_text[:280].strip()
@@ -587,7 +586,7 @@ def audit_draft(draft_text: str, ranked: list[dict[str, Any]]) -> dict[str, Any]
         )
 
     # 2. Does the opening sentence have human stakes?
-    if not HUMAN_STAKE_RE.search(first_sentence):
+    if not (HUMAN_STAKE_RE.search(first_sentence) or STORY_HUMAN_STAKES_RE.search(first_sentence)):
         issues.append(
             "Opening sentence lacks concrete human stakes (dollar/time/life anchor or relatable situation)."
         )
@@ -621,7 +620,10 @@ def audit_draft(draft_text: str, ranked: list[dict[str, Any]]) -> dict[str, Any]
     if DRY_JARGON_RE.search(lead_window):
         warnings.append("Technical/insider jargon detected in the first 280 chars; move to Reply 1/2.")
 
-    verdict = "BURIED_LEDE" if issues else "LEDE_PASS"
+    story_gate_report = evaluate_story(draft_text) if include_story_gate else None
+    story_failed = bool(story_gate_report and story_gate_report["verdict"] != "STORY_PASS")
+
+    verdict = "BURIED_LEDE" if (issues or story_failed) else "LEDE_PASS"
     return {
         "verdict": verdict,
         "first_sentence": first_sentence,
@@ -630,6 +632,7 @@ def audit_draft(draft_text: str, ranked: list[dict[str, Any]]) -> dict[str, Any]
         "top_lede_overlap_ratio": round(overlap_ratio, 2),
         "issues": issues,
         "warnings": warnings,
+        "story_gate": story_gate_report,
     }
 
 
@@ -676,19 +679,28 @@ def print_report(ranked: list[dict[str, Any]], audit: dict[str, Any] | None) -> 
             print("Warnings:")
             for w in audit["warnings"]:
                 print(f"  - [WARN] {w}")
+        sg = audit.get("story_gate")
+        if sg is not None:
+            print(f"\n=== 6-QUESTION STORY GATE: {sg['verdict']} ({sg['passed_count']}/{sg['total_questions']}) ===")
+            for item in sg["checks"].values():
+                tag = "PASS" if item["pass"] else "FAIL"
+                print(f"  [{tag}] {item['label']}: {item['reason']}")
+            for h_iss in sg.get("hygiene_issues", []):
+                print(f"  [FAIL] {h_iss}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Score benchmark findings on the 40-pt viral micro-hook rubric and audit drafts for BURIED_LEDE."
+        description="Score benchmark findings on the 40-pt viral micro-hook rubric and audit drafts for BURIED_LEDE + 6-Question Story Gate."
     )
     parser.add_argument("--list-hooks", action="store_true", help="Print the 30 empirical micro-hooks and exit.")
     parser.add_argument("--findings", help="Path to JSON file containing a list of candidate findings.")
     parser.add_argument("--draft", help="Path to plain-text draft (Post 1 or video voiceover script).")
     parser.add_argument("--draft-text", help="Inline draft text to audit.")
     parser.add_argument("--draft-json", help="Path to launch_thread JSON (audits Post 1).")
+    parser.add_argument("--skip-story-gate", action="store_true", help="Skip the 6-question Story Gate check.")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Output structured JSON.")
-    parser.add_argument("--strict", action="store_true", help="Exit with code 2 if verdict is BURIED_LEDE.")
+    parser.add_argument("--strict", action="store_true", help="Exit with code 2 if verdict is BURIED_LEDE or STORY_FAIL.")
     args = parser.parse_args()
 
     if args.list_hooks:
@@ -706,20 +718,22 @@ def main() -> int:
             print_hooks_table()
         return 0
 
-    if not args.findings:
-        parser.error("--findings is required unless --list-hooks is passed.")
-
-    raw = json.loads(Path(args.findings).read_text(encoding="utf-8"))
-    if isinstance(raw, dict):
-        raw = raw.get("findings") or raw.get("items") or []
-    if not isinstance(raw, list) or not raw:
-        parser.error("Findings JSON must be a non-empty list of finding objects.")
-
-    scored = [score_finding(item) for item in raw]
-    ranked = sorted(scored, key=lambda x: (-x["scores"]["total"], -x["scores"]["dm_share_pull"], -x["scores"]["scroll_0_5s"]))
-
     draft_text = extract_draft_text(args)
-    audit = audit_draft(draft_text, ranked) if draft_text else None
+    if not args.findings and not draft_text:
+        parser.error("--findings or a draft (--draft/--draft-text/--draft-json) is required unless --list-hooks is passed.")
+
+    ranked: list[dict[str, Any]] = []
+    if args.findings:
+        raw = json.loads(Path(args.findings).read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            raw = raw.get("findings") or raw.get("items") or []
+        if not isinstance(raw, list) or not raw:
+            parser.error("Findings JSON must be a non-empty list of finding objects.")
+
+        scored = [score_finding(item) for item in raw]
+        ranked = sorted(scored, key=lambda x: (-x["scores"]["total"], -x["scores"]["dm_share_pull"], -x["scores"]["scroll_0_5s"]))
+
+    audit = audit_draft(draft_text, ranked, include_story_gate=not args.skip_story_gate) if draft_text else None
 
     if args.as_json:
         print(json.dumps({
