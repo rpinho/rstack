@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-benchmark_sanity_gate.py — Hard code gate for benchmark model leaderboards.
+benchmark_sanity_gate.py — Hard code gate for benchmark model leaderboards & judge scripts.
 
 Enforces research.md invariants BEFORE any model leaderboard PNG card or
 CARDS_READY status can be minted:
@@ -14,14 +14,23 @@ CARDS_READY status can be minted:
      (e.g. Sonnet > Opus, Opus 5.5 > 5.6, Fable 5.1 > 5.2, GPT-6.1/6.2 > 6.3 Astra,
       Hydrogen > Neon/Carbon) so Red/Blue RCA runs automatically.
 
+Also provides static judge-script hygiene auditing via `--audit-judge <judge_script.py>`:
+  - TRUNCATION_BIAS_DETECTED (FAIL): blocks trunc()/truncate() helpers or
+    response/transcript slices < 4000 chars.
+  - BT_BOUNDS_TOO_NARROW (FAIL): blocks Bradley-Terry log-odds bounds with
+    abs(bound) < 12 (require centered +-15 or wider).
+  - MISSING_LOLO_OR_LENGTH_CHECK (WARN): flags pairwise judge scripts lacking
+    Leave-Own-Lab-Out (LOLO) or length-bias (`chars`) checks.
+
 Usage:
   python3 ~/dev/ai-research-tools/tools/benchmark_sanity_gate.py <leaderboard.json> [--score-key <key>]
-  # Or pass a JSON list of {"model": ..., "score": ...}
+  python3 ~/dev/ai-research-tools/tools/benchmark_sanity_gate.py --audit-judge <judge_script.py>
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import sys
 from pathlib import Path
@@ -163,29 +172,208 @@ def audit_rows(rows: list[tuple[str, float]]) -> tuple[list[str], list[str]]:
     return failures, warnings
 
 
+RESPONSE_SLICE_TOKENS = (
+    "resp",
+    "response",
+    "transcript",
+    "text",
+    "reply",
+    "output",
+    "answer",
+    "content",
+)
+
+PAIRWISE_SCRIPT_TOKENS = (
+    "pairwise",
+    "matchup",
+    "resp_a",
+    "resp_b",
+    "response a",
+    "response b",
+    "bradley",
+    "firth",
+    "win_mat",
+)
+
+LOLO_TOKENS = ("lolo", "leave_own_lab", "own_lab")
+LENGTH_CHECK_TOKENS = ("chars", "length_bias", "len_bias", "length_vs_", "longer_wins", "avg_chars")
+
+
+def _extract_number(node: ast.AST) -> float | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        return float(node.value)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        val = _extract_number(node.operand)
+        return -val if val is not None else None
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.UAdd):
+        return _extract_number(node.operand)
+    return None
+
+
+def _target_looks_like_response(node: ast.AST) -> bool:
+    src = ast.unparse(node).lower()
+    if "reason" in src and not any(tok in src for tok in ("resp", "transcript")):
+        return False
+    return any(tok in src for tok in RESPONSE_SLICE_TOKENS)
+
+
+def _find_narrow_bounds(node: ast.AST) -> list[tuple[int, float, float]]:
+    hits: list[tuple[int, float, float]] = []
+    for sub in ast.walk(node):
+        if isinstance(sub, (ast.Tuple, ast.List)) and len(sub.elts) == 2:
+            lo = _extract_number(sub.elts[0])
+            hi = _extract_number(sub.elts[1])
+            if lo is not None and hi is not None and lo < 0 < hi:
+                if abs(lo) < 12.0 or abs(hi) < 12.0:
+                    hits.append((getattr(sub, "lineno", 0), lo, hi))
+    return hits
+
+
+def audit_judge_script(script_path: Path) -> tuple[list[str], list[str]]:
+    failures: list[str] = []
+    warnings: list[str] = []
+
+    source = script_path.read_text(encoding="utf-8")
+    tree = ast.parse(source, filename=str(script_path))
+
+    for node in ast.walk(tree):
+        # 1a. Truncation helper definitions: def trunc(...) / def truncate*(...)
+        if isinstance(node, ast.FunctionDef):
+            lname = node.name.lower()
+            if lname in ("trunc", "truncate") or lname.startswith(("trunc_", "truncate_")):
+                failures.append(
+                    f"TRUNCATION_BIAS_DETECTED: line {node.lineno} defines truncation helper `{node.name}()` "
+                    f"(judges must read 100% untruncated transcripts)"
+                )
+
+        # 1b. Calls to trunc(...) / truncate(...) with limit < 4000
+        elif isinstance(node, ast.Call):
+            fname = ""
+            if isinstance(node.func, ast.Name):
+                fname = node.func.id.lower()
+            elif isinstance(node.func, ast.Attribute):
+                fname = node.func.attr.lower()
+
+            if fname in ("trunc", "truncate") or fname.startswith(("trunc_", "truncate_")):
+                num_args = [
+                    n for n in (
+                        [_extract_number(a) for a in node.args]
+                        + [_extract_number(kw.value) for kw in node.keywords]
+                    )
+                    if n is not None
+                ]
+                if not num_args or any(0 < n < 4000 for n in num_args):
+                    failures.append(
+                        f"TRUNCATION_BIAS_DETECTED: line {node.lineno} calls `{ast.unparse(node)}` "
+                        f"with truncation limit < 4000 chars"
+                    )
+
+            # 2b. bounds=... keyword argument in optimizer call (e.g. minimize(..., bounds=(-6, 6)))
+            for kw in node.keywords:
+                if kw.arg and "bound" in kw.arg.lower():
+                    for ln, lo, hi in _find_narrow_bounds(kw.value):
+                        failures.append(
+                            f"BT_BOUNDS_TOO_NARROW: line {ln or node.lineno} uses bounds=({lo:g}, {hi:g}) "
+                            f"with |bound| < 12 (require centered +-15 or wider)"
+                        )
+
+        # 1c. Response/transcript slicing: resp[:N], response[:N], text[:N] where N < 4000
+        elif isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Slice):
+            if node.slice.upper is not None:
+                upper = _extract_number(node.slice.upper)
+                lower = _extract_number(node.slice.lower) if node.slice.lower is not None else 0.0
+                if upper is not None and lower is not None and lower == 0.0 and 0 < upper < 4000:
+                    if _target_looks_like_response(node.value):
+                        failures.append(
+                            f"TRUNCATION_BIAS_DETECTED: line {node.lineno} slices `{ast.unparse(node)}` "
+                            f"to {int(upper)} < 4000 chars"
+                        )
+
+        # 2a. Assignment to bounds variable: bounds = [(-6.0, 6.0)] * n
+        elif isinstance(node, ast.Assign):
+            target_names = [
+                t.id.lower() for t in node.targets if isinstance(t, ast.Name)
+            ]
+            if any("bound" in name for name in target_names):
+                for ln, lo, hi in _find_narrow_bounds(node.value):
+                    failures.append(
+                        f"BT_BOUNDS_TOO_NARROW: line {ln or node.lineno} assigns narrow bounds ({lo:g}, {hi:g}) "
+                        f"with |bound| < 12 (require centered +-15 or wider)"
+                    )
+
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            if "bound" in node.target.id.lower():
+                for ln, lo, hi in _find_narrow_bounds(node.value):
+                    failures.append(
+                        f"BT_BOUNDS_TOO_NARROW: line {ln or node.lineno} assigns narrow bounds ({lo:g}, {hi:g}) "
+                        f"with |bound| < 12 (require centered +-15 or wider)"
+                    )
+
+    # 3. Pairwise judge scripts should compute both Leave-Own-Lab-Out (LOLO) and length-bias checks
+    low_src = source.lower()
+    if any(tok in low_src for tok in PAIRWISE_SCRIPT_TOKENS):
+        has_lolo = any(tok in low_src for tok in LOLO_TOKENS)
+        has_len = any(tok in low_src for tok in LENGTH_CHECK_TOKENS)
+        missing = []
+        if not has_lolo:
+            missing.append("Leave-Own-Lab-Out (lolo)")
+        if not has_len:
+            missing.append("length-bias (chars)")
+        if missing:
+            warnings.append(
+                f"MISSING_LOLO_OR_LENGTH_CHECK: pairwise judge script lacks {', '.join(missing)}"
+            )
+
+    return failures, warnings
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("path", type=Path)
+    ap.add_argument("path", nargs="?", type=Path, default=None, help="Leaderboard JSON to audit")
     ap.add_argument("--score-key", default=None)
+    ap.add_argument("--audit-judge", type=Path, default=None, help="Python judge script to statically audit")
     args = ap.parse_args()
 
-    data = json.loads(args.path.read_text())
-    rows = extract_rows(data, args.score_key)
-    failures, warnings = audit_rows(rows)
+    if args.path is None and args.audit_judge is None:
+        ap.error("provide a leaderboard JSON path and/or --audit-judge <judge_script.py>")
 
-    print(f"Audited {len(rows)} models from {args.path.name}")
-    print(f"Top 3: {rows[:3]}")
-    print(f"#10: {rows[9] if len(rows) >= 10 else None}")
-    for w in warnings:
-        print(f"  [WARN] {w}")
-    for f in failures:
-        print(f"  [FAIL] {f}")
+    all_failures: list[str] = []
+    all_warnings: list[str] = []
 
-    if failures:
-        print("VERDICT: FAIL — DO NOT RENDER LEADERBOARD CARD OR PUBLISH")
+    if args.path is not None:
+        data = json.loads(args.path.read_text())
+        rows = extract_rows(data, args.score_key)
+        failures, warnings = audit_rows(rows)
+        all_failures.extend(failures)
+        all_warnings.extend(warnings)
+
+        print(f"Audited {len(rows)} models from {args.path.name}")
+        print(f"Top 3: {rows[:3]}")
+        print(f"#10: {rows[9] if len(rows) >= 10 else None}")
+        for w in warnings:
+            print(f"  [WARN] {w}")
+        for f in failures:
+            print(f"  [FAIL] {f}")
+
+    if args.audit_judge is not None:
+        j_failures, j_warnings = audit_judge_script(args.audit_judge)
+        all_failures.extend(j_failures)
+        all_warnings.extend(j_warnings)
+
+        print(f"Audited judge script: {args.audit_judge.name}")
+        for w in j_warnings:
+            print(f"  [WARN] {w}")
+        for f in j_failures:
+            print(f"  [FAIL] {f}")
+
+    if all_failures:
+        if args.path is not None:
+            print("VERDICT: FAIL — DO NOT RENDER LEADERBOARD CARD OR PUBLISH")
+        else:
+            print("VERDICT: FAIL — FIX JUDGE HYGIENE BEFORE RUNNING OR PUBLISHING")
         return 1
-    if warnings:
-        print("VERDICT: WARN — RUN RED/BLUE RCA BEFORE PUBLISHING")
+    if all_warnings:
+        print("VERDICT: WARN — RUN RED/BLUE RCA / ADD MISSING JUDGE CHECKS BEFORE PUBLISHING")
         return 2
     print("VERDICT: PASS")
     return 0
