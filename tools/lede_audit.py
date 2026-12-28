@@ -681,7 +681,7 @@ def print_report(ranked: list[dict[str, Any]], audit: dict[str, Any] | None) -> 
                 print(f"  - [WARN] {w}")
         sg = audit.get("story_gate")
         if sg is not None:
-            print(f"\n=== 6-QUESTION STORY GATE: {sg['verdict']} ({sg['passed_count']}/{sg['total_questions']}) ===")
+            print(f"\n=== {sg['total_questions']}-QUESTION STORY GATE: {sg['verdict']} ({sg['passed_count']}/{sg['total_questions']}) ===")
             for item in sg["checks"].values():
                 tag = "PASS" if item["pass"] else "FAIL"
                 print(f"  [{tag}] {item['label']}: {item['reason']}")

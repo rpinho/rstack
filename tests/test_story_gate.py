@@ -59,12 +59,39 @@ LAQUILA_UNIFIED_PASS = (
     "foreshock spikes still gave 33-80% false alarms."
 )
 
-VORTICES_MYTH_BUSTER_PASS = (
-    "Do we live inside a black hole? Viral headlines claim the universe spins one way inside a black hole, "
+VORTICES_V3_BLOATED_FAIL = (
+    "Do we live inside a spinning black hole? Viral headlines claim the universe spins one way inside a black hole, "
     "and people still argue if Earth's spin controls bathtubs and tornadoes. I checked 750,000 real vortices "
     "to test every one. Bathtub drains: myth, 10,000 times too weak. Seventy-one thousand tornadoes: myth, "
     "too fast. At 25 miles wide, hurricanes and ocean eddies split 634-fold, with 99 percent of ocean eddies "
     "locked to Earth's spin. And 667,944 galaxies spin 50-50: black hole universe, myth."
+)
+
+VORTICES_SINGLE_STORY_PASS = (
+    "People still argue if Earth's spin controls bathtub drains and tornadoes. "
+    "I checked 75,000 real Earth vortices to find where planetary spin actually kicks in. "
+    "Bathtub drains: myth, 10,000 times too weak. Seventy-one thousand tornadoes: myth, too fast. "
+    "But once a storm or giant ocean whirlpool (an ocean eddy) reaches 25 miles wide, Earth's spin wins: "
+    "99 percent lock to their hemisphere."
+)
+
+SPECIALIST_NOUN_UNGLOSSED_FAIL = (
+    "Can seafloor depth explain coastal quakes? I audited 12,000 real quakes across 4 ocean trenches. "
+    "Most people blamed bathymetry and karst rock near the hypocenter, but real data shows the link fails."
+)
+
+SPECIALIST_NOUN_GLOSSED_PASS = (
+    "Can ocean floor depth explain coastal quakes? I audited 12,000 real quakes across 4 ocean trenches. "
+    "People blamed bathymetry (the seafloor map) and karst limestone caves near the hypocenter "
+    "(the underground quake origin), but real data shows the claim fails."
+)
+
+BLOATED_NUT_GRAF_FAIL = (
+    "After the 2009 L'Aquila quake, Italy convicted 6 scientists of manslaughter while an amateur claimed radon predicted it.\n\n"
+    "Can anyone predict big earthquakes? I checked 575,000+ real quakes across Italy and 7 global regions. "
+    "I also reviewed 14 historical fault catalogs from 1950 to 2025. "
+    "Then I compared seasonal barometric pressure against groundwater temperatures in 9 valleys. "
+    "The answer is still no."
 )
 
 
@@ -104,26 +131,59 @@ def test_old_homelessness_jargon_fails():
 def test_homelessness_scorecard_passes():
     res = story_gate.evaluate_story(HOMELESSNESS_SCORECARD_PASS)
     assert res["verdict"] == "STORY_PASS", res
-    assert res["passed_count"] == 6
+    assert res["passed_count"] == 7
+    assert res["total_questions"] == 7
     assert res["hygiene_issues"] == []
 
 
 def test_laquila_unified_post1_passes():
     res = story_gate.evaluate_story(LAQUILA_UNIFIED_PASS)
     assert res["verdict"] == "STORY_PASS", res
-    assert res["passed_count"] == 6
+    assert res["passed_count"] == 7
+    assert res["total_questions"] == 7
     assert res["hygiene_issues"] == []
 
 
-def test_vortices_myth_buster_passes():
-    res = story_gate.evaluate_story(VORTICES_MYTH_BUSTER_PASS, mode="video")
+def test_vortices_v3_bloated_and_unglossed_eddies_fails():
+    res = story_gate.evaluate_story(VORTICES_V3_BLOATED_FAIL, mode="video")
+    assert res["verdict"] == "STORY_FAIL"
+    assert not res["checks"]["q6_context_before_jargon"]["pass"]
+    assert any("eddy/eddies" in issue for issue in res["checks"]["q6_context_before_jargon"]["issues"])
+    assert not res["checks"]["q7_single_story_anti_bloat"]["pass"]
+    domains = res["checks"]["q7_single_story_anti_bloat"]["domains_detected"]
+    assert "cosmology" in domains and "earth_coriolis_weather" in domains
+
+
+def test_vortices_single_story_with_plain_gloss_passes():
+    res = story_gate.evaluate_story(VORTICES_SINGLE_STORY_PASS, mode="video")
     assert res["verdict"] == "STORY_PASS", res
-    assert res["passed_count"] == 6
+    assert res["passed_count"] == 7
     assert res["hygiene_issues"] == []
+
+
+def test_specialist_nouns_require_plain_english_gloss():
+    res_fail = story_gate.evaluate_story(SPECIALIST_NOUN_UNGLOSSED_FAIL)
+    assert res_fail["verdict"] == "STORY_FAIL"
+    assert not res_fail["checks"]["q6_context_before_jargon"]["pass"]
+    issues = " ".join(res_fail["checks"]["q6_context_before_jargon"]["issues"])
+    assert "bathymetry" in issues
+    assert "karst" in issues
+    assert "hypocenter" in issues
+
+    res_pass = story_gate.evaluate_story(SPECIALIST_NOUN_GLOSSED_PASS)
+    assert res_pass["verdict"] == "STORY_PASS", res_pass
+    assert res_pass["passed_count"] == 7
+
+
+def test_bloated_nut_graf_fails_q7():
+    res = story_gate.evaluate_story(BLOATED_NUT_GRAF_FAIL)
+    assert res["verdict"] == "STORY_FAIL"
+    assert not res["checks"]["q7_single_story_anti_bloat"]["pass"]
+    assert any("Nut Graf" in issue for issue in res["checks"]["q7_single_story_anti_bloat"]["issues"])
 
 
 def test_hygiene_blocks_em_dash_and_hashtags():
-    with_em_dash = VORTICES_MYTH_BUSTER_PASS.replace(": myth,", " \u2014 myth,")
+    with_em_dash = VORTICES_SINGLE_STORY_PASS.replace(": myth,", " \u2014 myth,")
     res_em = story_gate.evaluate_story(with_em_dash)
     assert res_em["verdict"] == "STORY_FAIL"
     assert any("Em dash" in issue for issue in res_em["hygiene_issues"])
@@ -149,7 +209,7 @@ def test_cli_strict_exit_codes_and_json(tmp_path: Path):
     assert pass_proc.returncode == 0, pass_proc.stdout + pass_proc.stderr
     pass_data = json.loads(pass_proc.stdout)
     assert pass_data["verdict"] == "STORY_PASS"
-    assert pass_data["passed_count"] == 6
+    assert pass_data["passed_count"] == 7
 
 
 def test_lede_audit_wires_story_gate(tmp_path: Path):

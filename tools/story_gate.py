@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
-story_gate.py - Enforceable 6-Question Journalism + Original-Research Story Gate.
+story_gate.py - Enforceable 7-Question Journalism + Original-Research Story Gate.
 
-Audits Post 1 drafts and short-form video voiceover scripts against six
+Audits Post 1 drafts and short-form video voiceover scripts against seven
 empirical journalism, science-communication, and short-form storytelling rules:
   Q1: The Story / Single Takeaway
   Q2: So What? / Nut Graf (human stakes, money, health, myth-busting, verdict)
   Q3: What Did I Do? (active investigation verb + concrete sample size N)
   Q4: Tension / ABT "But..." (belief/claim contrasted against real data)
   Q5: Plain-English Verdict (5th-grade English, zero raw stats jargon)
-  Q6: Context Before Jargon (1-line plain context before specialized terms)
+  Q6: Context Before Jargon (1-line plain context & glosses for specialist nouns)
+  Q7: Single-Story / Anti-Bloat (1 domain/story per <=30s Reel or Post 1; concise 1-3 sentence Nut Graf)
 
 Plus strict voice hygiene checks (zero em dashes, zero hashtags) and an
 optional --llm-judge rubric powered by $0 native CLIs (claude / codex / gemini).
@@ -127,6 +128,117 @@ JARGON_OPEN_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Unexplained specialist domain nouns that fail the 2-second test unless paired with a plain-English gloss
+SPECIALIST_NOUN_GLOSSES: tuple[tuple[str, re.Pattern[str], re.Pattern[str], str], ...] = (
+    (
+        "eddy/eddies",
+        re.compile(r"\bedd(?:y|ies)\b", re.IGNORECASE),
+        re.compile(
+            r"\b(?:whirlpool|swirling\s+current|giant\s+ocean\s+swirl|"
+            r"spinning\s+(?:ocean\s+)?current|circular\s+current)s?\b",
+            re.IGNORECASE,
+        ),
+        "e.g., 'ocean whirlpool' or 'swirling current'",
+    ),
+    (
+        "bathymetry",
+        re.compile(r"\bbathymetr(?:y|ic)\b", re.IGNORECASE),
+        re.compile(
+            r"\b(?:seafloor\s+map|ocean\s+floor\s+(?:depth|map)|"
+            r"underwater\s+depth|underwater\s+terrain)s?\b",
+            re.IGNORECASE,
+        ),
+        "e.g., 'seafloor map' or 'ocean floor depth'",
+    ),
+    (
+        "hypocenter",
+        re.compile(r"\bhypocent(?:er|re)s?\b", re.IGNORECASE),
+        re.compile(
+            r"\b(?:underground\s+(?:quake\s+)?origin|"
+            r"where\s+the\s+quake\s+starts?\s+underground|"
+            r"underground\s+starting\s+point)\b",
+            re.IGNORECASE,
+        ),
+        "e.g., 'underground quake origin'",
+    ),
+    (
+        "karst",
+        re.compile(r"\bkarst\b", re.IGNORECASE),
+        re.compile(
+            r"\b(?:limestone\s+caves?|sinkhole\s+terrain|"
+            r"dissolved\s+limestone|porous\s+limestone)\b",
+            re.IGNORECASE,
+        ),
+        "e.g., 'limestone cave' or 'sinkhole terrain'",
+    ),
+    (
+        "isotropy",
+        re.compile(r"\b(?:an)?isotrop(?:y|ic)\b", re.IGNORECASE),
+        re.compile(
+            r"\b(?:equal\s+in\s+all\s+directions|same\s+in\s+every\s+direction|"
+            r"directionless|no\s+preferred\s+direction)\b",
+            re.IGNORECASE,
+        ),
+        "e.g., 'equal in all directions'",
+    ),
+    (
+        "Rossby",
+        re.compile(r"\bRossby\b", re.IGNORECASE),
+        re.compile(
+            r"\b(?:Earth(?:'s)?\s+spin\s+(?:threshold|rule|balance)|"
+            r"planetary\s+spin\s+(?:scale|wave))\b",
+            re.IGNORECASE,
+        ),
+        "e.g., 'Earth's spin threshold'",
+    ),
+)
+
+# --- Q7: Single-Story / Anti-Bloat ---
+STORY_DOMAINS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "cosmology",
+        re.compile(
+            r"\b(?:black\s+holes?|galax(?:y|ies)|universe|dark\s+matter|big\s+bang|cosmolog\w*|quasars?)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "earth_coriolis_weather",
+        re.compile(
+            r"\b(?:bathtubs?|drains?|toilets?|tornadoes?|hurricanes?|cyclones?|coriolis)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "seismology",
+        re.compile(
+            r"\b(?:earthquakes?|quakes?|foreshocks?|aftershocks?|fault\s+lines?|seismic)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "housing_policy",
+        re.compile(
+            r"\b(?:homelessness|shelters?|housing\s+vouchers?|permanent\s+housing)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "biomedicine",
+        re.compile(
+            r"\b(?:cancer|alzheimer|vaccines?|clinical\s+trials?|tumors?|antibiotics?)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "ai_benchmarks",
+        re.compile(
+            r"\b(?:LLM|benchmark|leaderboard|sycophancy|ChatGPT|Claude|Gemini|Grok)\b",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
 # --- Hygiene (Zero Em Dashes, Zero Hashtags) ---
 EM_DASH_RE = re.compile(r"\u2014")
 HASHTAG_RE = re.compile(r"(?:^|\s)#[A-Za-z][A-Za-z0-9_]*")
@@ -140,7 +252,7 @@ def extract_first_sentence(text: str) -> str:
 
 
 def evaluate_story(text: str, mode: str = "post") -> dict[str, Any]:
-    """Run deterministic 6-Question Journalism + Original-Research Story Gate."""
+    """Run deterministic 7-Question Journalism + Original-Research Story Gate."""
     clean = text.strip()
     first_sentence = extract_first_sentence(clean)
     checks: dict[str, dict[str, Any]] = {}
@@ -245,10 +357,15 @@ def evaluate_story(text: str, mode: str = "post") -> dict[str, Any]:
         q6_issues.append(f"Cold-opens with unexplained acronym(s) in sentence 1: {', '.join(sorted(set(cold_acronyms)))}.")
     if JARGON_OPEN_RE.search(first_sentence):
         q6_issues.append("Cold-opens with insider stats/jargon or textbook framing before orienting a stranger.")
+    for noun_label, term_re, gloss_re, suggestion in SPECIALIST_NOUN_GLOSSES:
+        if term_re.search(clean) and not gloss_re.search(clean):
+            q6_issues.append(
+                f"Uses specialist noun '{noun_label}' without a plain-English gloss ({suggestion})."
+            )
 
     q6_pass = len(q6_issues) == 0
     q6_reason = (
-        "Provides plain 1-line context before specialized terms."
+        "Provides plain 1-line context and plain-English glosses before specialized terms."
         if q6_pass
         else " ".join(q6_issues)
     )
@@ -259,6 +376,46 @@ def evaluate_story(text: str, mode: str = "post") -> dict[str, Any]:
         "reason": q6_reason,
     }
 
+    # --- Q7: Single-Story / Anti-Bloat ---
+    q7_issues: list[str] = []
+    domains_hit = [name for name, pat in STORY_DOMAINS if pat.search(clean)]
+    if len(domains_hit) >= 2:
+        q7_issues.append(
+            f"Mixes unrelated story domains ({', '.join(domains_hit)}) in one draft; "
+            "keep strictly 1 story / 1 takeaway per <=30s Reel or Post 1."
+        )
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", clean) if p.strip()]
+    if len(paragraphs) >= 2:
+        nut_graf = paragraphs[1]
+        is_bulleted = bool(re.search(r"(?:^|\n)\s*[-*•]\s+", nut_graf))
+        if not is_bulleted:
+            nut_sentences = [s for s in re.split(r"(?<=[.!?])\s+", nut_graf) if s.strip()]
+            if len(nut_sentences) > 3:
+                q7_issues.append(
+                    f"Paragraph 2 (Nut Graf) is bloated ({len(nut_sentences)} sentences; "
+                    "keep Nut Graf concise at 1-3 sentences right after the lede)."
+                )
+    if mode == "video":
+        word_count = len(clean.split())
+        if word_count > 115:
+            q7_issues.append(
+                f"Video script is bloated ({word_count} words; keep <=30s Reel VO concise and single-story)."
+            )
+
+    q7_pass = len(q7_issues) == 0
+    q7_reason = (
+        "Focused single-story arc with concise Nut Graf (no domain/myth bloat)."
+        if q7_pass
+        else " ".join(q7_issues)
+    )
+    checks["q7_single_story_anti_bloat"] = {
+        "label": "Q7: Single-Story / Anti-Bloat",
+        "pass": q7_pass,
+        "domains_detected": domains_hit,
+        "issues": q7_issues,
+        "reason": q7_reason,
+    }
+
     # --- Voice Hygiene ---
     hygiene_issues: list[str] = []
     if EM_DASH_RE.search(clean):
@@ -267,15 +424,16 @@ def evaluate_story(text: str, mode: str = "post") -> dict[str, Any]:
     if hashtags:
         hygiene_issues.append(f"Hashtag(s) detected ({', '.join(h.strip() for h in hashtags)}); keep 0 hashtags.")
 
+    total_questions = len(checks)
     passed_count = sum(1 for item in checks.values() if item["pass"])
-    all_q_pass = passed_count == 6
+    all_q_pass = passed_count == total_questions
     verdict = "STORY_PASS" if (all_q_pass and not hygiene_issues) else "STORY_FAIL"
 
     return {
         "verdict": verdict,
         "mode": mode,
         "passed_count": passed_count,
-        "total_questions": 6,
+        "total_questions": total_questions,
         "checks": checks,
         "hygiene_issues": hygiene_issues,
         "first_sentence": first_sentence,
@@ -305,24 +463,26 @@ def _extract_json_object(raw: str) -> dict[str, Any]:
 
 
 def run_llm_judge(text: str, mode: str = "post", cli: str = "auto", timeout: int = 90) -> dict[str, Any]:
-    """Run optional $0 native CLI rubric judge across Q1-Q6."""
+    """Run optional $0 native CLI rubric judge across Q1-Q7."""
     chosen = _detect_judge_cli(cli)
     if not chosen:
         return {"status": "unavailable", "error": f"No native judge CLI found for '{cli}'."}
 
     prompt = (
         "You are a strict science-journalism editor (AP + Nature News + Veritasium standards). "
-        f"Evaluate this {mode} draft on 6 binary questions. Return ONLY valid JSON with keys:\n"
+        f"Evaluate this {mode} draft on 7 binary questions. Return ONLY valid JSON with keys:\n"
         "q1_single_takeaway, q2_so_what_nut_graf, q3_what_did_i_do, q4_tension_abt, "
-        "q5_plain_verdict_no_jargon, q6_context_before_jargon (each an object with boolean 'pass' and short 'reason'), "
-        "plus boolean 'overall_pass' (true only if all 6 pass) and string 'one_line_fix'.\n\n"
+        "q5_plain_verdict_no_jargon, q6_context_before_jargon, q7_single_story_anti_bloat "
+        "(each an object with boolean 'pass' and short 'reason'), "
+        "plus boolean 'overall_pass' (true only if all 7 pass) and string 'one_line_fix'.\n\n"
         "Rules:\n"
         "- Q1: One unmistakable core takeaway a reader remembers.\n"
         "- Q2: Explicitly answers 'So what? Why should a regular person care?' (stakes, money, health, myth-busting, verdict).\n"
         "- Q3: States what the author actually tested/audited on real data (active verb + sample size N).\n"
         "- Q4: Contrasts what people believed/claimed against what the real data found (ABT 'But...').\n"
         "- Q5: Plain 5th-grade English verdict with ZERO raw stats jargon (p=, AUROC, R^2, log1p, fixed effects, Ro).\n"
-        "- Q6: Gives 1-line context before specialized terms so a stranger is not confused.\n\n"
+        "- Q6: Gives 1-line context and plain-English glosses before specialized nouns (eddy, bathymetry, hypocenter, karst, isotropy).\n"
+        "- Q7: Strictly 1 story / 1 domain per <=30s Reel or Post 1 with a concise 1-3 sentence Nut Graf (no cramming unrelated myths).\n\n"
         f"DRAFT:\n{text.strip()}\n"
     )
 
@@ -412,7 +572,7 @@ def print_report(report: dict[str, Any], llm_report: dict[str, Any] | None = Non
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Enforce the 6-Question Journalism + Original-Research Story Gate on Post 1 or video scripts."
+        description="Enforce the 7-Question Journalism + Original-Research Story Gate on Post 1 or video scripts."
     )
     parser.add_argument("--draft", help="Path to plain-text draft (Post 1 or video script).")
     parser.add_argument("--draft-text", help="Inline draft text to audit.")
