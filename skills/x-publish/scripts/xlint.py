@@ -20,8 +20,12 @@ import json
 import os
 import re
 import sys
+import time
 
-FLAGS = {'--reply', '--long', '--doc', '--singular', '--launch', '--video-vo'}
+TWITTER_EPOCH_MS = 1288834974657
+BENCHMARK_MAX_AGE_DAYS = 180
+
+FLAGS = {'--reply', '--long', '--doc', '--singular', '--launch', '--video-vo', '--allow-stale-test'}
 VALUE_FLAGS = {'--benchmark-receipt', '--media', '--provenance'}
 args = []
 benchmark_receipt_path = None
@@ -55,6 +59,7 @@ doc = '--doc' in sys.argv
 singular = '--singular' in sys.argv
 launch = '--launch' in sys.argv
 video_vo = '--video-vo' in sys.argv
+allow_stale_test = '--allow-stale-test' in sys.argv
 text = args[0] if args else sys.stdin.read()
 
 fails = []
@@ -138,27 +143,85 @@ if not reply and not doc and not video_vo and not stripped.startswith('@'):
     if len(re.findall(r'\d+\.\d+|\d+(\.\d+)?x\b', text)) >= 2:
         fails.append('receipt post (multiple numbers): one idea, at most one number')
 
+def _normalize_handle(raw) -> str:
+    if not isinstance(raw, str):
+        return ''
+    return raw.strip().lstrip('@').lower()
+
+
+def _extract_benchmark_handles(b: dict) -> set:
+    handles = set()
+    for key in ('handle', 'author', 'username'):
+        h = _normalize_handle(b.get(key))
+        if h:
+            handles.add(h)
+    m = re.match(r'^https?://(?:x|twitter)\.com/([^/?#]+)/status/\d+', str(b.get('url', '')), re.I)
+    if m:
+        h = _normalize_handle(m.group(1))
+        if h:
+            handles.add(h)
+    return handles
+
+
+def _extract_tweet_id(b: dict):
+    raw_id = b.get('id')
+    if isinstance(raw_id, int) and not isinstance(raw_id, bool) and raw_id > 0:
+        return raw_id
+    if isinstance(raw_id, str) and raw_id.strip().isdigit():
+        return int(raw_id.strip())
+    m = re.search(r'/status/(\d+)', str(b.get('url', '')))
+    if m:
+        return int(m.group(1))
+    return None
+
+
+def _snowflake_age_days(tweet_id: int) -> float:
+    ts = ((tweet_id >> 22) + TWITTER_EPOCH_MS) / 1000.0
+    return (time.time() - ts) / 86400.0
+
+
 if not doc:
     if not benchmark_receipt_path or not os.path.isfile(benchmark_receipt_path):
-        fails.append('VIRAL_BENCHMARK_MISSING: pass --benchmark-receipt <json> with topic, >= 2 real scraped X posts (url + text >= 20 chars + slop_score 0-10), and AI-slop score <= 2/10')
+        fails.append('VIRAL_BENCHMARK_MISSING: pass --benchmark-receipt <json> with topic, tone_notes, >= 2 real external scraped X posts (<= 180d, url + text >= 20 chars + slop_score 0-10), and AI-slop score <= 2/10')
     else:
         try:
             _br = json.loads(open(benchmark_receipt_path, encoding='utf-8').read())
             _topic = _br.get('topic')
             if not isinstance(_topic, str) or len(_topic.strip()) < 3:
                 fails.append('VIRAL_BENCHMARK_TOPIC_MISSING: benchmark receipt must include non-empty topic (len >= 3)')
-            _valid_bms = [
-                b for b in (_br.get('benchmarks') or [])
-                if isinstance(b, dict)
-                and re.match(r'^https?://(x|twitter)\.com/\S+/status/\d+', str(b.get('url', '')))
-                and isinstance(b.get('text'), str)
-                and len(b['text'].strip()) >= 20
-                and isinstance(b.get('slop_score'), (int, float))
-                and not isinstance(b.get('slop_score'), bool)
-                and 0 <= b['slop_score'] <= 10
-            ]
+            _tone = _br.get('tone_notes') if isinstance(_br.get('tone_notes'), str) and _br.get('tone_notes').strip() else _br.get('imitation_notes')
+            if not isinstance(_tone, str) or len(_tone.strip()) < 10:
+                fails.append('BENCHMARK_TONE_NOTES_MISSING: benchmark receipt must include non-empty tone_notes (or imitation_notes, len >= 10) summarizing how scraped viral peers speak')
+            _self_handles = {'rpinho_sci'}
+            for _sh in os.environ.get('X_SELF_HANDLES', '').split(','):
+                _nh = _normalize_handle(_sh)
+                if _nh:
+                    _self_handles.add(_nh)
+            _valid_bms = []
+            for _b in (_br.get('benchmarks') or []):
+                if not isinstance(_b, dict):
+                    continue
+                _b_handles = _extract_benchmark_handles(_b)
+                _self_hit = _b_handles & _self_handles
+                if _self_hit:
+                    fails.append(f'BENCHMARK_SELF_TWEET_BANNED: benchmark tweet belongs to @{sorted(_self_hit)[0]}; benchmark against external viral peers only')
+                    continue
+                _tid = _extract_tweet_id(_b)
+                if _tid is not None and not allow_stale_test:
+                    _age_d = _snowflake_age_days(_tid)
+                    if _age_d > BENCHMARK_MAX_AGE_DAYS:
+                        fails.append(f'BENCHMARK_STALE_OVER_180D: benchmark tweet {_tid} is {_age_d:.1f}d old (> {BENCHMARK_MAX_AGE_DAYS}d freshness window)')
+                if (
+                    re.match(r'^https?://(x|twitter)\.com/\S+/status/\d+', str(_b.get('url', '')))
+                    and isinstance(_b.get('text'), str)
+                    and len(_b['text'].strip()) >= 20
+                    and isinstance(_b.get('slop_score'), (int, float))
+                    and not isinstance(_b.get('slop_score'), bool)
+                    and 0 <= _b['slop_score'] <= 10
+                ):
+                    _valid_bms.append(_b)
             if len(_valid_bms) < 2:
-                fails.append(f'VIRAL_BENCHMARK_TOO_FEW: found {len(_valid_bms)} valid viral X benchmark(s); need >= 2 with url + verbatim text (>= 20 chars) + slop_score (0-10)')
+                fails.append(f'VIRAL_BENCHMARK_TOO_FEW: found {len(_valid_bms)} valid external viral X benchmark(s); need >= 2 with url + verbatim text (>= 20 chars) + slop_score (0-10)')
             if video_vo:
                 _vs = _br.get('vo_slop_score') if _br.get('vo_slop_score') is not None else _br.get('draft_slop_score')
                 if not isinstance(_vs, (int, float)) or isinstance(_vs, bool) or _vs < 0 or _vs > 2:
@@ -167,9 +230,24 @@ if not doc:
                 _ds = _br.get('draft_slop_score')
                 if not isinstance(_ds, (int, float)) or isinstance(_ds, bool) or _ds < 0 or _ds > 2:
                     fails.append(f'AI_SLOP_SCORE_TOO_HIGH: draft_slop_score={_ds} (hard bar <= 2/10)')
-                for _ri, _rs in enumerate(_br.get('reply_slop_scores') or [], 1):
-                    if not isinstance(_rs, (int, float)) or isinstance(_rs, bool) or _rs < 0 or _rs > 2:
-                        fails.append(f'REPLY_AI_SLOP_TOO_HIGH: Reply {_ri} slop_score={_rs} (hard bar <= 2/10)')
+                _reply_scores = _br.get('reply_slop_scores')
+                if _reply_scores is not None:
+                    if not isinstance(_reply_scores, list):
+                        fails.append('REPLY_AI_SLOP_TOO_HIGH: reply_slop_scores must be a list of numbers <= 2/10')
+                    else:
+                        for _ri, _rs in enumerate(_reply_scores, 1):
+                            if not isinstance(_rs, (int, float)) or isinstance(_rs, bool) or _rs < 0 or _rs > 2:
+                                fails.append(f'REPLY_AI_SLOP_TOO_HIGH: Reply {_ri} slop_score={_rs} (hard bar <= 2/10)')
+            if (launch or reply) and media_paths:
+                _vss = _br.get('visual_slop_score')
+                _vrp = _br.get('visual_readability_pass')
+                if _vss is None or _vrp is None:
+                    fails.append('VISUAL_SLOP_AUDIT_MISSING: --media on --launch/--reply requires visual_slop_score (<= 2) and visual_readability_pass (true) in benchmark receipt')
+                else:
+                    if not isinstance(_vss, (int, float)) or isinstance(_vss, bool) or _vss < 0 or _vss > 2:
+                        fails.append(f'VISUAL_SLOP_TOO_HIGH: visual_slop_score={_vss} (hard bar <= 2/10)')
+                    if _vrp is not True:
+                        fails.append(f'VISUAL_SLOP_TOO_HIGH: visual_readability_pass={_vrp!r} (must be true)')
             _lb = _br.get('leaderboard_json')
             if _lb:
                 try:
