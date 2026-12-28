@@ -171,3 +171,76 @@ def test_the_email_gate_checks_email_as_prose_not_as_an_x_post(ledger):
             contextlib.redirect_stdout(io.StringIO()):
         gate.main()
     assert seen.read_text() == '--doc'
+
+
+def test_academic_phd_signature_cli_to_flag_fails_without_phd(tmp_path):
+    draft = tmp_path / 'email_no_phd.txt'
+    draft.write_text('Hi Prof. Fedele,\n\nQuick question on wave crests.\n\nBest,\nRicardo\n')
+    run = subprocess.run(
+        [sys.executable, str(GATE), '--to', 'fedele@gatech.edu', str(draft)],
+        text=True, capture_output=True, timeout=10,
+    )
+    assert run.returncode == 1
+    assert 'PHD_SIGNATURE_MISSING' in (run.stderr + run.stdout)
+
+
+def test_academic_phd_signature_cli_to_flag_passes_with_phd(tmp_path):
+    draft = tmp_path / 'email_with_phd.txt'
+    draft.write_text('Hi Prof. Fedele,\n\nQuick question on wave crests.\n\nBest,\nRicardo Pinho, PhD\n')
+    run = subprocess.run(
+        [sys.executable, str(GATE), '--to', 'fedele@gatech.edu', str(draft)],
+        text=True, capture_output=True, timeout=10,
+    )
+    assert run.returncode == 0
+    assert 'PASS' in run.stdout
+
+
+def test_academic_phd_signature_auto_inspects_to_header(tmp_path):
+    bad = tmp_path / 'header_no_phd.txt'
+    bad.write_text('To: Francesco Fedele <fedele@gatech.edu>\nSubject: Wave crests\n\nBest,\nRicardo\n')
+    r_bad = subprocess.run([sys.executable, str(GATE), str(bad)], text=True, capture_output=True, timeout=10)
+    assert r_bad.returncode == 1
+    assert 'PHD_SIGNATURE_MISSING' in (r_bad.stderr + r_bad.stdout)
+
+    good = tmp_path / 'header_with_phd.txt'
+    good.write_text('To: Francesco Fedele <fedele@gatech.edu>\nSubject: Wave crests\n\nBest,\nRicardo Pinho, PhD\n')
+    r_good = subprocess.run([sys.executable, str(GATE), str(good)], text=True, capture_output=True, timeout=10)
+    assert r_good.returncode == 0
+
+
+def test_academic_phd_signature_flag_and_non_academic_domains(tmp_path):
+    draft = tmp_path / 'casual.txt'
+    draft.write_text('Hey!\n\nBest,\nRicardo\n')
+    r_casual = subprocess.run(
+        [sys.executable, str(GATE), '--to', 'friend@gmail.com', str(draft)],
+        text=True, capture_output=True, timeout=10,
+    )
+    assert r_casual.returncode == 0
+    r_smith = subprocess.run(
+        [sys.executable, str(GATE), '--to', 'alice@smith.com', str(draft)],
+        text=True, capture_output=True, timeout=10,
+    )
+    assert r_smith.returncode == 0
+    r_forced = subprocess.run(
+        [sys.executable, str(GATE), '--academic', str(draft)],
+        text=True, capture_output=True, timeout=10,
+    )
+    assert r_forced.returncode == 1
+    assert 'PHD_SIGNATURE_MISSING' in (r_forced.stderr + r_forced.stdout)
+
+
+@pytest.mark.parametrize('addr', [
+    'a@mit.edu', 'a@ox.ac.uk', 'a@noaa.gov', 'a@ucsd.edu', 'a@gatech.edu',
+    'a@harvard.edu', 'a@stanford.edu', 'a@uvic.ca', 'a@oxford.ac.uk',
+    'a@cam.ac.uk', 'a@ethz.ch', 'a@cnrs.fr', 'a@mpg.de', 'a@cern.ch',
+    'a@nasa.gov', 'a@usgs.gov', 'a@cwi.nl', 'a@simulation.science',
+])
+def test_academic_domain_detector_covers_all_institutions(addr):
+    assert gate.is_academic_recipient(addr)
+
+
+def test_hook_mode_denies_academic_email_missing_phd_signature(ledger):
+    root, _, _, _ = ledger
+    result = pipe(root, 'Which landmark would you measure?\n\nBest,\nRicardo\n', 'warn', to='fedele@gatech.edu')
+    assert result['hookSpecificOutput']['permissionDecision'] == 'deny'
+    assert 'PHD_SIGNATURE_MISSING' in result['hookSpecificOutput']['permissionDecisionReason']
