@@ -130,13 +130,11 @@ check_inherits(INHERITS)
 
 
 def effective(m, e):
-    """(n, k, inherited_from) the rank uses for m in one role's everyday evidence."""
+    """(n, k, inherited_from) the rank uses for m in one role's everyday evidence.
+
+    12-27: Score inheritance across model versions is disabled; each version ranks only on its own record.
+    """
     own = e.get(m) or {'n': 0, 'k': 0}
-    old = INHERITS.get(canon(m) or m)
-    if old and old.split('/')[0] == str(canon(m) or m).split('/')[0]:
-        prev = e.get(old) or {'n': 0, 'k': 0}
-        if own['n'] < prev['n']:
-            return prev['n'], prev['k'], old
     return own['n'], own['k'], None
 
 
@@ -910,7 +908,7 @@ def public(data, path, observations=(), previous=None, days=30):
                  for plan in run_grades.run_costs.config('plans').values() if isinstance(plan, dict)} - {None}
     lines = ['# Model leaderboard', '',
              OWNER_RANK_LINE, '', CODEX_LINE, '',
-             "Everyday work over {} days: {} through {} (UTC). The window uses run start time when available and grade time or date for historical grades. This table uses eligible grades from the scorer's grade ledgers, including mirrors. The weighted score uses pass=1, partial=half and fail=0. The daily grades-feed tally uses observation dates and reports each verdict separately. Routing positions below may use inherited evidence. Each weighted score here uses grades for the displayed model version.".format(
+             "Everyday work over {} days: {} through {} (UTC). The window uses run start time when available and grade time or date for historical grades. This table uses eligible grades from the scorer's grade ledgers, including mirrors. The weighted score uses pass=1, partial=half and fail=0. The daily grades-feed tally uses observation dates and reports each verdict separately. Each routing position and weighted score here uses only grades for the displayed model version (no cross-version score inheritance).".format(
                  days, (stamp - dt.timedelta(days=days)).date().isoformat(), stamp.date().isoformat()), '',
              'Runs includes ungraded work. The score denominator n counts eligible pass, partial and fail grades, including historical grades without a run record, so n can exceed Runs. Within-role ranks use the Wilson lower bound and require n>=20. Owner ranks retain taste + cost. The intervals describe these observations. Task mix, correlated jobs and subjective grades limit comparisons.', '',
              'Cost per passed task is a model-wide estimate. Cells give median / mean and the number of estimates over the number of passes. API-equivalent dollars use documented token rates. Plan dollars allocate the subscription by estimated weekly usage. Plan calibration date(s) {}.'.format(

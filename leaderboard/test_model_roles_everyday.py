@@ -146,33 +146,31 @@ def sol_ledger(tmp_path, monkeypatch, old_n, new_n, new_held=None):
     return mr.recompute(write=False)
 
 
-def test_a_successor_ranks_on_its_predecessors_record_while_its_own_n_is_smaller(tmp_path, monkeypatch):
-    # Ricardo 11-19: "6.2 should inherit the scores of 6.1 in the rank until we get a larger sample size."
+def test_a_successor_never_inherits_its_predecessors_scores(tmp_path, monkeypatch):
+    # 12-27: Version merging / score inheritance is disabled; each version earns its own scores from zero.
     data = sol_ledger(tmp_path, monkeypatch, 25, 3, new_held=0)
-    assert 'gpt-6.1-sol' not in data['roles']['batch'] and data['roles']['batch'][0] == 'gpt-6.2-sol'
+    assert 'gpt-6.1-sol' not in data['roles']['batch'] and 'gpt-6.2-sol' in data['roles']['batch']
     row = data['evidence']['batch']['gpt-6.2-sol']
-    assert row['n'] == 3 and row['inherited'] == {'from': 'gpt-6.1-sol', 'n': 25, 'rate': 1.0}
+    assert row['n'] == 3 and 'inherited' not in row and not row['scored']
     page = tmp_path / 'LEADERBOARD.md'
     mr.public(data, page)
     text = page.read_text()
-    assert '| batch | gpt-6.2-sol | 1 | - |' in text  # routing still inherits
-    assert 'inherited from' not in text  # public pass rates never inherit
-    assert mr.bootstrap(page)['roles']['batch'][0] == 'gpt-6.2-sol'
+    assert 'inherited from' not in text
+    assert mr.bootstrap(page)['roles']['batch'] == data['roles']['batch']
 
 
-def test_the_inheritance_drops_when_its_own_n_reaches_the_predecessors(tmp_path, monkeypatch):
+def test_a_successor_ranks_only_on_its_own_n_once_it_reaches_min_n(tmp_path, monkeypatch):
     data = sol_ledger(tmp_path, monkeypatch, 6, 6, new_held=3)
     row = data['evidence']['batch']['gpt-6.2-sol']
     assert 'inherited' not in row and (row['n'], row['rate']) == (6, 0.5)
-    # ranked on its own record now: a seed with no data does not pass it, and its 0.5 is what is shown
     page = tmp_path / 'LEADERBOARD.md'
     mr.public(data, page)
     assert '| batch | gpt-6.2-sol | 1 | - |' in page.read_text()
 
 
-def test_there_is_no_inheritance_across_families():
+def test_effective_never_borrows_from_predecessors():
     with pytest.raises(ValueError, match='across families'):
         mr.check_inherits({'anthropic/claude-sonnet-5.5': 'openai/gpt-6.1-sol'})
     e = {'openai/gpt-6.1-sol': {'n': 25, 'k': 25}}
     assert mr.effective('anthropic/claude-sonnet-5.5', e) == (0, 0, None)
-    assert mr.effective('openai/gpt-6.2-sol', e) == (25, 25, 'openai/gpt-6.1-sol')
+    assert mr.effective('openai/gpt-6.2-sol', e) == (0, 0, None)

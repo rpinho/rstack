@@ -51,3 +51,52 @@ def test_a_correction_fails_the_latest_task_of_that_model_in_that_lane():
 def test_days_outside_the_window_are_left_out():
     rows = [('local', dict(k='a', f=F, t='2026-11-20T10:00:00Z', aid='old', st='completed', m='claude-opus-5-5'))]
     assert grade(rows) == {}
+
+
+def test_job_slice_majority_model_overrides_resolved_model_without_leaking_followup_switch():
+    rows = [
+        ('local', dict(k='a', f=F, t='2026-12-01T10:00:00Z', aid='x1', st='async_launched', m='claude-opus-5-5',
+                       ty='general-purpose', p='Job 1', err=False)),
+        ('local', dict(k='n', f=F, t='2026-12-01T10:15:00Z', aid='x1', st='completed')),
+        ('local', dict(k='s', f=F, t='2026-12-01T10:16:00Z', aid='x1')),
+        ('local', dict(k='m', f=F, t='2026-12-01T10:02:00Z', aid='x1', m='claude-opus-5-5')),
+        ('local', dict(k='m', f=F, t='2026-12-01T10:05:00Z', aid='x1', m='claude-opus-4-8')),
+        ('local', dict(k='m', f=F, t='2026-12-01T10:08:00Z', aid='x1', m='claude-opus-4-8')),
+        # Follow-up turns after 10:16 do not affect initial job x1 (and vice versa)
+        ('local', dict(k='a', f=F, t='2026-12-01T11:00:00Z', aid='x2', st='async_launched', m='claude-opus-5-5',
+                       ty='general-purpose', p='Job 2', err=False)),
+        ('local', dict(k='n', f=F, t='2026-12-01T11:10:00Z', aid='x2', st='completed')),
+        ('local', dict(k='s', f=F, t='2026-12-01T11:11:00Z', aid='x2')),
+        ('local', dict(k='m', f=F, t='2026-12-01T11:05:00Z', aid='x2', m='claude-opus-5-5')),
+        ('local', dict(k='m', f=F, t='2026-12-01T11:15:00Z', aid='x2', m='claude-opus-4-8')),
+        ('local', dict(k='m', f=F, t='2026-12-01T11:16:00Z', aid='x2', m='claude-opus-4-8')),
+    ]
+    got = grade(rows)
+    assert got['x1'][:2] == ('pass', st.canon('claude-opus-4-8'))
+    assert got['x2'][:2] == ('pass', st.canon('claude-opus-5-5'))
+
+
+def test_collect_local_extracts_agent_sendmessage_and_subagent_turns(tmp_path):
+    import json
+    proj = tmp_path / '-home-user-lanes-math'
+    sub = proj / 's1' / 'subagents'
+    sub.mkdir(parents=True)
+    aid = 'a1234567890abcdef'
+    parent = proj / 's1.jsonl'
+    parent.write_text('\n'.join([
+        json.dumps({'type': 'user', 'timestamp': '2026-12-01T10:00:00Z',
+                    'message': {'content': [{'type': 'tool_result', 'is_error': False}]},
+                    'toolUseResult': {'agentId': aid, 'status': 'async_launched', 'resolvedModel': 'claude-opus-5-5', 'agentType': 'Explore', 'prompt': 'Check X'}}),
+        json.dumps({'type': 'user', 'timestamp': '2026-12-01T10:15:00Z',
+                    'message': {'content': f'<task-notification><task-id>{aid}</task-id><status>completed</status></task-notification>'}}),
+        json.dumps({'type': 'assistant', 'timestamp': '2026-12-01T10:16:00Z',
+                    'message': {'content': [{'type': 'tool_use', 'name': 'SendMessage', 'input': {'to': aid, 'message': 'Now switch'}}]}}),
+    ]) + '\n')
+    (sub / f'agent-{aid}.jsonl').write_text('\n'.join([
+        json.dumps({'type': 'assistant', 'timestamp': '2026-12-01T10:02:00Z', 'message': {'model': 'claude-opus-4-8'}}),
+        json.dumps({'type': 'assistant', 'timestamp': '2026-12-01T10:04:00Z', 'message': {'model': 'claude-opus-4-8'}}),
+        json.dumps({'type': 'assistant', 'timestamp': '2026-12-01T10:20:00Z', 'message': {'model': 'claude-opus-5-5'}}),
+    ]) + '\n')
+    rows = st._collect_local(5, root=tmp_path)
+    got = grade(rows)
+    assert got[aid][:2] == ('pass', st.canon('claude-opus-4-8'))

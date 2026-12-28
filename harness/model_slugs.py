@@ -49,17 +49,16 @@ MODELS = {'anthropic/claude-opus-5.5': ('claude', 'claude-opus-5-5'),
  'google/gemini-4-argon-low': ('agy', 'gemini-4-argon-low'),
  'google/gemini-4-hydrogen-low': ('agy', 'gemini-4-hydrogen-low')}
 
-# Explicit successor -> predecessor pairs for routing evidence and retired launch requests.
-# 12-12: gpt-6.3-astra is deliberately NOT a successor of 6.2 Astra here: a pair would retarget every Astra request.
-# Ricardo (12-11): "Astra is the escalator reviewer and also the math expert"; his other Astra roles stay on 6.2
-# (worker_models.ASTRA, ASTRA_PREV).
-INHERITS = {
-    'openai/gpt-6.2-sol': 'openai/gpt-6.1-sol',
-    'openai/gpt-6.2-astra': 'openai/gpt-6-astra',
-    'anthropic/claude-opus-5.6': 'anthropic/claude-opus-5.5',
-    'anthropic/claude-sonnet-5.6': 'anthropic/claude-sonnet-5.5',
+# Retired launch requests redirect to their active successor via SUPERSEDED.
+# 12-27: Score inheritance / version merging across versions is disabled (INHERITS is empty);
+# every model version earns its own everyday scores independently.
+INHERITS = {}
+SUPERSEDED = {
+    'openai/gpt-6.1-sol': 'openai/gpt-6.2-sol',
+    'openai/gpt-6-astra': 'openai/gpt-6.2-astra',
+    'anthropic/claude-opus-5.5': 'anthropic/claude-opus-5.6',
+    'anthropic/claude-sonnet-5.5': 'anthropic/claude-sonnet-5.6',
 }
-SUPERSEDED = {old: new for new, old in INHERITS.items()}
 
 # bare 'opus': family-alert-watch rows, 11-10..16; 'claude-opus-5': one laptop grades-feed row, 10-28
 ALIASES = [('opus[- ]?5[.-]6', 'anthropic/claude-opus-5.6'),

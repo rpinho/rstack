@@ -68,6 +68,11 @@ AWK = r'''index($0, "\"type\":\"assistant\"") { t = ""; m = "";
   if (match($0, /"timestamp":"[^"]*"/)) t = substr($0, RSTART + 13, RLENGTH - 14);
   if (match($0, /"model":"claude-[^"]*"/)) m = substr($0, RSTART + 9, RLENGTH - 10);
   if (t != "" && m != "") print FILENAME "\t" t "\t" m }'''
+CODEX_AWK = r'''index($0, "\"type\":\"turn_context\"") { t = ""; c = ""; m = "";
+  if (match($0, /"timestamp":"[^"]*"/)) t = substr($0, RSTART + 13, RLENGTH - 14);
+  if (match($0, /"cwd":"[^"]*"/)) c = substr($0, RSTART + 7, RLENGTH - 8);
+  if (match($0, /"model":"[^"]*"/)) m = substr($0, RSTART + 9, RLENGTH - 10);
+  if (t != "" && c != "" && m != "") print c "\t" t "\t" m }'''
 PANES = '"$HOME/.local/bin/tmux" list-panes -a -F "#{session_name}\t#{pane_current_path}" 2>/dev/null; exit 0'
 
 
@@ -152,7 +157,7 @@ def units(root=None, live=None):
         out[lane] = sessions
     taken = {s for sessions in out.values() for s in sessions}
     for name, _ in (panes() if live is None else live):
-        if name.startswith('claude-') and bare(name) not in taken:
+        if name.startswith(('claude-', 'codex-')) and bare(name) not in taken:
             out[bare(name)] = {bare(name)}
             taken.add(bare(name))
     return out
@@ -167,7 +172,7 @@ def transcript_dirs(unit_sessions, live=None):
             for cwd in [ROOT / 'lanes' / s] + [Path(r).expanduser() / s for r in SESSION_ROOTS]:
                 dirs[encode(cwd)] = unit
     for name, cwd in (panes() if live is None else live):
-        if name.startswith('claude-') and bare(name) in owner:
+        if name.startswith(('claude-', 'codex-')) and bare(name) in owner:
             dirs.setdefault(encode(cwd), owner[bare(name)])
     return dirs
 
@@ -198,6 +203,29 @@ def claude_turns(dirs, since):
             if when.date() >= since:
                 out[(unit, when.date())].append((when, model))
     return out, file_model
+
+
+def codex_turns(dirs, since):
+    """{(unit, day): [(time, model)]} from Codex rollout files (.jsonl and .jsonl.zst) on both Macs."""
+    days = (dt.date.today() - since).days + 2
+    awk_q = CODEX_AWK.replace("'", "'\\''")
+    cmd = ('cd "$HOME/.codex/sessions" 2>/dev/null || exit 0; '
+           f'find . \\( -name "*.jsonl" -o -name "*.jsonl.zst" \\) -mtime -{days} | while read -r f; do '
+           'case "$f" in '
+           f'*.zst) zstd -dc "$f" 2>/dev/null | awk \'{awk_q}\' ;; '
+           f'*) awk \'{awk_q}\' "$f" ;; '
+           'esac; done')
+    out = defaultdict(list)
+    for host in hosts():
+        for line in sh(cmd, host).splitlines():
+            cwd, _, rest = line.partition('\t')
+            stamp, _, model = rest.partition('\t')
+            unit = dirs.get(encode(cwd))
+            when = utc(stamp)
+            cm = canon(model)
+            if unit and when and cm and when.date() >= since:
+                out[(unit, when.date())].append((when, cm))
+    return out
 
 
 def agy_turns(unit_sessions, since):
@@ -332,7 +360,7 @@ def idea_recorder(row, owner):
     return None, model
 
 
-def outcomes(unit_sessions, days, github, credit, fixes):
+def outcomes(unit_sessions, days, github, credit, fixes, turns=None):
     """{(unit, day): [(time, +1|-1, model or None, text)]}."""
     owner = {s: unit for unit, sessions in unit_sessions.items() for s in sessions}
     wanted = set(days)
@@ -341,6 +369,19 @@ def outcomes(unit_sessions, days, github, credit, fixes):
     def add(unit, when, sign, model, text):
         if unit and when and when.date() in wanted:
             found[(unit, when.date())].append((when, sign, model, text))
+
+    def verified_idea_model(unit, when, row, claimed_model):
+        session_name = str(row.get('recorded_session') or '')
+        if not turns or not when or not session_name:
+            return claimed_model
+        prefix = 'openai/' if session_name.startswith('codex-') else 'anthropic/' if session_name.startswith('claude-') else None
+        if not prefix:
+            return claimed_model
+        matching = [(t, m) for t, m in turns.get((unit, when.date()), ()) if m.startswith(prefix)]
+        if not matching:
+            return claimed_model
+        nearest = min(matching, key=lambda x: abs((x[0] - when).total_seconds()))[1]
+        return nearest
 
     for lane in unit_sessions:
         for r in lane_rows(lane, 'RESULTS.jsonl'):
@@ -354,7 +395,10 @@ def outcomes(unit_sessions, days, github, credit, fixes):
         for r in lane_rows(lane, 'IDEAS.jsonl'):
             if r.get('event') == 'result' and r.get('result_path'):
                 unit, model = idea_recorder(r, owner)
-                add(unit or lane, utc(r.get('revised') or r.get('utc')), 1, model,
+                when = utc(r.get('revised') or r.get('utc'))
+                target_unit = unit or lane
+                model = verified_idea_model(target_unit, when, r, model)
+                add(target_unit, when, 1, model,
                     'idea result ({}): {}'.format(lane, str(r.get('id', ''))[:8]))
     repos = repo_lanes(unit_sessions)
     for when, repo, number, text in github:
@@ -401,13 +445,15 @@ def rows_for(days, run=subprocess.run):
     dirs = transcript_dirs(unit_sessions, live)
     since = min(days)
     turns, file_model = claude_turns(dirs, since)
+    for key, value in codex_turns(dirs, since).items():
+        turns[key].extend(value)
     for key, value in agy_turns(unit_sessions, since).items():
         turns[key].extend(value)
     github = github_items(days[0].isoformat(), days[-1].isoformat(), run)
     if github is None:
         print('driver-days: GitHub could not be read; nothing graded this run', file=sys.stderr)
         return []
-    found = outcomes(unit_sessions, days, github, mentions(github, dirs, since, file_model), corrections())
+    found = outcomes(unit_sessions, days, github, mentions(github, dirs, since, file_model), corrections(), turns=turns)
     rows = []
     for day in days:
         for unit in sorted(unit_sessions):

@@ -9,8 +9,9 @@ both Macs (~/.claude/projects, jq on each Mac, so the M4 runs no Python) and wri
 driver_days.py does, so model-roles ingest carries them unchanged (backend claude-session).
 
 Unit and model: an Agent task, one Agent tool call with its result (role batch; web-fetch agents mechanical). The
-model is the one the subagent ran on (toolUseResult.resolvedModel). A background agent's outcome is its
-<task-notification>.
+model is the one that wrote the majority of assistant replies in that specific job's subagent transcript slice
+(falling back to toolUseResult.resolvedModel only when the subagent transcript is unavailable). A background
+agent's outcome is its <task-notification>.
 
 Grades (outcomes; a task's own text is never read for praise):
   pass    the subagent completed, the session did not dispatch the same task again, and no Ricardo correction
@@ -24,19 +25,21 @@ daily.sh runs it every hour; once per UTC day it regrades the last three finishe
 --dry-run prints the rows without writing.
 """
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import datetime as dt
 import fcntl
 import hashlib
 import json
+from pathlib import Path
 import re
 import sys
+import time
 
 import driver_days as dd
 from run_grades import run_records, table
 from model_slugs import canon
 
-# One JSON row per Agent result and task notification (jq, both Macs).
+# One JSON row per Agent result, task notification, SendMessage follow-up, and subagent assistant turn (jq/awk, both Macs).
 JQ = r'''
 def txt: if type == "string" then . elif type == "array" then (map(.text? // (.content? | tostring) // "") | join(" ")) else "" end;
 if .type == "user" and ((.toolUseResult | type) == "object") and .toolUseResult.agentId != null then
@@ -46,38 +49,172 @@ if .type == "user" and ((.toolUseResult | type) == "object") and .toolUseResult.
 elif .type == "user" and ((.message.content | txt) | contains("<task-notification>")) then
   ((.message.content | txt) | [scan("<task-id>([^<]+)</task-id>[\\s\\S]*?<status>([^<]+)</status>")][]) as $x
   | {k: "n", t: .timestamp, aid: $x[0], st: $x[1]}
+elif .type == "assistant" and ((.message.content | type) == "array") then
+  (.message.content[]? | select(.type == "tool_use" and .name == "SendMessage")
+   | ((.input.to // .input.recipient // "") | tostring) as $to
+   | select($to | test("^a[0-9a-f]{15,}$"))
+   | {k: "s", t: .timestamp, aid: $to})
 else empty end
 '''
+SUB_AWK = r'''index($0, "\"type\":\"assistant\"") { t = ""; m = "";
+  if (match($0, /"timestamp":"[^"]*"/)) t = substr($0, RSTART + 13, RLENGTH - 14);
+  if (match($0, /"model":"[^"]*"/)) m = substr($0, RSTART + 9, RLENGTH - 10);
+  if (t != "" && m != "" && m != "<synthetic>") {
+    gsub(/"/, "", f); gsub(/"/, "", aid); gsub(/"/, "", t); gsub(/"/, "", m);
+    printf "{\"k\":\"m\",\"f\":\"%s\",\"aid\":\"%s\",\"t\":\"%s\",\"m\":\"%s\"}\n", f, aid, t, m
+  }
+}'''
 SCAN = ('cd "$HOME/.claude/projects" 2>/dev/null || exit 0; '
         'find . -maxdepth 2 -name "*.jsonl" -mtime -{days} | while read -r f; do '
-        'grep -h -e agentId -e "<task-notification>" "$f" 2>/dev/null | '
-        'jq -c --arg f "$f" {jq} 2>/dev/null | sed "s|^{{|{{\\"f\\":\\"$f\\",|"; done')
+        'grep -h -e agentId -e "<task-notification>" -e \'"SendMessage"\' "$f" 2>/dev/null | '
+        'jq -c --arg f "$f" {jq} 2>/dev/null | sed "s|^{{|{{\\"f\\":\\"$f\\",|"; '
+        'sdir="${{f%.jsonl}}/subagents"; '
+        'if [ -d "$sdir" ]; then '
+        'for sf in "$sdir"/agent-*.jsonl; do [ -f "$sf" ] || continue; '
+        'aid="${{sf##*/agent-}}"; aid="${{aid%.jsonl}}"; '
+        'awk -v f="$f" -v aid="$aid" {sub_awk} "$sf" 2>/dev/null; done; fi; '
+        'done')
 REDO_WINDOW = dt.timedelta(hours=6)
 FIX_WINDOW = dt.timedelta(hours=24)
+
+
+def _msg_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return ' '.join(str(x.get('text', '') or x.get('content', '')) if isinstance(x, dict) else str(x) for x in content)
+    return ''
+
+
+def _collect_local(days, root=None):
+    """Scan local ~/.claude/projects in one Python pass (~5s vs spawning thousands of jq/awk calls)."""
+    base = Path(root) if root is not None else Path.home() / '.claude/projects'
+    if not base.is_dir():
+        return []
+    cutoff = time.time() - days * 86400
+    out = []
+    for proj in sorted(base.iterdir()):
+        if not proj.is_dir():
+            continue
+        for f in sorted(proj.glob('*.jsonl')):
+            try:
+                if f.stat().st_mtime < cutoff:
+                    continue
+                data = f.read_bytes()
+            except OSError:
+                continue
+            if b'agentId' not in data and b'<task-notification>' not in data and b'"SendMessage"' not in data:
+                continue
+            rel = './{}/{}'.format(proj.name, f.name)
+            aids = set()
+            for raw in data.splitlines():
+                if b'agentId' not in raw and b'<task-notification>' not in raw and b'"SendMessage"' not in raw:
+                    continue
+                try:
+                    d = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(d, dict):
+                    continue
+                typ = d.get('type')
+                ts = d.get('timestamp')
+                msg = d.get('message') or {}
+                content = msg.get('content')
+                tur = d.get('toolUseResult')
+                if typ == 'user' and isinstance(tur, dict) and tur.get('agentId') is not None:
+                    aid = tur.get('agentId')
+                    aids.add(str(aid))
+                    err = next((bool(x.get('is_error')) for x in (content if isinstance(content, list) else ())
+                                if isinstance(x, dict) and x.get('type') == 'tool_result'), False)
+                    out.append(('local', dict(
+                        k='a', f=rel, t=ts, aid=aid, st=tur.get('status'), m=tur.get('resolvedModel'),
+                        ty=tur.get('agentType'), p=str(tur.get('prompt') or '')[:100], err=err)))
+                elif typ == 'user':
+                    txt = _msg_text(content)
+                    if '<task-notification>' in txt:
+                        for aid, st in re.findall(r'<task-id>([^<]+)</task-id>[\s\S]*?<status>([^<]+)</status>', txt):
+                            out.append(('local', dict(k='n', f=rel, t=ts, aid=aid, st=st)))
+                elif typ == 'assistant' and isinstance(content, list):
+                    for block in content:
+                        if isinstance(block, dict) and block.get('type') == 'tool_use' and block.get('name') == 'SendMessage':
+                            inp = block.get('input') or {}
+                            to = str(inp.get('to') or inp.get('recipient') or '')
+                            if re.fullmatch(r'a[0-9a-f]{15,}', to):
+                                out.append(('local', dict(k='s', f=rel, t=ts, aid=to)))
+            sdir = f.with_suffix('') / 'subagents'
+            if aids and sdir.is_dir():
+                for aid in sorted(aids):
+                    sf = sdir / f'agent-{aid}.jsonl'
+                    try:
+                        sbytes = sf.read_bytes()
+                    except OSError:
+                        continue
+                    for sraw in sbytes.splitlines():
+                        if b'"assistant"' not in sraw:
+                            continue
+                        try:
+                            sd = json.loads(sraw)
+                        except ValueError:
+                            continue
+                        if isinstance(sd, dict) and sd.get('type') == 'assistant':
+                            t = sd.get('timestamp')
+                            m = (sd.get('message') or {}).get('model')
+                            if t and m and m != '<synthetic>':
+                                out.append(('local', dict(k='m', f=rel, aid=aid, t=t, m=m)))
+    return out
 
 
 def collect(since):
     """[(host, row)] from both Macs."""
     days = (dt.date.today() - since).days + 2
     jq = "'" + JQ.replace("'", "'\\''") + "'"
+    sub_awk = "'" + SUB_AWK.replace("'", "'\\''") + "'"
     out = []
     for host in dd.hosts():
-        for line in dd.sh(SCAN.format(days=days, jq=jq), host, timeout=1800).splitlines():
+        if not host:
+            out.extend(_collect_local(days))
+            continue
+        for line in dd.sh(SCAN.format(days=days, jq=jq, sub_awk=sub_awk), host, timeout=1800).splitlines():
             try:
                 row = json.loads(line)
             except ValueError:
                 continue
             if isinstance(row, dict):
-                out.append((host or 'local', row))
+                out.append((host, row))
     return out
+
+
+def _slice_majority_model(turns, end_ts, fallback):
+    """Pick the canonical model that wrote the majority of replies in this job's slice."""
+    counts = Counter()
+    for when, model in turns:
+        if end_ts is None or when <= end_ts:
+            counts[model] += 1
+    if counts:
+        return counts.most_common(1)[0][0]
+    return fallback
 
 
 def tasks(rows, dirs, since, until):
     """[dict(unit, file, host, when, model, role, kind, key, verdict, reason)] for units in [since, until)."""
     finals = {}
+    notifs = defaultdict(list)
+    sends = defaultdict(list)
+    sub_turns = defaultdict(list)
     for host, r in rows:
+        path = str(r.get('f', ''))
+        aid = r.get('aid')
+        when = dd.utc(r.get('t'))
         if r.get('k') == 'n':
-            finals[(host, r.get('aid'))] = str(r.get('st', '')).lower()
+            finals[(host, aid)] = str(r.get('st', '')).lower()
+            if when:
+                notifs[(host, path, aid)].append((when, str(r.get('st', '')).lower()))
+        elif r.get('k') == 's' and when:
+            sends[(host, path, aid)].append(when)
+        elif r.get('k') == 'm' and when:
+            model = canon(r.get('m') or '')
+            if model:
+                sub_turns[(host, path, aid)].append((when, model))
     out = []
     for host, r in rows:
         when = dd.utc(r.get('t'))
@@ -86,12 +223,19 @@ def tasks(rows, dirs, since, until):
         path = str(r.get('f', ''))
         unit = dd.unit_of(path, dirs) or path.removeprefix('./').split('/')[0]
         if r.get('k') == 'a':
-            model = canon(r.get('m') or '')
+            aid = r.get('aid')
+            st_raw = str(r.get('st', '')).lower()
+            cand_end = [t for t, _ in notifs[(host, path, aid)] if t >= when] + [t for t in sends[(host, path, aid)] if t > when]
+            if st_raw != 'async_launched':
+                cand_end.append(when)
+            end_ts = min(cand_end) if cand_end else None
+            model = _slice_majority_model(sub_turns.get((host, path, aid), ()), end_ts, canon(r.get('m') or ''))
             if not model:
                 continue
-            st = str(r.get('st', '')).lower()
+            st = st_raw
             if st == 'async_launched':
-                st = finals.get((host, r.get('aid')), 'unseen')
+                later = [(t, s) for t, s in notifs[(host, path, aid)] if t >= when]
+                st = min(later, key=lambda x: x[0])[1] if later else finals.get((host, aid), 'unseen')
             if r.get('err') is True or st in ('failed', 'error'):
                 verdict, reason = 'fail', 'subagent {}'.format(st if st != 'completed' else 'errored')
             elif st == 'completed':

@@ -237,3 +237,24 @@ def test_show_prints_the_stored_rows_of_one_unit_without_regrading(tmp_path, mon
     except SystemExit:
         pass
     assert str(tmp_path / 'everyday-grades.jsonl') in capsys.readouterr().out
+
+
+def test_codex_turns_and_verified_idea_recorder_prevent_misattributed_recorded_by(tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setattr(dd, 'REMOTE', '')
+    work = tmp_path / 'w/ideas'
+    rollout = tmp_path / '.codex/sessions/2026/11/30'
+    rollout.mkdir(parents=True)
+    (rollout / 'rollout-2026-11-30T10-00-00-abc.jsonl').write_text(
+        json.dumps({'type': 'turn_context', 'timestamp': '2026-11-30T22:30:00.000Z',
+                    'payload': {'cwd': str(work), 'model': 'gpt-6.2-sol'}}, separators=(',', ':')) + '\n'
+    )
+    dirs = {dd.encode(work): 'ideas'}
+    turns = dd.codex_turns(dirs, DAY)
+    assert turns[('ideas', DAY)] == [(dt.datetime(2026, 11, 30, 22, 30, tzinfo=dt.timezone.utc), 'openai/gpt-6.2-sol')]
+    units = lanes_fixture(tmp_path, monkeypatch)
+    (tmp_path / 'lanes/open-source/IDEAS.jsonl').write_text(json.dumps(dict(
+        event='result', id='bad1', revised='2026-11-30T22:40:00Z', recorded_session='codex-ideas',
+        recorded_by='gpt-6.3-astra', result_path='/x/r.md')) + '\n')
+    found = dd.outcomes(units, [DAY], [], {}, [], turns=turns)
+    assert found[('ideas', DAY)][0][2] == 'openai/gpt-6.2-sol'
