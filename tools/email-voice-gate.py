@@ -180,13 +180,15 @@ def is_academic_recipient(recipient_text):
     return False
 
 
-def check_phd_signature(body_text, recipients=(), academic=False):
-    """Return an error message if an academic recipient lacks the exact PhD signature, else None."""
+def check_phd_signature(body_text, recipients=(), academic=False, reply_casual=False):
+    """Return an error message if a cold academic recipient lacks the exact PhD signature, else None."""
+    if reply_casual:
+        return None
     if not academic and not any(is_academic_recipient(r) for r in recipients):
         return None
     if PHD_SIGNATURE in strip_quoted_history(body_text):
         return None
-    return f'PHD_SIGNATURE_MISSING: academic/institution email must contain exact signature "{PHD_SIGNATURE}"'
+    return f'PHD_SIGNATURE_MISSING: cold academic/institution email must contain exact signature "{PHD_SIGNATURE}"'
 
 
 def run_cli(argv):
@@ -197,6 +199,7 @@ def run_cli(argv):
     parser.add_argument('--file', dest='file_opt', help='Path to email draft file.')
     parser.add_argument('--to', action='append', default=[], help='Recipient email address or To: header.')
     parser.add_argument('--academic', action='store_true', help='Require the exact academic PhD signature.')
+    parser.add_argument('--reply-casual', action='store_true', help='Warm reply reciprocating a casual correspondent sign-off (e.g. "cheers, Francesco").')
     args = parser.parse_args(argv)
     path = args.file_opt or args.file
     if path and path != '-':
@@ -205,7 +208,7 @@ def run_cli(argv):
         raw_text = sys.stdin.read()
     header_recipients, body_text = split_email_headers(raw_text)
     all_recipients = list(args.to) + header_recipients
-    err = check_phd_signature(body_text, all_recipients, academic=args.academic)
+    err = check_phd_signature(body_text, all_recipients, academic=args.academic, reply_casual=args.reply_casual)
     if err:
         print(f'FAIL: {err}', file=sys.stderr)
         return 1
