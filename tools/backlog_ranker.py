@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Master publication backlog ranker (X vs IG/TikTok vs Prestige vs Virality) + empirical backtest tracker."""
+"""Master publication backlog ranker (X vs IG Reels vs TikTok vs Prestige vs Virality) + empirical backtest tracker."""
 import argparse
 import json
 import os
@@ -18,23 +18,48 @@ MD_OUT = os.path.expanduser("~/dev/ai-research-tools/state/PUBLISH_BACKLOG.md")
 
 
 def compute_x_score(it):
-    # X rewards: debate/QT heat (40%) + AI/Sports Twitter TAM (35%) + 0.5s visual/hook (25%)
+    # Backtested on N=42 Dec 2026 @rpinho_sci X posts (Spearman views +0.586 -> +0.745):
+    # X rewards: AI/Science/Sports Twitter TAM (30%) + debate/tribal heat (30%)
+    #          + QT Magnet (big-account/lab amplification, 25%) + 0.5s visual hook (15%)
+    x_tam = it.get("x_tam", it["tam"])
+    x_debate = it.get("x_debate", it["dm_shareability"])
+    qt_magnet = it.get("qt_magnet", round(0.5 * x_debate + 0.5 * it.get("prestige", 70), 1))
     return round(
-        0.35 * it.get("x_tam", it["tam"])
-        + 0.40 * it.get("x_debate", it["dm_shareability"])
-        + 0.25 * it["visual_05s"],
+        0.30 * x_tam
+        + 0.30 * x_debate
+        + 0.25 * qt_magnet
+        + 0.15 * it["visual_05s"],
         1,
     )
+
+
+def compute_ig_reels_score(it):
+    # Backtested on N=35 live Zernio IG Reels (Spearman views +0.657 -> +0.740, likes +0.439 -> +0.699):
+    # IG Reels rewards <=30s visual-phenomenon cinema (45%) + universal human TAM (30%)
+    # + partner/friend DM shareability (25%), minus text-heavy (-10) and non-SFW caption (-6) penalties.
+    visual_cinema = it.get("visual_cinema", it["visual_05s"])
+    base = (
+        0.45 * visual_cinema
+        + 0.30 * it.get("ig_tam", it["tam"])
+        + 0.25 * it["dm_shareability"]
+    )
+    pen = (10.0 if it.get("text_heavy", 0) else 0.0) + (0.0 if it.get("sfw_clean", 1) else 6.0)
+    return round(max(0.0, min(100.0, base - pen)), 1)
+
+
+def compute_tiktok_score(it):
+    # Backtested on N=35 live Zernio TikToks (Spearman views +0.080 -> +0.538, likes -0.135 -> +0.251):
+    # TikTok rewards pure <=30s visual-phenomenon cinema (65%) + 0.5s scroll-stop (35%),
+    # minus strong text-heavy benchmark/audit (-16) and strict SFW (-14) penalties.
+    visual_cinema = it.get("visual_cinema", it["visual_05s"])
+    base = 0.65 * visual_cinema + 0.35 * it["visual_05s"]
+    pen = (16.0 if it.get("text_heavy", 0) else 0.0) + (0.0 if it.get("sfw_clean", 1) else 14.0)
+    return round(max(0.0, min(100.0, base - pen)), 1)
 
 
 def compute_ig_tiktok_score(it):
-    # IG/TikTok rewards: partner/friend DM shareability (45%) + universal human TAM (35%) + 0.5s scroll-stop (20%)
-    return round(
-        0.35 * it.get("ig_tam", it["tam"])
-        + 0.45 * it["dm_shareability"]
-        + 0.20 * it["visual_05s"],
-        1,
-    )
+    # Combined vertical-video score for legacy consumers (50% IG Reels + 50% TikTok)
+    return round(0.50 * compute_ig_reels_score(it) + 0.50 * compute_tiktok_score(it), 1)
 
 
 def compute_overall_virality(it):
@@ -50,6 +75,8 @@ def compute_overall_virality(it):
 def enrich_scores(data):
     for it in data["items"]:
         it["x_score"] = compute_x_score(it)
+        it["ig_reels_score"] = compute_ig_reels_score(it)
+        it["tiktok_score"] = compute_tiktok_score(it)
         it["ig_tiktok_score"] = compute_ig_tiktok_score(it)
         it["overall_virality"] = compute_overall_virality(it)
         # Hard CI/lint enforcement: never allow ready_to_publish=YES or CARDS_READY if leaderboard_json fails sanity gate
@@ -93,11 +120,13 @@ def sort_key_for_channel(channel):
     if channel == "x":
         return lambda it: (-it["x_score"], -it["overall_virality"], -it.get("prestige", 50))
     if channel == "reels":
-        return lambda it: (-it["ig_tiktok_score"], -it["overall_virality"], -it["x_score"])
+        return lambda it: (-it["ig_reels_score"], -it["tiktok_score"], -it["overall_virality"])
+    if channel == "tiktok":
+        return lambda it: (-it["tiktok_score"], -it["ig_reels_score"], -it["overall_virality"])
     if channel == "prestige":
         return lambda it: (-it.get("prestige", 50), -it["x_score"], -it["overall_virality"])
     if channel == "virality":
-        return lambda it: (-it["overall_virality"], -it["x_score"], -it["ig_tiktok_score"])
+        return lambda it: (-it["overall_virality"], -it["x_score"], -it["ig_reels_score"])
     raise ValueError(f"Unknown channel: {channel}")
 
 
@@ -111,18 +140,18 @@ def render_md(data, channel="x", ready_only=False):
 
     filter_note = " | Filter: **`READY ONLY`**" if ready_only else ""
     lines = [
-        "# Master Running Publication Backlog (X vs IG/TikTok vs Virality vs Prestige)",
+        "# Master Running Publication Backlog (X vs IG Reels vs TikTok vs Virality vs Prestige)",
         "",
         f"Updated: `{data['updated_at']}` | Sorted by: **`{channel.upper()}`**{filter_note} | Total Unpublished: **{total_unpublished}** | Ready Now: **{ready_count}**",
         "",
-        "| Rank | X | RG Fit | IG/TT | Viral | Eng | TAM | Prest | Ready | Genre | Best Window (ET) | Hub | Repo | Zenodo DOI | What's Missing | ID | Title |",
-        "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|:---:|---|---|---|",
+        "| Rank | X | IG Reels | TikTok | Viral | RG Fit | TAM | Prest | Ready | Genre | Best Window (ET) | Hub | Repo | Zenodo DOI | What's Missing | ID | Title |",
+        "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|---|:---:|---|---|",
     ]
     for i, it in enumerate(items, 1):
         window = f"{it.get('best_day', 'TBD')} {it.get('best_time_et', '')}".strip()
         lines.append(
-            f"| {i} | **{it['x_score']:.1f}** | {it.get('reply_guy_fit', 70)} | **{it['ig_tiktok_score']:.1f}** | {it['overall_virality']:.1f} | "
-            f"{it.get('engagement', 0)} | {it['tam']} | {it.get('prestige', 50)} | `{it.get('ready_to_publish', 'NO')}` | "
+            f"| {i} | **{it['x_score']:.1f}** | **{it['ig_reels_score']:.1f}** | **{it['tiktok_score']:.1f}** | {it['overall_virality']:.1f} | "
+            f"{it.get('reply_guy_fit', 70)} | {it['tam']} | {it.get('prestige', 50)} | `{it.get('ready_to_publish', 'NO')}` | "
             f"{it.get('genre', it.get('category', ''))} | {window} | `{it.get('hub_repo', '')}` | `{it.get('repo', '')}` | `{it.get('zenodo_doi', '')}` | "
             f"{it.get('whats_missing', '')} | `{it['id']}` | {it['title']} |"
         )
@@ -148,9 +177,9 @@ def main():
     ap = argparse.ArgumentParser(description="Rank and render the master publication backlog.")
     ap.add_argument(
         "--channel",
-        choices=["x", "reels", "prestige", "virality"],
+        choices=["x", "reels", "tiktok", "prestige", "virality"],
         default="x",
-        help="Sort order: x, reels, prestige, or virality",
+        help="Sort order: x, reels, tiktok, prestige, or virality",
     )
     ap.add_argument("--ready-only", action="store_true", help="Show only items with ready_to_publish == YES")
     ap.add_argument("--mark-published", help="Mark an item ID as PUBLISHED")
