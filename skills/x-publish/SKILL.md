@@ -50,6 +50,7 @@ Before any post or reply goes out:
 ## 4. Posting and logging
 
 - Post via your configured X API CLI (for example `xurl`) or authorized browser workflow according to your local `$X_ENGAGE_DIR/RULES.md`.
+- **Dual-app CLI & browser profile hygiene:** When separating a read-only ingest app from a write/media-upload app in `xurl`, keep the read-only app as default and wrap writes in an atomic `flock` + `try/finally` wrapper that switches to the write app, pins `-u <handle>`, and restores the default app on exit. For browser automation without default-profile consent popups, launch a dedicated non-default profile (`--user-data-dir="$HOME/.config/chrome-x-publish" --remote-debugging-port=9222`).
 - Keep DMs explicit-approval only; never enable unsolicited encryption passcodes that break API auditing.
 - After every posted action, append one JSON line to `$X_ENGAGE_DIR/log.jsonl` (`{"utc": "...", "action": "...", "target_url": "...", "text": "..."}`) and record replied tweet IDs in `$X_ENGAGE_DIR/replied.json`.
 - If the author flags a tone failure, pause automated posting, record the rule in `$X_ENGAGE_DIR/RULES.md` and `VOICE.md`, and resume only after sample approval.

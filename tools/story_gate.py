@@ -193,6 +193,46 @@ SPECIALIST_NOUN_GLOSSES: tuple[tuple[str, re.Pattern[str], re.Pattern[str], str]
     ),
 )
 
+# Unexplained card/Post-1 stats & bureaucratic abbreviations that fail the 2-second consumer test
+UNEXPLAINED_CARD_ABBREVS: tuple[tuple[str, re.Pattern[str], re.Pattern[str], str], ...] = (
+    (
+        "pp",
+        re.compile(r"\bpp\b", re.IGNORECASE),
+        re.compile(r"\bpercentage\s+points?\b", re.IGNORECASE),
+        "use plain ratio lift (e.g., '2.4x MORE') or spell out 'percentage points'",
+    ),
+    (
+        "NS",
+        re.compile(r"\bNS\b"),
+        re.compile(r"\b(?:not\s+statistically\s+significant|inconclusive|unclear)\b", re.IGNORECASE),
+        "replace with 'UNCLEAR (inconclusive)' or 'no clear effect'",
+    ),
+    (
+        "QoL",
+        re.compile(r"\bQoL\b", re.IGNORECASE),
+        re.compile(r"\bquality\s+of\s+life\b", re.IGNORECASE),
+        "spell out 'quality of life'",
+    ),
+    (
+        "mod.",
+        re.compile(r"\bmod\.(?!\w)", re.IGNORECASE),
+        re.compile(r"\bmoderate(?:-\w+)?\b", re.IGNORECASE),
+        "spell out 'moderate' (e.g., 'moderate-need')",
+    ),
+    (
+        "not sig.",
+        re.compile(r"\bnot\s+sig\.(?!\w)", re.IGNORECASE),
+        re.compile(r"\b(?:not\s+statistically\s+significant|inconclusive|unclear)\b", re.IGNORECASE),
+        "replace with 'UNCLEAR (inconclusive)' or 'no clear difference'",
+    ),
+    (
+        "interim exits",
+        re.compile(r"\binterim\s+exits?\b", re.IGNORECASE),
+        re.compile(r"\b(?:temporary\s+shelters?|short-term\s+shelters?)\b", re.IGNORECASE),
+        "replace with 'temporary shelter'",
+    ),
+)
+
 # --- Q7: Single-Story / Anti-Bloat ---
 STORY_DOMAINS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -361,6 +401,11 @@ def evaluate_story(text: str, mode: str = "post") -> dict[str, Any]:
         if term_re.search(clean) and not gloss_re.search(clean):
             q6_issues.append(
                 f"Uses specialist noun '{noun_label}' without a plain-English gloss ({suggestion})."
+            )
+    for abbr_label, abbr_re, expand_re, suggestion in UNEXPLAINED_CARD_ABBREVS:
+        if abbr_re.search(clean) and not expand_re.search(clean):
+            q6_issues.append(
+                f"Uses unexplained card/Post-1 abbreviation '{abbr_label}' ({suggestion})."
             )
 
     q6_pass = len(q6_issues) == 0

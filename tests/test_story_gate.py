@@ -224,3 +224,28 @@ def test_lede_audit_wires_story_gate(tmp_path: Path):
     pdata = json.loads(pass_proc.stdout)
     assert pdata["draft_audit"]["verdict"] == "LEDE_PASS"
     assert pdata["draft_audit"]["story_gate"]["verdict"] == "STORY_PASS"
+
+
+def test_unexplained_card_abbreviations_fail_q6():
+    draft_with_abbrevs = (
+        "Does homelessness spending actually work? I audited 5 randomized trials (6,037 people). "
+        "Permanent housing beat usual care by +42 pp for mod. need adults, "
+        "QoL was NS (not sig.), and shelter programs counted interim exits as success, but the claim fails."
+    )
+    res = story_gate.evaluate_story(draft_with_abbrevs)
+    assert res["verdict"] == "STORY_FAIL"
+    assert not res["checks"]["q6_context_before_jargon"]["pass"]
+    issues = " ".join(res["checks"]["q6_context_before_jargon"]["issues"])
+    for token in ("'pp'", "'NS'", "'QoL'", "'mod.'", "'not sig.'", "'interim exits'"):
+        assert token in issues, f"Expected {token} in Q6 issues: {issues}"
+
+
+def test_plain_english_card_replacements_pass_q6():
+    draft_plain = (
+        "Does homelessness spending actually work? I audited 5 randomized trials (6,037 people). "
+        "Permanent housing housed 2.4x MORE moderate-need adults vs usual care, "
+        "but quality of life was UNCLEAR (inconclusive) and temporary shelter programs still fail."
+    )
+    res = story_gate.evaluate_story(draft_plain)
+    assert res["verdict"] == "STORY_PASS", res
+    assert res["passed_count"] == 7
