@@ -2,14 +2,16 @@
 """Slop and format linter for an X (Twitter) post or reply.
 
 Usage:
-  xlint.py "text" [--reply | --long | --doc | --video-vo] [--singular] [--benchmark-receipt <json>]
+  xlint.py "text" [--reply | --long | --doc | --video-vo | --launch] [--singular] [--allow-jargon] [--allow-explainer] [--benchmark-receipt <json>]
 
 Flags:
-  --reply     Apply reply rules (<= 240 t.co-adjusted chars, either/or warning).
-  --long      Allow Premium posts > 280 t.co chars if the point lands in the first 280.
-  --doc       Check repo/PR prose (skips X-only receipt/question/length/benchmark rules).
-  --video-vo  Check spoken video VO scripts (enforces slop/slogan/em-dash + benchmark receipt; skips X-only 280-char/receipt/question rules).
-  --singular  Reject first-person plural pronouns (we/our/us) in solo-author voice.
+  --reply            Apply reply rules (<= 240 t.co-adjusted chars, either/or warning).
+  --long             Allow Premium posts > 280 t.co chars if the point lands in the first 280.
+  --doc              Check repo/PR prose (skips X-only receipt/question/length/benchmark rules).
+  --video-vo         Check spoken video VO scripts (enforces slop/slogan/em-dash + benchmark receipt; skips X-only 280-char/receipt/question rules).
+  --singular         Reject first-person plural pronouns (we/our/us) in solo-author voice.
+  --allow-jargon     Allow raw academic/statistical jargon tokens on --launch / --video-vo.
+  --allow-explainer  Allow opening 2 sentences without an active original-research verb or sample count on --launch / --video-vo.
 
 Reads optional private dictation bank from:
   ${X_ENGAGE_DIR:-~/.local/share/x-engage}/voice_dict/dictations_en.jsonl
@@ -25,7 +27,10 @@ import time
 TWITTER_EPOCH_MS = 1288834974657
 BENCHMARK_MAX_AGE_DAYS = 180
 
-FLAGS = {'--reply', '--long', '--doc', '--singular', '--launch', '--video-vo', '--allow-stale-test'}
+FLAGS = {
+    '--reply', '--long', '--doc', '--singular', '--launch', '--video-vo',
+    '--allow-stale-test', '--allow-jargon', '--allow-explainer',
+}
 VALUE_FLAGS = {'--benchmark-receipt', '--media', '--provenance'}
 args = []
 benchmark_receipt_path = None
@@ -60,6 +65,8 @@ singular = '--singular' in sys.argv
 launch = '--launch' in sys.argv
 video_vo = '--video-vo' in sys.argv
 allow_stale_test = '--allow-stale-test' in sys.argv
+allow_jargon = '--allow-jargon' in sys.argv
+allow_explainer = '--allow-explainer' in sys.argv
 text = args[0] if args else sys.stdin.read()
 
 fails = []
@@ -315,6 +322,44 @@ if singular:
     # Reject lowercase/titlecase we/our/us while allowing uppercase "US" (the country).
     if re.search(r'\b(?:[Ww]e|[Oo]ur|[Uu]s)\b', text):
         fails.append('first-person plural (we/our/us): use singular "I" for solo-author voice')
+
+if (launch or video_vo) and not reply and not doc:
+    if not allow_explainer:
+        _sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+|\n+', stripped) if s.strip()]
+        _opener = ' '.join(_sentences[:2])
+        _has_research_verb = bool(re.search(
+            r'\b(?:audited|tested|analyzed|checked|measured|graded|ran|built|scanned|compared|reproduced|benchmarked)\b',
+            _opener,
+            re.I,
+        ))
+        _has_sample_count = bool(re.search(
+            r'\b\d[\d,]*\+?\s*(?:quakes|earthquakes|trials|models|runs|vortices|buoys|waves|papers|studies|people|regions|stations|sensors|sports|games|systems|galaxies|years)\b',
+            _opener,
+            re.I,
+        ))
+        if not (_has_research_verb or _has_sample_count):
+            fails.append(
+                'ORIGINAL_RESEARCH_OPENER_MISSING: first 2 sentences on --launch/--video-vo must state what you actually did '
+                '(active verb like audited/tested/analyzed/checked/measured/graded/ran/built/scanned/compared/reproduced/benchmarked '
+                'or concrete sample count N; pass --allow-explainer to override)'
+            )
+    if not allow_jargon:
+        _jargon_patterns = [
+            (r'\bAUROC\b', 'AUROC'),
+            (r'\blog1p\b', 'log1p'),
+            (r'\bR\^2\b', 'R^2'),
+            (r'\bp\s*=\s*0?\.\d', 'p = ...'),
+            (r'\bb-value\b', 'b-value'),
+            (r'\bfixed effects\b', 'fixed effects'),
+            (r'\bTWFE\b', 'TWFE'),
+            (r'\bstation-days\b', 'station-days'),
+        ]
+        _jargon_hits = [label for pat, label in _jargon_patterns if re.search(pat, text, re.I)]
+        if _jargon_hits:
+            fails.append(
+                f"LAUNCH_JARGON_BANNED: raw academic/statistical jargon ({', '.join(_jargon_hits)}) is banned in Post 1 / video VO; "
+                'translate to plain English and move math to Reply 1 (or pass --allow-jargon)'
+            )
 
 for f in fails:
     print('FAIL:', f)

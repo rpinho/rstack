@@ -198,3 +198,46 @@ def test_media_requires_visual_slop_audit_on_launch_and_reply(tmp_path):
     for mode in ('--launch', '--reply'):
         r_ok = run(mode, '--media', str(img), '--benchmark-receipt', str(clean_vis), 'I checked it and the number holds.')
         assert r_ok.returncode == 0, r_ok.stdout + r_ok.stderr
+
+
+def test_original_research_opener_required_on_launch_and_video_vo(tmp_path):
+    receipt = make_receipt(tmp_path, name='orig.json')
+    explainer = 'Radon is a radioactive gas found underground. Scientists have debated whether it predicts earthquakes for decades.'
+    for mode in ('--launch', '--video-vo'):
+        r_fail = run(mode, '--benchmark-receipt', str(receipt), explainer)
+        assert r_fail.returncode != 0
+        assert 'ORIGINAL_RESEARCH_OPENER_MISSING' in r_fail.stdout
+
+        r_override = run(mode, '--allow-explainer', '--benchmark-receipt', str(receipt), explainer)
+        assert r_override.returncode == 0, r_override.stdout + r_override.stderr
+
+    # Active original-research verb passes
+    for mode in ('--launch', '--video-vo'):
+        r_verb = run(mode, '--benchmark-receipt', str(receipt), 'I audited 575,000 real earthquakes and zero radon sensors beat a coin flip.')
+        assert r_verb.returncode == 0, r_verb.stdout + r_verb.stderr
+
+    # Concrete sample count N alone in first 2 sentences also passes
+    r_count = run('--video-vo', '--benchmark-receipt', str(receipt), 'Across 575,000 quakes in Italy, radon gas gave no reliable warning.')
+    assert r_count.returncode == 0, r_count.stdout + r_count.stderr
+
+
+def test_launch_and_vo_jargon_banned_but_allowed_on_reply_and_override(tmp_path):
+    receipt = make_receipt(tmp_path, name='jargon.json')
+    jargon_auroc = 'I tested 7 radon sensors and the AUROC stayed near random chance.'
+    jargon_log1p = 'I analyzed 100 stations using log1p transforms and fixed effects with p = 0.614.'
+
+    for mode in ('--launch', '--video-vo'):
+        r1 = run(mode, '--benchmark-receipt', str(receipt), jargon_auroc)
+        assert r1.returncode != 0
+        assert 'LAUNCH_JARGON_BANNED' in r1.stdout
+
+        r2 = run(mode, '--benchmark-receipt', str(receipt), jargon_log1p)
+        assert r2.returncode != 0
+        assert 'LAUNCH_JARGON_BANNED' in r2.stdout
+
+        r_ok = run(mode, '--allow-jargon', '--benchmark-receipt', str(receipt), jargon_auroc)
+        assert r_ok.returncode == 0, r_ok.stdout + r_ok.stderr
+
+    # Replies are where technical math belongs: must NOT trigger LAUNCH_JARGON_BANNED
+    r_reply = run('--reply', '--benchmark-receipt', str(receipt), 'I tested 7 sensors: AUROC was 0.51 with log1p and TWFE fixed effects (p = 0.614).')
+    assert r_reply.returncode == 0, r_reply.stdout + r_reply.stderr

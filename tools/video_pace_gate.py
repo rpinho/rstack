@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Deterministic duration, WPM pacing, and provenance anti-AI-b-roll gate for X and Reels/TikTok videos."""
-import argparse, json, os, re, subprocess, sys
-from typing import List, Optional
+import argparse, json, os, re, shutil, subprocess, sys
+from typing import List, Optional, Tuple
 
 LIMITS = {
     "x":      {"min_s": 22.0, "max_s": 30.0, "min_wpm": 140.0, "max_wpm": 166.0},
     "reels":  {"min_s": 22.0, "max_s": 30.0, "min_wpm": 140.0, "max_wpm": 168.0},
+    "tiktok": {"min_s": 22.0, "max_s": 30.0, "min_wpm": 140.0, "max_wpm": 168.0},
 }
+MIN_VERTICAL_ACTIVE_HEIGHT_RATIO = 0.72
 
 BANNED_AI_BROLL_KEYWORDS = (
     "ai_image_gen",
@@ -105,11 +107,83 @@ def probe_duration(path: str) -> float:
     return float(out)
 
 
+def check_vertical_fill(path: str, duration: float) -> Tuple[Optional[float], List[str]]:
+    """Measure active vertical content ratio for 9:16 Reels/TikTok (matches zernio_publish.py)."""
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        return None, []
+    proc = subprocess.run(
+        [ffprobe, "-v", "error", "-print_format", "json", "-show_streams", path],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return None, []
+    try:
+        info = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return None, []
+    v_stream = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), None)
+    if not v_stream:
+        return None, [f"LETTERBOXED_LANDSCAPE_IN_PORTRAIT: no video stream detected in {path}"]
+    width = int(v_stream.get("width") or 0)
+    height = int(v_stream.get("height") or 0)
+    if not (height > width and width > 0):
+        return 0.0, [
+            f"LETTERBOXED_LANDSCAPE_IN_PORTRAIT: {os.path.basename(path)} is {width}x{height} (must be vertical 9:16 portrait)"
+        ]
+    active_height_ratio = 1.0
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        sample_ts = max(1.0, min(duration * 0.5, 10.0)) if duration > 2.0 else 0.0
+        cproc = subprocess.run(
+            [
+                ffmpeg,
+                "-v",
+                "error",
+                "-ss",
+                f"{sample_ts:.2f}",
+                "-i",
+                path,
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale=90:160,format=gray",
+                "-f",
+                "rawvideo",
+                "pipe:1",
+            ],
+            capture_output=True,
+        )
+        raw = cproc.stdout or b""
+        if len(raw) == 90 * 160:
+            top_bg = sum(raw[:90]) / 90.0
+            bot_bg = sum(raw[-90:]) / 90.0
+            active_rows = []
+            for r in range(160):
+                row = raw[r * 90 : (r + 1) * 90]
+                mean_r = sum(row) / 90.0
+                mad_r = sum(abs(px - mean_r) for px in row) / 90.0
+                if mad_r > 2.5 or (abs(mean_r - top_bg) > 8.0 and abs(mean_r - bot_bg) > 8.0):
+                    active_rows.append(r)
+            if active_rows:
+                span = (max(active_rows) - min(active_rows) + 1) / 160.0
+                active_height_ratio = round(span, 3)
+            else:
+                active_height_ratio = 0.0
+    if active_height_ratio < MIN_VERTICAL_ACTIVE_HEIGHT_RATIO:
+        return active_height_ratio, [
+            f"LETTERBOXED_LANDSCAPE_IN_PORTRAIT: {os.path.basename(path)} only fills "
+            f"{int(active_height_ratio * 100)}% of vertical height (< {int(MIN_VERTICAL_ACTIVE_HEIGHT_RATIO * 100)}%)"
+        ]
+    return active_height_ratio, []
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--video", required=True)
     ap.add_argument("--script", required=True, help="Path to VO script txt")
-    ap.add_argument("--platform", choices=["x", "reels"], required=True)
+    ap.add_argument("--platform", choices=["x", "reels", "tiktok"], required=True)
     ap.add_argument("--provenance", default=None, help="Optional path to provenance.json (auto-detects sibling provenance.json)")
     ap.add_argument("--benchmark-receipt", default=None, help="Optional path to benchmark_receipt.json (auto-detects sibling benchmark_receipt.json)")
     ap.add_argument("--allow-long-cut", action="store_true", help="Allow extended duration up to 58.0s instead of default 30.0s cap")
@@ -122,6 +196,11 @@ def main() -> int:
     vo_errs = check_vo_slop(args.script, br_path)
 
     dur = probe_duration(args.video)
+    active_height_ratio: Optional[float] = None
+    fill_errs: List[str] = []
+    if args.platform in ("reels", "tiktok"):
+        active_height_ratio, fill_errs = check_vertical_fill(args.video, dur)
+
     words = len(open(args.script, encoding="utf-8").read().split())
     wpm = (words / dur) * 60.0 if dur > 0 else 0.0
     lim = dict(LIMITS[args.platform])
@@ -134,13 +213,16 @@ def main() -> int:
     if wpm < lim["min_wpm"] or wpm > lim["max_wpm"]:
         pace_errs.append(f"WPM {wpm:.1f} outside [{lim['min_wpm']}, {lim['max_wpm']}]")
 
-    errs = prov_errs + vo_errs + pace_errs
+    errs = prov_errs + vo_errs + fill_errs + pace_errs
     if prov_errs:
         status = "AI_BROLL_BANNED"
         code = 1
     elif vo_errs:
         status = "VO_AI_SLOP_FAIL"
         code = 3
+    elif fill_errs:
+        status = "LETTERBOXED_LANDSCAPE_IN_PORTRAIT"
+        code = 4
     elif pace_errs:
         status = "PACE_FAIL"
         code = 2
@@ -148,7 +230,7 @@ def main() -> int:
         status = "PACE_PASS"
         code = 0
 
-    print(json.dumps({
+    out = {
         "status": status,
         "platform": args.platform,
         "duration_s": round(dur, 2),
@@ -157,7 +239,10 @@ def main() -> int:
         "provenance": prov_path,
         "benchmark_receipt": br_path,
         "errors": errs,
-    }))
+    }
+    if active_height_ratio is not None:
+        out["active_height_ratio"] = active_height_ratio
+    print(json.dumps(out))
     return code
 
 
