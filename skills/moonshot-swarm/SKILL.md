@@ -1,5 +1,5 @@
 ---
-name: do-the-thing
+name: moonshot-swarm
 description: Autonomous overnight / free-compute mega-swarm launcher triggered when Ricardo says "do the thing", "do the AI thing", or "do the magic thing". Reads on-disk Moonshots, Ideas, and Publication backlogs, routes each problem to its top 2-3 RICARDO-BENCH specialist models, burns $0 native CLIs first, and launches parallel refereed research & build swarms with zero hand-holding.
 ---
 
