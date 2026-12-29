@@ -29,6 +29,7 @@ VELOCITY_PATH = Path.home() / ".local/share/x-engage/reply_velocity.json"
 XURL_SCI = Path.home() / ".local/bin/xurl-sci"
 BACKLOG_RANKER = Path.home() / "dev/ai-research-tools/tools/backlog_ranker.py"
 ZERNIO_PUBLISH = Path.home() / "dev/ai-research-tools/skills/science-outreach/scripts/zernio_publish.py"
+STORY_GATE = Path.home() / "dev/ai-research-tools/tools/story_gate.py"
 
 MAX_PER_24H = 15
 SAFE_GAP_MIN = 12  # 12m > xurl-sci's 10m hard floor
@@ -129,6 +130,7 @@ def main() -> int:
     ap.add_argument("--post1-media", help="Path to Post 1 media (.mp4 or .png)")
     ap.add_argument("--reply1-file", help="Path to Reply 1 text file")
     ap.add_argument("--reply1-media", help="Path to Reply 1 card (.png)")
+    ap.add_argument("--vo-script", help="Optional path to video VO script for non-blocking story_gate.py preflight")
     ap.add_argument("--video-9x16", help="Path to 9:16 narrated cinema video for IG Reel, IG Story & TikTok via Zernio")
     ap.add_argument("--social-caption-file", help="Optional SFW caption file for IG/TikTok (defaults to --post1-file)")
     ap.add_argument("--social-platforms", default="ig_reel,ig_story,tiktok", help="Zernio platforms (default: ig_reel,ig_story,tiktok)")
@@ -146,10 +148,26 @@ def main() -> int:
     rem, used = remaining_reply_quota()
     allowed_slots = min(args.reply_slots, rem)
 
+    # Non-blocking advisory story_gate.py preflight (less is more: warns, never blocks)
+    story_checks = {}
+    if STORY_GATE.exists():
+        for label, fpath, mode in [("post1", args.post1_file, "post"), ("vo_script", args.vo_script, "video")]:
+            if fpath and Path(fpath).exists():
+                p = subprocess.run(
+                    ["python3", str(STORY_GATE), "--draft", fpath, "--mode", mode, "--json"],
+                    capture_output=True, text=True,
+                )
+                try:
+                    sg = json.loads(p.stdout)
+                    story_checks[label] = {"verdict": sg.get("verdict"), "score": sg.get("score"), "failed": sg.get("failed_questions")}
+                except Exception:
+                    story_checks[label] = {"raw": (p.stdout or p.stderr)[:200]}
+
     packet = {
         "topic": args.topic,
         "backlog_id": args.backlog_id,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "story_gate_advisory": story_checks,
         "launch_assets": {
             "post1_file": args.post1_file,
             "post1_media": args.post1_media,
