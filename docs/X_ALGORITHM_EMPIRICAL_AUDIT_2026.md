@@ -38,3 +38,13 @@
 
 ### Viral Outlier Anatomy (`>10x` Author Median, `n = 187` vs Ordinary `0.5-2x`, `n = 4,562`)
 - Native video `19.3%` vs `10.0%` (`1.93x`), single image `31.6%` vs `28.3%`, text-only `44.4%` vs `56.4%`, long-form `>280` `37.4%` vs `26.9%`, self-reply thread `34.8%` vs `14.1%` (`2.47x`), link in Reply 1 `14.4%` vs `5.5%` (`2.62x`), hashtags `5.9%` vs `10.8%`, `BM/Like` `0.193` vs `0.119` (`1.62x`), `Quote/Like` `0.025` vs `0.009` (`2.78x`).
+
+## 5. Reply-Guy Throttling — Settled Two-Regime Audit (`6,070` KOL Roots + `VFFilter`)
+
+- **Open-Source Code (`xai-org/x-algorithm` `303c941` + `twitter/the-algorithm` `c54bec0`):**
+  - Zero reply-volume or reply-to-root-ratio penalty on root posts anywhere in `home-mixer/`, `vm-ranker/`, or `phoenix/` (`ReplyScaleFactorParam = 0.75` scales reply candidates only, never root posts).
+  - Hard anti-spam visibility gate (`home-mixer/filters/vf_filter.rs:1-56`; `visibilitylib/.../UserLabelRules.scala:166-210`): accounts flagged `EngagementSpammer` / `DoNotAmplify` hit `EngagementSpammerNonFollowerWithUqfRule -> Drop(Unspecified)` for all non-followers with Quality Filter enabled (default ON), clamping reach strictly to followers.
+- **Empirical Two Regimes (`140` KOLs, `6,070` window-observable roots, 2,000x within-author permutations + author-clustered FE OLS):**
+  - **Normal human reply-guying (`<= 15` replies/24h, `>= 10` min gaps):** **NULL throttle** on root posts after controlling for same-day root volume (`log1p(rep_pre24)`: `beta = -0.071`, `95% CI [-0.159, +0.017]`, `p = 0.121`; `log1p(rep_pre3)`: `p = 0.472`; next-day lag: `p = 0.151`; 0-like vs 5+-like replies: `p = 0.78-0.96`). Across creators, heavy human reply-guys (`>=40%` replies) earn **3.4x higher median views/follower** (`p = 0.0005`).
+  - **Bot-velocity blitzes (`50-80` replies/day, `21`/hr, `<60s` median gaps):** Only `0.08%` of KOL roots ever had `>=50` trailing-24h replies; rapid-fire blitzes trip `VFFilter` non-follower drop (`8x-12x` reach cliff) for `24-72h`.
+- **Architectural Enforcement:** `~/.local/bin/xurl-sci` enforces `>= 10 min` spacing and `<= 15` external replies per rolling 24h (self-replies to own threads/cross-links are exempt).
