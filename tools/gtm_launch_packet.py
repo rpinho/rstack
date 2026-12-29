@@ -28,6 +28,7 @@ LEDGER_PATH = Path.home() / "dev/ai-research-tools/state/rpinho_sci_published_le
 VELOCITY_PATH = Path.home() / ".local/share/x-engage/reply_velocity.json"
 XURL_SCI = Path.home() / ".local/bin/xurl-sci"
 BACKLOG_RANKER = Path.home() / "dev/ai-research-tools/tools/backlog_ranker.py"
+ZERNIO_PUBLISH = Path.home() / "dev/ai-research-tools/skills/science-outreach/scripts/zernio_publish.py"
 
 MAX_PER_24H = 15
 SAFE_GAP_MIN = 12  # 12m > xurl-sci's 10m hard floor
@@ -128,6 +129,9 @@ def main() -> int:
     ap.add_argument("--post1-media", help="Path to Post 1 media (.mp4 or .png)")
     ap.add_argument("--reply1-file", help="Path to Reply 1 text file")
     ap.add_argument("--reply1-media", help="Path to Reply 1 card (.png)")
+    ap.add_argument("--video-9x16", help="Path to 9:16 narrated cinema video for IG Reel, IG Story & TikTok via Zernio")
+    ap.add_argument("--social-caption-file", help="Optional SFW caption file for IG/TikTok (defaults to --post1-file)")
+    ap.add_argument("--social-platforms", default="ig_reel,ig_story,tiktok", help="Zernio platforms (default: ig_reel,ig_story,tiktok)")
     ap.add_argument("--backlink-prefix", default="New follow-up:", help="Short prefix for backward viral-root replies")
     ap.add_argument("--reply-slots", type=int, default=4, help="Planned human-speed reply-guy slots")
     ap.add_argument("--max-crosslinks", type=int, default=1, help="Number of top on-topic roots to cross-link (default 1)")
@@ -151,6 +155,8 @@ def main() -> int:
             "post1_media": args.post1_media,
             "reply1_file": args.reply1_file,
             "reply1_media": args.reply1_media,
+            "video_9x16": args.video_9x16,
+            "social_platforms": args.social_platforms if args.video_9x16 else None,
         },
         "circular_cross_links": {
             "forward_reply2_candidates": [
@@ -219,10 +225,22 @@ def main() -> int:
         if args.backlog_id and BACKLOG_RANKER.exists():
             _run(["python3", str(BACKLOG_RANKER), "--mark-published", args.backlog_id, "--url", f"https://x.com/rpinho_sci/status/{post1_id}"])
 
+        zernio_out = None
+        if args.video_9x16 and ZERNIO_PUBLISH.exists():
+            cap_file = args.social_caption_file or args.post1_file
+            zernio_out = _run([
+                "python3", str(ZERNIO_PUBLISH),
+                "--video", args.video_9x16,
+                "--caption-file", cap_file,
+                "--platforms", args.social_platforms,
+                "--no-aigc",
+            ])
+
         packet["executed"] = {
             "post1_url": f"https://x.com/rpinho_sci/status/{post1_id}",
             "reply1_url": f"https://x.com/rpinho_sci/status/{reply1_id}",
             "circular_cross_links_posted": cross_results,
+            "zernio_ig_tiktok": zernio_out,
         }
 
     if args.out:
