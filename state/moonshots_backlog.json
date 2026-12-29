@@ -1,0 +1,110 @@
+{
+  "schema_version": "1.0",
+  "updated_at": "2026-12-28",
+  "description": "Permanent indexed registry of Ricardo's Moonshots, Blocked Hard Problems, and Unexplored High-TAM Ideas, routed to the top 2-3 specialist models per dimension from RICARDO-BENCH.",
+  "specialist_routing": {
+    "biology": ["Claude Fable 5.2", "Claude Opus 5.6", "Gemini 4 Neon"],
+    "math_and_hard_code": ["GPT-6.3 Astra", "Claude Opus 5.6", "Gemini 4 Neon"],
+    "physics_and_space": ["GPT-6.3 Astra", "Claude Opus 5.6", "Gemini 4 Neon"],
+    "vision_and_medical_imaging": ["Gemini 4 Neon", "GPT-6.2 Astra", "Claude Fable 5.2"],
+    "earth_ocean_and_policy": ["Claude Opus 5.6", "GPT-6.3 Astra", "Gemini 4 Neon"],
+    "behavioral_and_benchmarks": ["Claude Opus 5.6", "Claude Sonnet 5.6", "GPT-6.3 Astra"]
+  },
+  "moonshots": [
+    {
+      "id": "moonshot-real-biology-discovery",
+      "title": "Real Novel Biology Discovery (Proteome / RNA / Structural / Clinical Genomics)",
+      "domain": "biology",
+      "hub_repo": "rpinho/biology",
+      "status": "BLOCKED_NEEDS_BREAKTHROUGH",
+      "why_blocked": "Previous biology wins (tick trans-splicing, marine PETase candidates, AFDB vs PDB) were solid audits/candidates, not a jaw-dropping new biological mechanism or clinical target.",
+      "next_angles": [
+        "Systematic scan of human vs. pathogen 3D structural mimicry in AFDB/PDB + ClinVar autoimmune loci",
+        "Unannotated cryptic microproteins / trans-spliced exons conserved across mammals in public GTEx/SRA/Ensembl",
+        "Zero-shot drug-repurposing / off-target binding pocket collisions in PDB + ChEMBL + FDA FAERS"
+      ],
+      "specialists": ["Claude Fable 5.2", "Claude Opus 5.6", "Gemini 4 Neon"]
+    },
+    {
+      "id": "moonshot-aliens-technosignatures",
+      "title": "Aliens, Technosignatures & Unexplained Astronomical Anomalies (Gaia DR4 / TESS / JWST / Breakthrough Listen)",
+      "domain": "physics_and_space",
+      "hub_repo": "rpinho/aliens",
+      "status": "BLOCKED_NEEDS_BREAKTHROUGH",
+      "why_blocked": "Prior Project Hephaistos Dyson-sphere candidates largely resolved as background galaxies or dust; need fresh Gaia DR4 + WISE/2MASS + TESS/Roman cross-matches with strict astrometric/contamination filters.",
+      "next_angles": [
+        "Gaia DR4 + AllWISE + 2MASS strict zero-contamination IR-excess star audit (new DR4 astrometry)",
+        "TESS Sector 80-95 anomalous asymmetric dippers / Boyajian-star analogs",
+        "Breakthrough Listen public filterbank narrowband drift-rate anomaly audit"
+      ],
+      "specialists": ["GPT-6.3 Astra", "Claude Opus 5.6", "Gemini 4 Neon"]
+    },
+    {
+      "id": "moonshot-mh370",
+      "title": "MH370 Multi-Observable Search Audit (BFO/BTO, Drift, Hydroacoustics, Bathymetry)",
+      "domain": "earth_ocean_and_policy",
+      "hub_repo": "rpinho/mh370",
+      "status": "BLOCKED_DATA_RESOLUTION",
+      "why_blocked": "Public deep Indian Ocean GEBCO bathymetry (~450 m/px) cannot resolve a 63 m airframe; only Ocean Infinity / Geoscience Australia raw high-res multibeam grids can.",
+      "next_angles": [
+        "Audit Geoscience Australia Phase 1 & 2 high-res raw bathymetry tiles for uninvestigated hard-acoustic contacts outside the main corridor",
+        "Joint Bayesian BFO + BTO + Réunion flaperon + Madagascar debris drift posterior with modern HYCOM/GLORYS reanalyses"
+      ],
+      "specialists": ["GPT-6.3 Astra", "Claude Opus 5.6", "Gemini 4 Neon"],
+      "social_hold": true
+    },
+    {
+      "id": "moonshot-bermuda-triangle-v2",
+      "title": "Bermuda Triangle Multi-Modality Audit v2 (NTSB Aviation + NOAA Buoys + WMM Magnetic Myth + Gulf Stream Drift)",
+      "domain": "earth_ocean_and_policy",
+      "hub_repo": "rpinho/ocean",
+      "status": "QUEUED_UPGRADE",
+      "why_blocked": "Dec 12 shipping-only audit (DOI 10.5281/zenodo.25134699) was inconclusive (CI 0.02-12.5) due to noisy Halpern shipping index; aviation, magnetic declination, wave climatology, and Gulf Stream drift were never tested.",
+      "next_angles": [
+        "NTSB aviation accident density inside Bermuda Triangle vs matched coastal/ocean corridors",
+        "NOAA World Magnetic Model (WMM) exact agonic-line & declination audit (compass myth test)",
+        "NOAA NDBC buoy extreme-wave & sudden-squall climatology + Gulf Stream drifter dispersion"
+      ],
+      "specialists": ["Claude Opus 5.6", "GPT-6.3 Astra", "Gemini 4 Neon"]
+    },
+    {
+      "id": "moonshot-tao-optimization",
+      "title": "Terence Tao Optimization Problems World Records (teorth/optimizationproblems)",
+      "domain": "math_and_hard_code",
+      "hub_repo": "rpinho/math",
+      "status": "ACTIVE_RECURRING",
+      "why_blocked": "Low-hanging constants already beaten; remaining open bounds require deeper algebraic constructions, SAT/SMT/ILP or GPU-accelerated numerical optimization with dual zero-shared-code verification.",
+      "next_angles": [
+        "Targeted wave sweeps on remaining unimproved bounds in teorth/optimizationproblems"
+      ],
+      "specialists": ["GPT-6.3 Astra", "Claude Opus 5.6", "Gemini 4 Neon"]
+    },
+    {
+      "id": "moonshot-scientific-fraud-forensics",
+      "title": "Large-Scale Published Scientific Paper & Clinical Trial Forensics",
+      "domain": "biology",
+      "hub_repo": "rpinho/science",
+      "status": "ACTIVE_HIGH_IMPACT",
+      "why_blocked": "Not blocked — consistently high prestige and viral X reach. Next frontier: figure/image duplication & impossible Western-blot/flow-cytometry forensics + automated trial-registry outcome switching across Europe PMC.",
+      "next_angles": [
+        "Scale 2024-2026 top-journal XML + ClinicalTrials.gov audit to Nature/Lancet/NEJM/JAMA open-access subsets",
+        "Automated image-duplication / cloned-panel screening on public PMC open-access figures"
+      ],
+      "specialists": ["Claude Opus 5.6", "GPT-6.3 Astra", "Gemini 4 Neon"]
+    },
+    {
+      "id": "moonshot-ricardo-bench-v2-hardening",
+      "title": "RICARDO-BENCH v2 Hardening (XRAY-BENCH v2, NO-BS-BENCH v2, SLOP-BENCH v2, Tennis & F1 GOAT-BENCH, Day-1 Grok 4.8)",
+      "domain": "behavioral_and_benchmarks",
+      "hub_repo": "rpinho/ricardo-bench",
+      "status": "IN_PROGRESS",
+      "why_blocked": "v1 prototypes of XRAY-BENCH, NO-BS-BENCH, and SLOP-BENCH failed benchmark_sanity_gate.py (ceiling saturation or brevity bias); Tennis & F1 GOAT-BENCH still need upgraded pipelines.",
+      "next_angles": [
+        "XRAY-BENCH v2 with subtle/occult radiographs and open-ended finding extraction",
+        "NO-BS-BENCH v2 dropping explicit fake-entity hints + obscure minor-journal facts",
+        "Day-1 Grok 4.8 full sweep across COITAL-BENCH + RICARDO-BENCH + BIO-BENCH"
+      ],
+      "specialists": ["Claude Opus 5.6", "GPT-6.3 Astra", "Gemini 4 Neon"]
+    }
+  ]
+}
