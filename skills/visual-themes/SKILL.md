@@ -1,5 +1,5 @@
 ---
-name: house-style-charts
+name: visual-themes
 description: Named 6-theme visual design catalog and chart production standards (Warm Editorial, Nature Paper, Blueprint Grid, Obsidian Savant, Clean Daylight, IMAX Cinema) for X cards, GitHub/Zenodo figures, websites, and <=30s science videos. Use whenever rendering charts, scorecards, model radars, or video graphics, or when the user selects a visual theme by name.
 ---
 
