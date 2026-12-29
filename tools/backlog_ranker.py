@@ -21,14 +21,17 @@ def compute_x_score(it):
     # Backtested on N=42 Dec 2026 @rpinho_sci X posts (Spearman views +0.586 -> +0.745):
     # X rewards: AI/Science/Sports Twitter TAM (30%) + debate/tribal heat (30%)
     #          + QT Magnet (big-account/lab amplification, 25%) + 0.5s visual hook (15%)
-    x_tam = it.get("x_tam", it["tam"])
-    x_debate = it.get("x_debate", it["dm_shareability"])
+    tam = it.get("tam", 70)
+    dm = it.get("dm_shareability", 70)
+    vis = it.get("visual_05s", 70)
+    x_tam = it.get("x_tam", tam)
+    x_debate = it.get("x_debate", dm)
     qt_magnet = it.get("qt_magnet", round(0.5 * x_debate + 0.5 * it.get("prestige", 70), 1))
     return round(
         0.30 * x_tam
         + 0.30 * x_debate
         + 0.25 * qt_magnet
-        + 0.15 * it["visual_05s"],
+        + 0.15 * vis,
         1,
     )
 
@@ -37,11 +40,14 @@ def compute_ig_reels_score(it):
     # Backtested on N=35 live Zernio IG Reels (Spearman views +0.657 -> +0.740, likes +0.439 -> +0.699):
     # IG Reels rewards <=30s visual-phenomenon cinema (45%) + universal human TAM (30%)
     # + partner/friend DM shareability (25%), minus text-heavy (-10) and non-SFW caption (-6) penalties.
-    visual_cinema = it.get("visual_cinema", it["visual_05s"])
+    tam = it.get("tam", 70)
+    dm = it.get("dm_shareability", 70)
+    vis = it.get("visual_05s", 70)
+    visual_cinema = it.get("visual_cinema", vis)
     base = (
         0.45 * visual_cinema
-        + 0.30 * it.get("ig_tam", it["tam"])
-        + 0.25 * it["dm_shareability"]
+        + 0.30 * it.get("ig_tam", tam)
+        + 0.25 * dm
     )
     pen = (10.0 if it.get("text_heavy", 0) else 0.0) + (0.0 if it.get("sfw_clean", 1) else 6.0)
     return round(max(0.0, min(100.0, base - pen)), 1)
@@ -51,8 +57,9 @@ def compute_tiktok_score(it):
     # Backtested on N=35 live Zernio TikToks (Spearman views +0.080 -> +0.538, likes -0.135 -> +0.251):
     # TikTok rewards pure <=30s visual-phenomenon cinema (65%) + 0.5s scroll-stop (35%),
     # minus strong text-heavy benchmark/audit (-16) and strict SFW (-14) penalties.
-    visual_cinema = it.get("visual_cinema", it["visual_05s"])
-    base = 0.65 * visual_cinema + 0.35 * it["visual_05s"]
+    vis = it.get("visual_05s", 70)
+    visual_cinema = it.get("visual_cinema", vis)
+    base = 0.65 * visual_cinema + 0.35 * vis
     pen = (16.0 if it.get("text_heavy", 0) else 0.0) + (0.0 if it.get("sfw_clean", 1) else 14.0)
     return round(max(0.0, min(100.0, base - pen)), 1)
 
@@ -65,9 +72,9 @@ def compute_ig_tiktok_score(it):
 def compute_overall_virality(it):
     # Canonical TAM x DM-Shareability x 0.5s formula from outreach.md
     return round(
-        0.45 * it["tam"]
-        + 0.35 * it["dm_shareability"]
-        + 0.20 * it["visual_05s"],
+        0.45 * it.get("tam", 70)
+        + 0.35 * it.get("dm_shareability", 70)
+        + 0.20 * it.get("visual_05s", 70),
         1,
     )
 
@@ -151,7 +158,7 @@ def render_md(data, channel="x", ready_only=False):
         window = f"{it.get('best_day', 'TBD')} {it.get('best_time_et', '')}".strip()
         lines.append(
             f"| {i} | **{it['x_score']:.1f}** | **{it['ig_reels_score']:.1f}** | **{it['tiktok_score']:.1f}** | {it['overall_virality']:.1f} | "
-            f"{it.get('reply_guy_fit', 70)} | {it['tam']} | {it.get('prestige', 50)} | `{it.get('ready_to_publish', 'NO')}` | "
+            f"{it.get('reply_guy_fit', 70)} | {it.get('tam', 70)} | {it.get('prestige', 50)} | `{it.get('ready_to_publish', 'NO')}` | "
             f"{it.get('genre', it.get('category', ''))} | {window} | `{it.get('hub_repo', '')}` | `{it.get('repo', '')}` | `{it.get('zenodo_doi', '')}` | "
             f"{it.get('whats_missing', '')} | `{it['id']}` | {it['title']} |"
         )
