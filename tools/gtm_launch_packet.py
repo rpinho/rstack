@@ -134,8 +134,6 @@ def main() -> int:
     ap.add_argument("--video-9x16", help="Path to 9:16 narrated cinema video for IG Reel, IG Story & TikTok via Zernio")
     ap.add_argument("--social-caption-file", help="Optional SFW caption file for IG/TikTok (defaults to --post1-file)")
     ap.add_argument("--social-platforms", default="ig_reel,ig_story,tiktok", help="Zernio platforms (default: ig_reel,ig_story,tiktok)")
-    ap.add_argument("--qt-url", help="Optional viral <36h X URL to Quote-Tweet as part of GTM reply-guy plan")
-    ap.add_argument("--backlink-prefix", default="New follow-up:", help="Short prefix for backward viral-root replies")
     ap.add_argument("--reply-slots", type=int, default=4, help="Planned human-speed reply-guy slots")
     ap.add_argument("--max-crosslinks", type=int, default=1, help="Number of top on-topic roots to cross-link (default 1)")
     ap.add_argument("--execute", action="store_true", help="Actually publish via xurl-sci (requires --approved)")
@@ -192,7 +190,7 @@ def main() -> int:
             "rolling_24h_remaining": rem,
             "planned_slots": allowed_slots,
             "min_gap_minutes": SAFE_GAP_MIN,
-            "quote_tweet_target": args.qt_url,
+            "self_qt_rule": "Embed our own post URL inside reply-guy replies (never QT strangers onto our timeline)",
             "slop_gate": "REQUIRED (xlint.py --reply + xurl-sci SLOP_GUARD: zero dangling media claims, zero em dashes, slop <= 2/10)",
             "enforced_by": "~/.local/bin/xurl-sci (hard 10m gap + 15/24h cap + SLOP_GUARD)",
             "schedule_offsets_min": [i * SAFE_GAP_MIN for i in range(allowed_slots)],
@@ -222,18 +220,18 @@ def main() -> int:
         # Immediately persist Post 1 + Reply 1 to ledger so self-replies are recognized by xurl-sci
         _append_ledger(new_entries)
 
-        # Auto circular cross-links (forward Reply 2 + backward on-topic viral root)
+        # Auto circular cross-links: bare zero-text self-QT cards (forward Reply 2 + backward viral root)
         cross_results = []
         last_self_id = reply1_id
         for target in matches[:args.max_crosslinks]:
             old_id = str(target.get("id"))
             old_url = f"https://x.com/rpinho_sci/status/{old_id}"
             new_url = f"https://x.com/rpinho_sci/status/{post1_id}"
-            fwd_txt = f"Related earlier study: {old_url}"
+            fwd_txt = old_url
             fwd_id = _post_tweet(fwd_txt, reply_to=last_self_id)
             last_self_id = fwd_id
             time.sleep(2)
-            bwd_txt = f"{args.backlink_prefix} {args.topic}: {new_url}"
+            bwd_txt = new_url
             bwd_id = _post_tweet(bwd_txt, reply_to=old_id)
             cross_results.append({"old_root": old_id, "forward_reply_id": fwd_id, "backward_reply_id": bwd_id})
             new_entries.extend([
