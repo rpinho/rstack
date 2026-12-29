@@ -1,0 +1,119 @@
+{
+  "schema_version": "1.0",
+  "updated_at": "2026-12-28",
+  "watermark": {
+    "text": "@rpinho_sci",
+    "png_16x9_position": "bottom-right",
+    "reel_9x16_position": "top-right-safe"
+  },
+  "x_mobile_rules": {
+    "post1_reply1_aspect": "4:3 or 4:5 (avoid wide 16:9 multi-panel plots in X replies because X mobile serves 680px name=small thumbnails)",
+    "max_panels_per_x_image": 2,
+    "min_body_font_pt_at_1200w": 18,
+    "lossless_png_quantization": "256-color indexed PNG (ffmpeg palettegen/paletteuse dither=none), gate png_bytes < 0.50 * sips_Q85_JPG_bytes"
+  },
+  "themes": {
+    "warm_editorial": {
+      "aliases": ["Warm Editorial", "NYT", "Economist", "Scorecard"],
+      "use_for": "X Post 1 scorecards, policy/science audits, plain-English WORKS vs FAILS cards, editorial 9:16 Reels",
+      "background": "#FAFAF7",
+      "surface": "#FFFFFF",
+      "border": "#E2E8F0",
+      "ink_primary": "#0F172A",
+      "ink_secondary": "#475569",
+      "ink_muted": "#64748B",
+      "accent_positive": "#15803D",
+      "accent_negative": "#B91C1C",
+      "accent_highlight": "#1D4ED8",
+      "accent_warning": "#B45309",
+      "typography": {
+        "display": "Inter / Helvetica Neue Bold",
+        "body": "Inter / Helvetica Neue Regular",
+        "mono": "JetBrains Mono / SF Mono"
+      }
+    },
+    "nature_paper": {
+      "aliases": ["Nature Paper", "Nature", "Academic", "Publication"],
+      "use_for": "Multi-panel README/Zenodo figures, Cartesian heatmaps, confidence-interval bar charts, statistical breakdowns",
+      "background": "#FFFFFF",
+      "surface": "#F8FAFC",
+      "border": "#CBD5E1",
+      "ink_primary": "#111827",
+      "ink_secondary": "#374151",
+      "ink_muted": "#6B7280",
+      "palette_colorblind_safe": ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"],
+      "typography": {
+        "display": "DejaVu Sans / Arial Bold",
+        "body": "DejaVu Sans / Arial Regular",
+        "mono": "DejaVu Sans Mono"
+      }
+    },
+    "blueprint_grid": {
+      "aliases": ["Blueprint Grid", "Science-Bench", "Engineering Blueprint"],
+      "use_for": "Benchmark architecture diagrams, technical telemetry cards, forensic pipeline explainers",
+      "background": "#0B1B34",
+      "surface": "#112445",
+      "grid_line": "#1E3A5F",
+      "border": "#2B4C7E",
+      "ink_primary": "#F8FAFC",
+      "ink_secondary": "#CBD5E1",
+      "ink_muted": "#94A3B8",
+      "accent_cyan": "#38BDF8",
+      "accent_amber": "#F59E0B",
+      "accent_emerald": "#10B981",
+      "typography": {
+        "display": "Space Grotesk / Inter Bold",
+        "body": "Inter Regular",
+        "mono": "JetBrains Mono / SF Mono"
+      }
+    },
+    "obsidian_savant": {
+      "aliases": ["Obsidian Savant", "RICARDO-BENCH Dark", "Statcast Dark"],
+      "use_for": "Model radar cards, FIFA 6-spoke hexagons, Baseball Savant 0-99 percentile bars, dark-mode interactive benchmark sites",
+      "background": "#070B14",
+      "surface": "#0F172A",
+      "border": "#1E293B",
+      "ink_primary": "#F8FAFC",
+      "ink_secondary": "#CBD5E1",
+      "ink_muted": "#94A3B8",
+      "lab_colors_ref": "config/lab_brands.json",
+      "typography": {
+        "display": "Newsreader / Instrument Serif + Inter Bold",
+        "body": "Inter Regular",
+        "mono": "JetBrains Mono / SF Mono"
+      }
+    },
+    "clean_daylight": {
+      "aliases": ["Clean Daylight", "RICARDO-BENCH Light", "Statcast Light"],
+      "use_for": "Light-mode interactive benchmark sites, printable model cards, daylight radar comparisons",
+      "background": "#F8FAFC",
+      "surface": "#FFFFFF",
+      "border": "#E2E8F0",
+      "ink_primary": "#0F172A",
+      "ink_secondary": "#334155",
+      "ink_muted": "#64748B",
+      "lab_colors_ref": "config/lab_brands.json",
+      "typography": {
+        "display": "Newsreader / Instrument Serif + Inter Bold",
+        "body": "Inter Regular",
+        "mono": "JetBrains Mono / SF Mono"
+      }
+    },
+    "imax_cinema": {
+      "aliases": ["IMAX Cinema", "Space Cinema", "Nolan"],
+      "use_for": "Physics & astronomy ray-traced animations, black holes, rogue waves, seismic/orbital 3D telemetry videos (flips to warm_editorial on final scorecard beat)",
+      "background": "#000000",
+      "surface": "#050810",
+      "border": "#1E293B",
+      "ink_primary": "#F8FAFC",
+      "ink_secondary": "#CBD5E1",
+      "ink_muted": "#94A3B8",
+      "tonal_flip_endcard": "warm_editorial",
+      "typography": {
+        "display": "Inter Bold / Tight Tracking",
+        "body": "Inter Medium",
+        "mono": "JetBrains Mono"
+      }
+    }
+  }
+}
