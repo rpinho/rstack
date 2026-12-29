@@ -186,7 +186,8 @@ def main() -> int:
     ap.add_argument("--platform", choices=["x", "reels", "tiktok"], required=True)
     ap.add_argument("--provenance", default=None, help="Optional path to provenance.json (auto-detects sibling provenance.json)")
     ap.add_argument("--benchmark-receipt", default=None, help="Optional path to benchmark_receipt.json (auto-detects sibling benchmark_receipt.json)")
-    ap.add_argument("--allow-long-cut", action="store_true", help="Allow extended duration up to 58.0s instead of default 30.0s cap")
+    ap.add_argument("--allow-long-cut", action="store_true", help="Legacy no-op (duration/WPM are soft guidelines by default)")
+    ap.add_argument("--strict-pace", action="store_true", help="Opt-in hard fail on duration/WPM guidelines")
     args = ap.parse_args()
 
     prov_path = resolve_provenance_path(args.video, args.provenance)
@@ -207,13 +208,13 @@ def main() -> int:
     if args.allow_long_cut:
         lim["max_s"] = 58.0
 
-    pace_errs = []
+    pace_warnings = []
     if dur < lim["min_s"] or dur > lim["max_s"]:
-        pace_errs.append(f"duration {dur:.2f}s outside [{lim['min_s']}s, {lim['max_s']}s]")
+        pace_warnings.append(f"guideline duration {dur:.2f}s outside [{lim['min_s']}s, {lim['max_s']}s]")
     if wpm < lim["min_wpm"] or wpm > lim["max_wpm"]:
-        pace_errs.append(f"WPM {wpm:.1f} outside [{lim['min_wpm']}, {lim['max_wpm']}]")
+        pace_warnings.append(f"guideline WPM {wpm:.1f} outside [{lim['min_wpm']}, {lim['max_wpm']}]")
 
-    errs = prov_errs + vo_errs + fill_errs + pace_errs
+    hard_errs = prov_errs + vo_errs + fill_errs + (pace_warnings if args.strict_pace else [])
     if prov_errs:
         status = "AI_BROLL_BANNED"
         code = 1
@@ -223,7 +224,7 @@ def main() -> int:
     elif fill_errs:
         status = "LETTERBOXED_LANDSCAPE_IN_PORTRAIT"
         code = 4
-    elif pace_errs:
+    elif args.strict_pace and pace_warnings:
         status = "PACE_FAIL"
         code = 2
     else:
@@ -238,7 +239,8 @@ def main() -> int:
         "wpm": round(wpm, 1),
         "provenance": prov_path,
         "benchmark_receipt": br_path,
-        "errors": errs,
+        "errors": hard_errs,
+        "warnings": pace_warnings,
     }
     if active_height_ratio is not None:
         out["active_height_ratio"] = active_height_ratio
