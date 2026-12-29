@@ -6,9 +6,9 @@ import time
 from pathlib import Path
 
 STATE_DIR = Path.home() / "dev" / "ai-research-tools" / "state"
-INDEX_MD = STATE_DIR / "MASTER_INDEX.md"
-STATE_MD = STATE_DIR / "STATE.md"
-LOG_MD = STATE_DIR / "LOG.md"
+INDEX_MD = STATE_DIR / "index.md"
+STATE_MD = STATE_DIR / "state.md"
+LOG_MD = STATE_DIR / "log.md"
 
 
 def cmd_show(_args) -> int:
