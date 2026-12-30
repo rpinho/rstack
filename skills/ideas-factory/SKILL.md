@@ -14,7 +14,7 @@ Built on the 6-stage Universal Factory Chassis (`tools/factory_core.py`). Conver
 - **Community registries (`state/community_registries.md`):** open tracks on PublicPaper, Skydex, Earthdex, Pastdex, and Tao Optimization Problems.
 - **Historical engagement prior (`state/rpinho_sci_published_ledger.json` + `state/BACKTEST_TAM_MODEL_1227.md`):** empirical category medians (Universal Benchmarks > Space Discovery > Earth/History > Science Audits > Sports/AI-Science > Holiday/Niche).
 
-## 2. Domain Line (`tools/assembly_line.py --stage ideas`)
+## 2. Domain Line (`tools/assembly_line.py --status` + `eval_factory.py --item`)
 Run deterministic topic-triage rules before spending compute on a lane, because compute spent on paywalled, non-falsifiable, or low-TAM topics cannot be recovered downstream:
 1. **Primary-Data Gate:** Confirm an open, downloadable primary archive exists (FITS/HDF5/JATS XML/CSV/TAP/API). Secondary-blog rumors and paywalled abstracts fail reproducibility at Stage 1.
 2. **Falsifiability & 1-Sentence Method Gate:** State the core test in 1 sentence with 1 concrete KPI and a negative control so blind referees can verify it cleanly.
@@ -26,10 +26,11 @@ Calibrated against real historical breakout hits (Gaia DR4 5-star system `236K` 
 
 ```bash
 python3 skills/ideas-factory/scripts/eval_factory.py
+python3 skills/ideas-factory/scripts/eval_factory.py --item candidate.json
 ```
 
 ## 4. Universal QA Gate
-- Run `python3 tools/assembly_line.py --stage ideas` to verify ranked output against live ledger weights.
+- Run `python3 tools/assembly_line.py --status` to verify ranked queue state against live ledger weights.
 - Confirm no candidate IDs collide with `state/publish_backlog.json`.
 - Run `egress-gate scan` before committing any public backlog or skill updates.
 

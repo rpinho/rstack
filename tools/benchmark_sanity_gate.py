@@ -32,7 +32,10 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import math
+import re
 import sys
+import unicodedata
 from pathlib import Path
 
 WEAK_CANARY_TOKENS = (
@@ -62,9 +65,16 @@ FAMILY_ORDER_CHECKS = [
 ]
 
 
+def _norm_model_name(name: str) -> str:
+    s = unicodedata.normalize("NFKC", str(name or ""))
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Cf")
+    s = re.sub(r"[-_/]+", " ", s.lower())
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def is_weak_canary(name: str) -> bool:
-    low = name.lower()
-    return any(tok in low for tok in WEAK_CANARY_TOKENS)
+    low = _norm_model_name(name)
+    return any(_norm_model_name(tok) in low for tok in WEAK_CANARY_TOKENS)
 
 
 def extract_rows(data, score_key: str | None) -> list[tuple[str, float]]:
@@ -140,9 +150,30 @@ def audit_rows(rows: list[tuple[str, float]]) -> tuple[list[str], list[str]]:
         failures.append(f"TOO_FEW_MODELS: only {len(rows)} models (need >= 10)")
         return failures, warnings
 
-    top1_m, top1_s = rows[0]
-    top2_m, top2_s = rows[1]
-    top10_m, top10_s = rows[9]
+    # Validate finite scores in [0, 100] and unique normalized model names
+    seen_models: set[str] = set()
+    clean_rows: list[tuple[str, float]] = []
+    for m, s in rows:
+        nm = _norm_model_name(m)
+        if not nm:
+            failures.append("EMPTY_MODEL_NAME: blank model entry in leaderboard")
+            continue
+        if nm in seen_models:
+            failures.append(f"DUPLICATE_MODEL: '{m}' appears multiple times")
+        seen_models.add(nm)
+        if isinstance(s, bool) or not isinstance(s, (int, float)) or not math.isfinite(s) or s < 0.0 or s > 100.0:
+            failures.append(f"INVALID_SCORE: {m} has non-finite or out-of-range score {s!r}")
+            continue
+        clean_rows.append((str(m), float(s)))
+
+    if len(clean_rows) < 10:
+        failures.append(f"TOO_FEW_VALID_MODELS: only {len(clean_rows)} valid models (need >= 10)")
+        return failures, warnings
+
+    clean_rows.sort(key=lambda x: x[1], reverse=True)
+    top1_m, top1_s = clean_rows[0]
+    top2_m, top2_s = clean_rows[1]
+    top10_m, top10_s = clean_rows[9]
 
     if top1_s >= 92.0:
         failures.append(f"CEILING_SATURATION: #1 {top1_m} = {top1_s:.2f}% >= 92.0%")
@@ -155,15 +186,17 @@ def audit_rows(rows: list[tuple[str, float]]) -> tuple[list[str], list[str]]:
     if gap12 < 0.5:
         failures.append(f"NOISE_TIE_TOP2: #1 {top1_m} ({top1_s:.2f}%) - #2 {top2_m} ({top2_s:.2f}%) = {gap12:.2f} pts < 0.5 pts")
 
-    for rank, (m, s) in enumerate(rows[:10], start=1):
+    for rank, (m, s) in enumerate(clean_rows[:10], start=1):
         if is_weak_canary(m):
             failures.append(f"WEAK_CANARY_IN_TOP10: #{rank} {m} ({s:.2f}%)")
 
-    # Within-family generational / tier inversions
-    score_map = {m.lower(): (m, s) for m, s in rows}
+    # Within-family generational / tier inversions (normalized to catch API-style hyphens)
+    score_map = {_norm_model_name(m): (m, s) for m, s in clean_rows}
     for weaker_tok, stronger_tok, label in FAMILY_ORDER_CHECKS:
-        w_hits = [v for k, v in score_map.items() if weaker_tok in k]
-        s_hits = [v for k, v in score_map.items() if stronger_tok in k]
+        wt = _norm_model_name(weaker_tok)
+        st = _norm_model_name(stronger_tok)
+        w_hits = [v for k, v in score_map.items() if wt in k]
+        s_hits = [v for k, v in score_map.items() if st in k]
         for wm, ws in w_hits:
             for sm, ss in s_hits:
                 if wm != sm and ws > ss:
@@ -234,7 +267,32 @@ def audit_judge_script(script_path: Path) -> tuple[list[str], list[str]]:
     warnings: list[str] = []
 
     source = script_path.read_text(encoding="utf-8")
-    tree = ast.parse(source, filename=str(script_path))
+    try:
+        tree = ast.parse(source, filename=str(script_path))
+    except SyntaxError as exc:
+        failures.append(f"SYNTAX_ERROR: judge script failed to parse: {exc}")
+        return failures, warnings
+
+    # Collect simple numeric constant assignments (e.g. N = 1500) to catch indirect slicing resp[:N]
+    const_nums: dict[str, float] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            val = _extract_number(node.value)
+            if val is not None:
+                const_nums[node.targets[0].id] = val
+
+    def _resolve_num(n: ast.AST | None) -> float | None:
+        if n is None:
+            return None
+        direct = _extract_number(n)
+        if direct is not None:
+            return direct
+        if isinstance(n, ast.Name) and n.id in const_nums:
+            return const_nums[n.id]
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub):
+            inner = _resolve_num(n.operand)
+            return -inner if inner is not None else None
+        return None
 
     for node in ast.walk(tree):
         # 1a. Truncation helper definitions: def trunc(...) / def truncate*(...)
@@ -277,17 +335,21 @@ def audit_judge_script(script_path: Path) -> tuple[list[str], list[str]]:
                             f"with |bound| < 12 (require centered +-15 or wider)"
                         )
 
-        # 1c. Response/transcript slicing: resp[:N], response[:N], text[:N] where N < 4000
+        # 1c. Response/transcript slicing: resp[:N], resp[:CONST], or resp[-N:] where |N| < 4000
         elif isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Slice):
-            if node.slice.upper is not None:
-                upper = _extract_number(node.slice.upper)
-                lower = _extract_number(node.slice.lower) if node.slice.lower is not None else 0.0
+            if _target_looks_like_response(node.value):
+                upper = _resolve_num(node.slice.upper)
+                lower = _resolve_num(node.slice.lower) if node.slice.lower is not None else 0.0
                 if upper is not None and lower is not None and lower == 0.0 and 0 < upper < 4000:
-                    if _target_looks_like_response(node.value):
-                        failures.append(
-                            f"TRUNCATION_BIAS_DETECTED: line {node.lineno} slices `{ast.unparse(node)}` "
-                            f"to {int(upper)} < 4000 chars"
-                        )
+                    failures.append(
+                        f"TRUNCATION_BIAS_DETECTED: line {node.lineno} slices `{ast.unparse(node)}` "
+                        f"to {int(upper)} < 4000 chars"
+                    )
+                elif node.slice.upper is None and lower is not None and -4000 < lower < 0:
+                    failures.append(
+                        f"TRUNCATION_BIAS_DETECTED: line {node.lineno} tail-slices `{ast.unparse(node)}` "
+                        f"to {int(abs(lower))} < 4000 chars"
+                    )
 
         # 2a. Assignment to bounds variable: bounds = [(-6.0, 6.0)] * n
         elif isinstance(node, ast.Assign):

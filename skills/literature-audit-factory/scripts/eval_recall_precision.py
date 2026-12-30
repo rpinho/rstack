@@ -57,21 +57,25 @@ DETECTOR_FAMILY = {
 
 
 def infer_expected_family(expected_errors: list[str]) -> set[str]:
-    blob = " ".join(expected_errors).lower()
     fams = set()
-    if re.search(r"\b(?:cis?|or_ci|impossible_ci|ci_outside|ci_inverted|hazard ratio|confidence interval)\b", blob):
+    for err in expected_errors:
+        tok = str(err).strip().upper()
+        if tok in DETECTOR_FAMILY:
+            fams.add(DETECTOR_FAMILY[tok])
+    blob = " ".join(str(x) for x in expected_errors).lower()
+    if re.search(r"\b(?:cis?|or_ci|impossible_ci|ci_outside|ci_inverted|ci_negative_ratio|hazard ratio|confidence interval)\b", blob):
         fams.add("CI")
-    if re.search(r"\b(?:statcheck|statcheck_mismatch|statcheck_decision_error|f-statistic|t-statistic|z_reported)\b", blob):
+    if re.search(r"\b(?:statcheck|statcheck_mismatch|statcheck_decision_error|impossible_stat|f-statistic|t-statistic|z_reported)\b", blob):
         fams.add("STATCHECK")
-    if re.search(r"\b(?:table_sum|table_sum_impossibility|table_impossibility|table_pct_mismatch|percentage|subgroup|denominator|pct_gt_100|sex_sum|sex_sum_exceeds_n|sex_n_sum|sex_pct)\b", blob):
+    if re.search(r"\b(?:table_sum|table_sum_impossibility|table_impossibility|table_pct_mismatch|percentage|subgroup|denominator|pct_gt_100|sex_sum|sex_sum_exceeds_n|sex_n_sum|sex_pct|arm_sum_mismatch)\b", blob):
         fams.add("TABLE_ARITH")
-    if re.search(r"\b(?:anova|table_anova_flip|mean_sd|table_mean_sd_flip|2x2|table_2x2_flip)\b", blob):
+    if re.search(r"\b(?:anova|table_anova_flip|mean_sd|table_mean_sd_flip|2x2|table_2x2_flip|inline_2x2_flip)\b", blob):
         fams.add("TABLE_FLIP")
-    if re.search(r"\bgrim\b", blob):
+    if re.search(r"\bgrim(?:_incompatible)?\b", blob):
         fams.add("GRIM")
     if re.search(r"\bduplicat", blob):
         fams.add("DUPLICATION")
-    if re.search(r"\bcarlisle\b", blob):
+    if re.search(r"\bcarlisle(?:_baseline)?\b", blob):
         fams.add("CARLISLE")
     return fams
 
@@ -83,6 +87,7 @@ def run_manifest(manifest_path: Path, enable_carlisle: bool = False) -> dict:
     strict_fn_list = []
     fns = []
     fps = []
+    scan_errors = []
     by_audit: dict[str, Counter] = {}
     detector_hits: Counter = Counter()
 
@@ -91,6 +96,14 @@ def run_manifest(manifest_path: Path, enable_carlisle: bool = False) -> dict:
         if label not in ("positive", "negative"):
             raise ValueError(f"Invalid label {label!r} for {item.get('pmcid')}; expected 'positive' or 'negative'")
         res = screen_paper.scan_file(Path(item["xml_path"]), enable_carlisle=enable_carlisle)
+        if res.get("error") or res.get("status") in ("ERROR", "UNSUPPORTED"):
+            scan_errors.append({
+                "pmcid": item.get("pmcid"),
+                "label": label,
+                "status": res.get("status", "ERROR"),
+                "error": res.get("error", "unknown scan error"),
+            })
+            continue
         flagged = res["n_flags"] > 0
         fams_hit = {DETECTOR_FAMILY.get(d, d) for d in res["detectors"]}
         audit = item.get("source_audit", "unknown")
@@ -103,7 +116,7 @@ def run_manifest(manifest_path: Path, enable_carlisle: bool = False) -> dict:
             if flagged:
                 tp += 1
                 by_audit[audit]["tp"] += 1
-                if exp_fams and (exp_fams & fams_hit):
+                if exp_fams and exp_fams.issubset(fams_hit):
                     strict_tp += 1
                 else:
                     strict_fn_list.append({
@@ -142,6 +155,8 @@ def run_manifest(manifest_path: Path, enable_carlisle: bool = False) -> dict:
     strict_rec = strict_tp / n_pos if n_pos else 0.0
     return {
         "n_total": len(items),
+        "n_evaluated": tp + fp + fn + tn,
+        "n_scan_errors": len(scan_errors),
         "n_positive": n_pos,
         "n_negative": fp + tn,
         "tp": tp,
@@ -155,6 +170,7 @@ def run_manifest(manifest_path: Path, enable_carlisle: bool = False) -> dict:
         "strict_family_recall": round(strict_rec, 4),
         "by_audit": {k: dict(v) for k, v in by_audit.items()},
         "detector_hits_on_positives": dict(detector_hits),
+        "scan_errors": scan_errors,
         "false_positives": fps,
         "false_negatives": fns,
         "strict_family_mismatches": strict_fn_list,
@@ -265,6 +281,10 @@ def main() -> int:
         print(f"Precision={out['precision']*100:.1f}%  Recall={out['recall']*100:.1f}%  F1={out.get('f1', 0)*100:.1f}%")
         if "strict_family_recall" in out:
             print(f"Strict Family-Matched Recall={out['strict_family_recall']*100:.1f}% ({out['strict_family_tp']}/{out['n_positive']})")
+        if out.get("scan_errors"):
+            print(f"\nScan Errors ({len(out['scan_errors'])}):")
+            for x in out["scan_errors"]:
+                print(f"  {x['pmcid']} [{x['status']}]: {x['error']}")
         if out.get("false_positives"):
             print(f"\nFalse Positives ({len(out['false_positives'])}):")
             for x in out["false_positives"]:
@@ -272,12 +292,16 @@ def main() -> int:
         if out.get("false_negatives"):
             print(f"\nFalse Negatives ({len(out['false_negatives'])}):")
             for x in out["false_negatives"]:
-                print(f"  {x['pmcid']} [{x['source_audit']}] exp={x['expected_families']}: {x['expected_errors'][0][:95]}")
+                desc = (x.get("expected_errors") or ["(no description)"])[0][:95]
+                print(f"  {x['pmcid']} [{x['source_audit']}] exp={x['expected_families']}: {desc}")
         if out.get("strict_family_mismatches"):
             print(f"\nStrict Family Mismatches ({len(out['strict_family_mismatches'])}):")
             for x in out["strict_family_mismatches"]:
-                print(f"  {x['pmcid']} [{x['source_audit']}] exp={x['expected_families']} got={x['got_detectors']}: {x['expected_errors'][0][:85]}")
+                desc = (x.get("expected_errors") or ["(no description)"])[0][:85]
+                print(f"  {x['pmcid']} [{x['source_audit']}] exp={x['expected_families']} got={x['got_detectors']}: {desc}")
     if args.self_test and (out["fn"] > 0 or out["fp"] > 0):
+        return 1
+    if args.manifest and (out.get("n_scan_errors", 0) > 0 or out.get("n_evaluated", 0) == 0):
         return 1
     return 0
 

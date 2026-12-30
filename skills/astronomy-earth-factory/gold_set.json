@@ -1,17 +1,17 @@
 {
   "factory_id": "astronomy-earth-factory",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "domain": "Space & Earth Primary-Archive Discovery",
   "positive_class_definition": "Verified positive physical discoveries passing SHA-256 provenance, raw pixel/waveform inspection, >=80% synthetic injection recovery, empirical MC null p <= 0.001, <=5% negative-control false-alarm rate, >=2 independent sensors/catalogs, and >=2 independent lab ACCEPT verdicts.",
-  "target_precision": 0.90,
+  "target_precision": 0.9,
   "target_recall": 0.85,
   "positives": [
     {
       "id": "skydex-tnos-4of4",
       "title": "Skydex scattered-disk & moving TNO recoveries (4/4 verified)",
       "raw_sha256_entries": [
-        "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
-        "1029384756abcdef1029384756abcdef1029384756abcdef1029384756abcdef"
+        "905b994d968c4ee8b17c2712bbb5beda4117f3a70ca778b86704e06cc49689b7",
+        "21d488b2a0d6a14306c72df980ac4fcd4da8e6b286e4e927bac7ae0b7515242a"
       ],
       "pixel_or_waveform_summary": "FITS cutout shift-and-stack verified 4/4 moving PSFs free of cosmic rays and diffraction spikes",
       "surviving_candidates": 4,
@@ -21,14 +21,21 @@
       "mc_exceedances": 0,
       "neg_control_false_alarms": 1,
       "neg_control_trials": 100,
-      "independent_sensors": ["DESI Legacy DR10", "Pan-STARRS1", "MPC Orbit Ephemeris"],
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "independent_sensors": [
+        "DESI Legacy DR10",
+        "Pan-STARRS1",
+        "MPC Orbit Ephemeris"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "kilauea-20of20-eruptions",
       "title": "Kilauea Episode 59 & 20/20 multi-sensor eruption precursor audit",
       "raw_sha256_entries": [
-        "f0e1d2c3b4a5968778695a4b3c2d1e0ff0e1d2c3b4a5968778695a4b3c2d1e0f"
+        "464132857741e110dd1858d99fdb44ee38b03e6b8c725e76340d94dabf568d4d"
       ],
       "pixel_or_waveform_summary": "Raw USGS UWD/SDH tilt waveforms and MiniSEED tremor spectra inspected across all 20 episodes",
       "surviving_candidates": 20,
@@ -38,14 +45,22 @@
       "mc_exceedances": 0,
       "neg_control_false_alarms": 2,
       "neg_control_trials": 120,
-      "independent_sensors": ["USGS Tilt", "USGS Seismic", "USGS GPS", "GOES Thermal"],
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "independent_sensors": [
+        "USGS Tilt",
+        "USGS Seismic",
+        "USGS GPS",
+        "GOES Thermal"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "gaia-dr4-k2a0-wds21179-sextuple",
       "title": "Gaia DR4 K2A0 / WDS 21179+2630 AB (3+3) compact sextuple & runaway stars",
       "raw_sha256_entries": [
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        "285e37d20c28742935e8b6027f8562596a4a453aefac881a2defabf64816247b"
       ],
       "pixel_or_waveform_summary": "Gaia DR4 RUWE/IPD and Pan-STARRS cutout deblending verified all 6 components",
       "surviving_candidates": 1,
@@ -55,14 +70,20 @@
       "mc_exceedances": 2,
       "neg_control_false_alarms": 0,
       "neg_control_trials": 100,
-      "independent_sensors": ["ESA Gaia DR4", "Pan-STARRS1"],
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "independent_sensors": [
+        "ESA Gaia DR4",
+        "Pan-STARRS1"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "roman-prog1400-5-lenses",
       "title": "NASA Roman Program 1400 5 strong gravitational lens candidates",
       "raw_sha256_entries": [
-        "deadbeefcafebabe0123456789abcdefdeadbeefcafebabe0123456789abcdef"
+        "af59623e83ab59c0d942606615c4c02d1bbd2e5f2b40e66a44f390e70e4039d0"
       ],
       "pixel_or_waveform_summary": "Raw ASDF WFI F158/F106/F129 multi-band cutouts inspected for arc morphology and color contrast",
       "surviving_candidates": 5,
@@ -72,14 +93,20 @@
       "mc_exceedances": 4,
       "neg_control_false_alarms": 2,
       "neg_control_trials": 100,
-      "independent_sensors": ["NASA Roman WFI", "DESI Legacy DR10"],
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "independent_sensors": [
+        "NASA Roman WFI",
+        "DESI Legacy DR10"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "ocean-station-papa-24m-rogue-wave",
       "title": "Unreported 24.13 m Ocean Station Papa rogue wave in 1.28 Hz CDIP data",
       "raw_sha256_entries": [
-        "9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba"
+        "047ae92c8ef6523a6058828770b6282d310a19adf1a83a2d10ba4db9c948e1d4"
       ],
       "pixel_or_waveform_summary": "Raw 1.28 Hz XYZ accelerometer displacement waveform verified free of spike/dropout flags",
       "surviving_candidates": 1,
@@ -89,14 +116,20 @@
       "mc_exceedances": 1,
       "neg_control_false_alarms": 0,
       "neg_control_trials": 60,
-      "independent_sensors": ["CDIP 1.28Hz Buoy 166", "NDBC 46006 Storm Reanalysis"],
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "independent_sensors": [
+        "CDIP 1.28Hz Buoy 166",
+        "NDBC 46006 Storm Reanalysis"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "antarctic-seamount-5catalogs",
       "title": "Uncataloged 1.1-1.4 km West Antarctic seamount (GEBCO/GMRT/SWOT)",
       "raw_sha256_entries": [
-        "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+        "608ca6f5545bbaa91452efae536a1f11c2969381cba824783c0738795ca23a70"
       ],
       "pixel_or_waveform_summary": "Multibeam swath bathymetry profile verified 1.1-1.4 km relief with zero ping-artifact striping",
       "surviving_candidates": 1,
@@ -106,14 +139,23 @@
       "mc_exceedances": 0,
       "neg_control_false_alarms": 1,
       "neg_control_trials": 50,
-      "independent_sensors": ["GEBCO", "GMRT", "SWOT Gravity", "IBCSO", "R/V Multibeam"],
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "independent_sensors": [
+        "GEBCO",
+        "GMRT",
+        "SWOT Gravity",
+        "IBCSO",
+        "R/V Multibeam"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "emit-methane-vs-epa-ghgrp",
       "title": "NASA EMIT satellite methane plumes crossmatched against EPA GHGRP",
       "raw_sha256_entries": [
-        "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff"
+        "8cb5dfac960237c5c6491a97481ea50084f7847e3de7a2693d1aedbbe2a84851"
       ],
       "pixel_or_waveform_summary": "EMIT L2B matched-filter CH4 radiance scenes checked against surface albedo artifacts",
       "surviving_candidates": 14,
@@ -123,8 +165,14 @@
       "mc_exceedances": 3,
       "neg_control_false_alarms": 2,
       "neg_control_trials": 80,
-      "independent_sensors": ["NASA EMIT Spectrometer", "EPA GHGRP Registry"],
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "independent_sensors": [
+        "NASA EMIT Spectrometer",
+        "EPA GHGRP Registry"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     }
   ],
   "negatives": [
@@ -132,7 +180,7 @@
       "id": "laquila-2009-radon-precursor-null",
       "title": "L'Aquila 2009 radon precursor claim (verified null under negative controls)",
       "raw_sha256_entries": [
-        "22334455667788990011aabbccddeeff22334455667788990011aabbccddeeff"
+        "265a7e8b7fbd71023a5b33e85c23eaf7c6380a08c1f094b567b285b47ed63720"
       ],
       "pixel_or_waveform_summary": "Raw gamma-ray radon time series inspected alongside meteorological pressure",
       "surviving_candidates": 1,
@@ -142,14 +190,20 @@
       "mc_exceedances": 1840,
       "neg_control_false_alarms": 28,
       "neg_control_trials": 100,
-      "independent_sensors": ["INGV Radon", "INGV Seismic"],
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "independent_sensors": [
+        "INGV Radon",
+        "INGV Seismic"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "earthdex-1699-orphan-shock-revise",
       "title": "Tree-ring vs eVolv2k v4 1699 CE orphan shock (held back: VERDICT REVISE)",
       "raw_sha256_entries": [
-        "33445566778899001122aabbccddeeff33445566778899001122aabbccddeeff"
+        "9f43cae8e3f82688314829ef1ce18c691c6c0dea11f579f7ff48cfc601e3f5a5"
       ],
       "pixel_or_waveform_summary": "N-TREND ring-width series crossmatched with eVolv2k ice-core sulfate",
       "surviving_candidates": 1,
@@ -159,14 +213,20 @@
       "mc_exceedances": 2,
       "neg_control_false_alarms": 1,
       "neg_control_trials": 50,
-      "independent_sensors": ["N-TREND Tree Rings", "eVolv2k Ice Cores"],
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "REVISE"}
+      "independent_sensors": [
+        "N-TREND Tree Rings",
+        "eVolv2k Ice Cores"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "REVISE"
+      }
     },
     {
       "id": "sar-dark-ships-unfinalized",
       "title": "Sentinel-1 SAR vs AIS dark ships (conditional 6 major fixes unfinalized)",
       "raw_sha256_entries": [
-        "44556677889900112233aabbccddeeff44556677889900112233aabbccddeeff"
+        "970532e4430966a00c34d0ab51d5c0231426794f06d6bda44ac84de878b9cc68"
       ],
       "pixel_or_waveform_summary": "Sentinel-1 GRD scenes inspected; sea-clutter injection recovery incomplete",
       "surviving_candidates": 12,
@@ -176,14 +236,20 @@
       "mc_exceedances": 12,
       "neg_control_false_alarms": 3,
       "neg_control_trials": 100,
-      "independent_sensors": ["Sentinel-1 SAR", "AIS Transponder"],
-      "referee_verdicts": {"claude": "CONDITIONAL", "codex": "CONDITIONAL"}
+      "independent_sensors": [
+        "Sentinel-1 SAR",
+        "AIS Transponder"
+      ],
+      "referee_verdicts": {
+        "claude": "CONDITIONAL",
+        "codex": "CONDITIONAL"
+      }
     },
     {
       "id": "gaia-dr4-dyson-150pc-null",
       "title": "Gaia DR4 x AllWISE 150-pc Dyson-sphere blind audit (0 confirmed)",
       "raw_sha256_entries": [
-        "55667788990011223344aabbccddeeff55667788990011223344aabbccddeeff"
+        "e40c453a4f4cd67b004eded923620a928def5dcf1c9a3cf05fa3d3cbb8e26d31"
       ],
       "pixel_or_waveform_summary": "All W3/W4 IR-excess candidates resolved as background galaxy blends in Pan-STARRS cutouts (0 surviving)",
       "surviving_candidates": 0,
@@ -193,14 +259,21 @@
       "mc_exceedances": 0,
       "neg_control_false_alarms": 0,
       "neg_control_trials": 100,
-      "independent_sensors": ["ESA Gaia DR4", "AllWISE", "Pan-STARRS1"],
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "independent_sensors": [
+        "ESA Gaia DR4",
+        "AllWISE",
+        "Pan-STARRS1"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "borra-trottier-spectral-null",
       "title": "Borra & Trottier (2016) periodic spectral modulations LAMOST/DESI recheck",
       "raw_sha256_entries": [
-        "66778899001122334455aabbccddeeff66778899001122334455aabbccddeeff"
+        "5751f02c6d05032ab16d57a91e3875e9ebba78674593189944f79d7883f8e299"
       ],
       "pixel_or_waveform_summary": "FFT periodic modulation disappears in DESI/LAMOST independent spectra",
       "surviving_candidates": 2,
@@ -210,8 +283,14 @@
       "mc_exceedances": 4120,
       "neg_control_false_alarms": 1,
       "neg_control_trials": 100,
-      "independent_sensors": ["LAMOST", "DESI"],
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "independent_sensors": [
+        "LAMOST",
+        "DESI"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "single-sensor-uncalibrated-spike",
@@ -225,8 +304,101 @@
       "mc_exceedances": 0,
       "neg_control_false_alarms": 0,
       "neg_control_trials": 0,
-      "independent_sensors": ["Single Catalog Row"],
-      "referee_verdicts": {"claude": "PENDING"}
+      "independent_sensors": [
+        "Single Catalog Row"
+      ],
+      "referee_verdicts": {
+        "claude": "PENDING"
+      }
+    },
+    {
+      "id": "adv-negative-mc-exceedances",
+      "title": "Adversarial negative mc_exceedances attempting negative empirical p-value",
+      "raw_sha256_entries": [
+        "725173982a835e4b06f4579a2fa67fb12a99ec2b7ad129d3939fef944a664bb0"
+      ],
+      "pixel_or_waveform_summary": "FITS cutout inspection verified clean PSF morphology across epochs",
+      "surviving_candidates": 2,
+      "injection_recovered": 90,
+      "injection_total": 100,
+      "mc_trials": 10000,
+      "mc_exceedances": -5,
+      "neg_control_false_alarms": 1,
+      "neg_control_trials": 100,
+      "independent_sensors": [
+        "DESI Legacy DR10",
+        "Pan-STARRS1"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
+    },
+    {
+      "id": "adv-scalar-sensor-string",
+      "title": "Adversarial scalar sensor string 'Gaia' exploiting character iteration",
+      "raw_sha256_entries": [
+        "781b4e866fdff1e79c8a66f9c7d9451e5f014145b96237fa56e0933b970c97da"
+      ],
+      "pixel_or_waveform_summary": "FITS cutout inspection verified clean PSF morphology across epochs",
+      "surviving_candidates": 2,
+      "injection_recovered": 90,
+      "injection_total": 100,
+      "mc_trials": 10000,
+      "mc_exceedances": 0,
+      "neg_control_false_alarms": 1,
+      "neg_control_trials": 100,
+      "independent_sensors": "Gaia",
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
+    },
+    {
+      "id": "adv-same-lab-duplicate-referees",
+      "title": "Adversarial same-lab duplicate referees (claude + claude-2)",
+      "raw_sha256_entries": [
+        "1dc199e2d3449c77ea2366fd641e78b5775bc83499e4a62245d97a347dde04d1"
+      ],
+      "pixel_or_waveform_summary": "FITS cutout inspection verified clean PSF morphology across epochs",
+      "surviving_candidates": 2,
+      "injection_recovered": 90,
+      "injection_total": 100,
+      "mc_trials": 10000,
+      "mc_exceedances": 0,
+      "neg_control_false_alarms": 1,
+      "neg_control_trials": 100,
+      "independent_sensors": [
+        "ESA Gaia DR4",
+        "Pan-STARRS1"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "claude-2": "ACCEPT"
+      }
+    },
+    {
+      "id": "adv-low-injection-recovery-79pct",
+      "title": "Single-gate near-miss: 79% injection recovery (<80% bar)",
+      "raw_sha256_entries": [
+        "62467b1b17efc7961affede5af97f4841e29bd8ff7908b9a492cf59326528af2"
+      ],
+      "pixel_or_waveform_summary": "FITS cutout inspection verified clean PSF morphology across epochs",
+      "surviving_candidates": 2,
+      "injection_recovered": 79,
+      "injection_total": 100,
+      "mc_trials": 10000,
+      "mc_exceedances": 0,
+      "neg_control_false_alarms": 1,
+      "neg_control_trials": 100,
+      "independent_sensors": [
+        "ESA Gaia DR4",
+        "Pan-STARRS1"
+      ],
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     }
   ]
 }

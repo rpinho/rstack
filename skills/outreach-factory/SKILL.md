@@ -1,6 +1,6 @@
 ---
 name: outreach-factory
-description: Modular pre-launch editorial, media-QC, and distribution-readiness factory on the Universal Factory Chassis (`tools/factory_core.py`). Make sure to use this skill whenever you need deterministic pre-launch quality control on a Release Queue item—gating Post 1 copy and `script.md` voiceovers via `editorial_review_gate.py`, verifying plain deadpan `Charon` narrated videos and B-roll tag/provenance hygiene, checking `pal256` PNG compression ratios, enforcing Zernio TikTok `is_aigc: true`, or validating Wave-4 reply-guy targets. Don't use for casual one-off X replies (`x-rpinho-sci`) or high-level multi-channel publication routing (`science-outreach`).
+description: "Modular pre-launch editorial, media-QC, and distribution-readiness factory on the Universal Factory Chassis (tools/factory_core.py). Make sure to use this skill whenever you need deterministic pre-launch quality control on a Release Queue item—gating Post 1 copy and script.md voiceovers via editorial_review_gate.py, verifying plain deadpan Charon narrated videos and B-roll tag/provenance hygiene, checking pal256 PNG compression ratios, enforcing Zernio TikTok is_aigc=true, or validating Wave-4 reply-guy targets. Don't use for casual one-off X replies (x-rpinho-sci) or high-level multi-channel publication routing (science-outreach)."
 ---
 
 # `outreach-factory`: Editorial, Media & Distribution QC Factory
@@ -14,7 +14,7 @@ Built on the 6-stage Universal Factory Chassis (`tools/factory_core.py`). Enforc
 - **Published Ledger (`state/rpinho_sci_published_ledger.json`):** auto-discovers on-topic prior roots for Forward Reply 2 and Backward circular bare-URL self-QT cross-links.
 
 ## 2. Domain Line (Code-Gated Media & Copy)
-1. **Editorial Review Gate (`tools/editorial_review_gate.py`, `exit 45`):**
+1. **Editorial Review Gate (`tools/editorial_review_gate.py`, standalone `exit 2` / `gtm_launch_packet.py` `exit 45`):**
    - Rejects em dashes (`—`), banned meta-openers (`"a viral post"`, `"full code and doi on github"`), and Post-1/VO sensor/stats jargon (`auroc`, `rsam`, `chi-square`, `dbz`) because general audiences scroll past jargon in under 2 seconds.
    - Runs blind cross-lab ELI5-ELI12 Lede / Nut-Graf ("So what?") / ABT review (`>= 8/10` on all 5 rubric axes) before marking `ready_to_publish: YES`.
 2. **Narrated Video Pipeline (`script.md` + `tools/video_pace_gate.py`):**
@@ -24,7 +24,7 @@ Built on the 6-stage Universal Factory Chassis (`tools/factory_core.py`). Enforc
    - Quantize chart/UI PNGs to 256-color indexed PNG (`ffmpeg palettegen/paletteuse dither=none`) and gate `png_bytes < 0.50 * sips_Q85_JPG_bytes` so X keeps crisp lossless PNGs instead of re-encoding them into blurry JPEGs. Watermark subtly in a safe corner and attach strictly 1 media item per X post/reply.
 4. **Unified GTM & Wave-4 Reply-Guy (`tools/gtm_launch_packet.py`):**
    - Tier-1 lifts: self-reply (`+0.345z`), Link in Reply 1 (`+0.270z`), narrated video (`+0.267z`), `>280`-char Post 1 (`+0.169z`), media (`+0.111z`). Space root launches `>= 3h` apart to avoid batch-collision dips.
-   - Wave-4 cold reply sweet spot: early (`<60m` ideal, `<6h` max, reject `>36h`) root posts (`3.27x` vs nested) with high views/reply; stay within `<= 25/24h` cold replies and `>= 10m` gaps so anti-bot filters (`VFFilter`) never throttle the account (own-thread replies are exempt).
+   - Wave-4 cold reply sweet spot: early (`<60m` ideal, `<6h` preferred, hard reject `>36h`) root posts (`3.27x` vs nested) with high views/reply; stay within `<= 25/24h` cold replies and `>= 10m` gaps so anti-bot filters (`VFFilter`) never throttle the account (own-thread replies are exempt).
    - Zernio TikTok: set `is_aigc: true` for any AI TTS (`Charon`) video to comply with TikTok's synthetic-media disclosure policy.
 
 ## 3. Ground-Truth Calibration (`gold_set.json` + `scripts/eval_factory.py`)
@@ -38,7 +38,7 @@ python3 skills/outreach-factory/scripts/eval_factory.py
 
 ## 4. Universal QA Gate
 - `python3 tools/editorial_review_gate.py --post1 <post1.txt> --vo-script <script.md>`
-- `python3 tools/video_pace_gate.py` + `xlint` (`--benchmark-receipt`, AI-Slop `<= 2/10`)
+- `python3 tools/video_pace_gate.py --video <video.mp4> --script <script.md> --platform x` + `xlint` (`--benchmark-receipt`, AI-Slop `<= 2/10`)
 - `egress-gate check-text` on all outgoing copy.
 
 ## 5. Compliance & Right-of-Reply
@@ -46,4 +46,4 @@ python3 skills/outreach-factory/scripts/eval_factory.py
 - Hold any study still in `AWAITING_AUTHOR_REPLY` (`gtm_launch_packet.py` `exit 44`).
 
 ## 6. Shipping Dock / Release Queue
-- Execute approved launches via `tools/gtm_launch_packet.py --execute --approved`, live-verify media/links via `api.vxtwitter.com`, and append to `state/rpinho_sci_published_ledger.json`.
+- Execute approved launches via `python3 tools/gtm_launch_packet.py --topic "<title>" --keywords "<k1,k2>" --backlog-id "<id>" --post1-file <post1.txt> --reply1-file <reply1.txt> --execute --approved`, live-verify media/links via `api.vxtwitter.com`, and append to `state/rpinho_sci_published_ledger.json`.

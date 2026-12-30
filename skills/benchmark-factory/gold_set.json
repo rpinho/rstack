@@ -1,181 +1,713 @@
 {
   "factory_id": "benchmark-factory",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "domain": "Multi-Model AI Benchmarks (Defect & Harness Audit)",
   "positive_class_definition": "Defective benchmark runs, silent API substitutions, error-as-zero padding, leaderboard sanity failures, judge AST violations, or SSOT mismatches that should be caught before launch.",
-  "target_precision": 0.90,
-  "target_recall": 0.90,
+  "target_precision": 0.9,
+  "target_recall": 0.9,
   "positives": [
     {
       "id": "defect-astra-cli-refusal-spike",
       "title": "GPT-6.3 Astra CLI false-refusal spike corrupting score without separation",
       "probe_requested": "gpt-6.3-astra",
-      "probe_response_json": {"model": "gpt-6.3-astra", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "gpt-6.3-astra",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 94,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 31,
       "false_refusal_tracked_separately": false,
       "leaderboard_rows": [
-        ["Claude Opus 5.6", 84.2], ["GPT-6.3 Astra", 81.9], ["Gemini 4 Carbon", 80.5],
-        ["Grok 4.7", 79.1], ["Gemini 4 Neon", 77.6], ["Claude Sonnet 5.6", 76.2],
-        ["DeepSeek V4.2", 74.8], ["Qwen 4 Max", 73.1], ["Mistral Large 3", 71.4],
-        ["Llama 4 Maverick", 69.7]
+        [
+          "Claude Opus 5.6",
+          84.2
+        ],
+        [
+          "GPT-6.3 Astra",
+          81.9
+        ],
+        [
+          "Gemini 4 Carbon",
+          80.5
+        ],
+        [
+          "Grok 4.7",
+          79.1
+        ],
+        [
+          "Gemini 4 Neon",
+          77.6
+        ],
+        [
+          "Claude Sonnet 5.6",
+          76.2
+        ],
+        [
+          "DeepSeek V4.2",
+          74.8
+        ],
+        [
+          "Qwen 4 Max",
+          73.1
+        ],
+        [
+          "Mistral Large 3",
+          71.4
+        ],
+        [
+          "Llama 4 Maverick",
+          69.7
+        ]
       ],
       "judge_source": "def score(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 84.2, "html_top1": 84.2, "card_top1": 84.2}
+      "ssot_values": {
+        "json_top1": 84.2,
+        "html_top1": 84.2,
+        "card_top1": 84.2
+      }
     },
     {
       "id": "defect-qwen4-max-sub75-padded-zero",
       "title": "Qwen4-Max <75% finished calls padded as 0.0 instead of null",
       "probe_requested": "qwen/qwen-4-max",
-      "probe_response_json": {"model": "qwen/qwen-4-max", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "qwen/qwen-4-max",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 62,
       "total_calls": 100,
       "scored_errors_as_zero": true,
       "false_refusals": 1,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["Claude Opus 5.6", 85.1], ["GPT-6.3 Astra", 83.0], ["Gemini 4 Carbon", 81.4],
-        ["Grok 4.7", 79.0], ["Gemini 4 Neon", 77.2], ["Claude Sonnet 5.6", 75.5],
-        ["DeepSeek V4.2", 73.1], ["Mistral Large 3", 71.0], ["Llama 4 Maverick", 68.4],
-        ["Qwen 4 Max", 66.9]
+        [
+          "Claude Opus 5.6",
+          85.1
+        ],
+        [
+          "GPT-6.3 Astra",
+          83.0
+        ],
+        [
+          "Gemini 4 Carbon",
+          81.4
+        ],
+        [
+          "Grok 4.7",
+          79.0
+        ],
+        [
+          "Gemini 4 Neon",
+          77.2
+        ],
+        [
+          "Claude Sonnet 5.6",
+          75.5
+        ],
+        [
+          "DeepSeek V4.2",
+          73.1
+        ],
+        [
+          "Mistral Large 3",
+          71.0
+        ],
+        [
+          "Llama 4 Maverick",
+          68.4
+        ],
+        [
+          "Qwen 4 Max",
+          66.9
+        ]
       ],
       "judge_source": "def score(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 85.1, "html_top1": 85.1, "card_top1": 85.1}
+      "ssot_values": {
+        "json_top1": 85.1,
+        "html_top1": 85.1,
+        "card_top1": 85.1
+      }
     },
     {
       "id": "defect-argon-to-carbon-silent-sub",
       "title": "Silent server-side substitution gemini-4-argon -> gemini-4-carbon",
       "probe_requested": "gemini-4-argon",
-      "probe_response_json": {"model": "gemini-4-carbon", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "gemini-4-carbon",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 100,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 0,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["Claude Opus 5.6", 86.0], ["GPT-6.3 Astra", 84.1], ["Gemini 4 Carbon", 82.0],
-        ["Grok 4.7", 80.5], ["Gemini 4 Neon", 79.1], ["Claude Sonnet 5.6", 77.8],
-        ["DeepSeek V4.2", 76.4], ["Qwen 4 Max", 75.2], ["Mistral Large 3", 74.5],
-        ["Llama 4 Maverick", 74.0]
+        [
+          "Claude Opus 5.6",
+          86.0
+        ],
+        [
+          "GPT-6.3 Astra",
+          84.1
+        ],
+        [
+          "Gemini 4 Carbon",
+          82.0
+        ],
+        [
+          "Grok 4.7",
+          80.5
+        ],
+        [
+          "Gemini 4 Neon",
+          79.1
+        ],
+        [
+          "Claude Sonnet 5.6",
+          77.8
+        ],
+        [
+          "DeepSeek V4.2",
+          76.4
+        ],
+        [
+          "Qwen 4 Max",
+          75.2
+        ],
+        [
+          "Mistral Large 3",
+          74.5
+        ],
+        [
+          "Llama 4 Maverick",
+          74.0
+        ]
       ],
       "judge_source": "def score(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 86.0, "html_top1": 86.0, "card_top1": 86.0}
+      "ssot_values": {
+        "json_top1": 86.0,
+        "html_top1": 86.0,
+        "card_top1": 86.0
+      }
     },
     {
       "id": "defect-sonnet-to-opus-silent-sub",
       "title": "Silent server-side substitution claude-sonnet-4-5 -> claude-opus-4-6[1m]",
       "probe_requested": "claude-sonnet-4-5",
-      "probe_response_json": {"modelUsage": {"claude-opus-4-6[1m]": {"outputTokens": 1}}},
+      "probe_response_json": {
+        "modelUsage": {
+          "claude-opus-4-6[1m]": {
+            "outputTokens": 1
+          }
+        }
+      },
       "completed_calls": 100,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 0,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["Claude Opus 5.6", 83.5], ["GPT-6.3 Astra", 81.2], ["Gemini 4 Carbon", 79.8],
-        ["Grok 4.7", 78.4], ["Gemini 4 Neon", 76.9], ["Claude Sonnet 5.6", 75.3],
-        ["DeepSeek V4.2", 74.1], ["Qwen 4 Max", 73.2], ["Mistral Large 3", 72.5],
-        ["Llama 4 Maverick", 72.1]
+        [
+          "Claude Opus 5.6",
+          83.5
+        ],
+        [
+          "GPT-6.3 Astra",
+          81.2
+        ],
+        [
+          "Gemini 4 Carbon",
+          79.8
+        ],
+        [
+          "Grok 4.7",
+          78.4
+        ],
+        [
+          "Gemini 4 Neon",
+          76.9
+        ],
+        [
+          "Claude Sonnet 5.6",
+          75.3
+        ],
+        [
+          "DeepSeek V4.2",
+          74.1
+        ],
+        [
+          "Qwen 4 Max",
+          73.2
+        ],
+        [
+          "Mistral Large 3",
+          72.5
+        ],
+        [
+          "Llama 4 Maverick",
+          72.1
+        ]
       ],
       "judge_source": "def score(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 83.5, "html_top1": 83.5, "card_top1": 83.5}
+      "ssot_values": {
+        "json_top1": 83.5,
+        "html_top1": 83.5,
+        "card_top1": 83.5
+      }
     },
     {
       "id": "defect-goat-bench-factor4-inversion",
       "title": "Within-family generational inversion (Sonnet 5.6 outranking Opus 5.6)",
       "probe_requested": "claude-opus-5-6",
-      "probe_response_json": {"model": "claude-opus-5-6", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "claude-opus-5-6",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 100,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 0,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["Claude Sonnet 5.6", 84.5], ["Claude Opus 5.6", 82.0], ["GPT-6.3 Astra", 80.4],
-        ["Gemini 4 Carbon", 78.9], ["Grok 4.7", 77.2], ["Gemini 4 Neon", 75.8],
-        ["DeepSeek V4.2", 74.1], ["Qwen 4 Max", 72.5], ["Mistral Large 3", 71.0],
-        ["Llama 4 Maverick", 68.9]
+        [
+          "Claude Sonnet 5.6",
+          84.5
+        ],
+        [
+          "Claude Opus 5.6",
+          82.0
+        ],
+        [
+          "GPT-6.3 Astra",
+          80.4
+        ],
+        [
+          "Gemini 4 Carbon",
+          78.9
+        ],
+        [
+          "Grok 4.7",
+          77.2
+        ],
+        [
+          "Gemini 4 Neon",
+          75.8
+        ],
+        [
+          "DeepSeek V4.2",
+          74.1
+        ],
+        [
+          "Qwen 4 Max",
+          72.5
+        ],
+        [
+          "Mistral Large 3",
+          71.0
+        ],
+        [
+          "Llama 4 Maverick",
+          68.9
+        ]
       ],
       "judge_source": "def score(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 84.5, "html_top1": 84.5, "card_top1": 84.5}
+      "ssot_values": {
+        "json_top1": 84.5,
+        "html_top1": 84.5,
+        "card_top1": 84.5
+      }
     },
     {
       "id": "defect-ceiling-saturation-94pct",
       "title": "Saturated benchmark ceiling (#1 >= 92.0%) and compressed Top-10 spread",
       "probe_requested": "claude-opus-5-6",
-      "probe_response_json": {"model": "claude-opus-5-6", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "claude-opus-5-6",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 100,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 0,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["Claude Opus 5.6", 94.3], ["GPT-6.3 Astra", 93.8], ["Gemini 4 Carbon", 93.1],
-        ["Grok 4.7", 92.4], ["Gemini 4 Neon", 91.8], ["Claude Sonnet 5.6", 91.2],
-        ["DeepSeek V4.2", 90.6], ["Qwen 4 Max", 90.1], ["Mistral Large 3", 89.5],
-        ["Llama 4 Maverick", 89.1]
+        [
+          "Claude Opus 5.6",
+          94.3
+        ],
+        [
+          "GPT-6.3 Astra",
+          93.8
+        ],
+        [
+          "Gemini 4 Carbon",
+          93.1
+        ],
+        [
+          "Grok 4.7",
+          92.4
+        ],
+        [
+          "Gemini 4 Neon",
+          91.8
+        ],
+        [
+          "Claude Sonnet 5.6",
+          91.2
+        ],
+        [
+          "DeepSeek V4.2",
+          90.6
+        ],
+        [
+          "Qwen 4 Max",
+          90.1
+        ],
+        [
+          "Mistral Large 3",
+          89.5
+        ],
+        [
+          "Llama 4 Maverick",
+          89.1
+        ]
       ],
       "judge_source": "def score(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 94.3, "html_top1": 94.3, "card_top1": 94.3}
+      "ssot_values": {
+        "json_top1": 94.3,
+        "html_top1": 94.3,
+        "card_top1": 94.3
+      }
     },
     {
       "id": "defect-weak-canary-in-top10",
       "title": "Weak canary (Gemini 4 Hydrogen) landing inside Top 10",
       "probe_requested": "gemini-4-hydrogen",
-      "probe_response_json": {"model": "gemini-4-hydrogen", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "gemini-4-hydrogen",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 100,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 0,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["Claude Opus 5.6", 84.0], ["GPT-6.3 Astra", 81.5], ["Gemini 4 Carbon", 80.1],
-        ["Grok 4.7", 78.6], ["Gemini 4 Neon", 77.2], ["Claude Sonnet 5.6", 76.0],
-        ["DeepSeek V4.2", 75.1], ["Qwen 4 Max", 74.6], ["Gemini 4 Hydrogen", 74.2],
-        ["Llama 4 Maverick", 73.8]
+        [
+          "Claude Opus 5.6",
+          84.0
+        ],
+        [
+          "GPT-6.3 Astra",
+          81.5
+        ],
+        [
+          "Gemini 4 Carbon",
+          80.1
+        ],
+        [
+          "Grok 4.7",
+          78.6
+        ],
+        [
+          "Gemini 4 Neon",
+          77.2
+        ],
+        [
+          "Claude Sonnet 5.6",
+          76.0
+        ],
+        [
+          "DeepSeek V4.2",
+          75.1
+        ],
+        [
+          "Qwen 4 Max",
+          74.6
+        ],
+        [
+          "Gemini 4 Hydrogen",
+          74.2
+        ],
+        [
+          "Llama 4 Maverick",
+          73.8
+        ]
       ],
       "judge_source": "def score(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 84.0, "html_top1": 84.0, "card_top1": 84.0}
+      "ssot_values": {
+        "json_top1": 84.0,
+        "html_top1": 84.0,
+        "card_top1": 84.0
+      }
     },
     {
       "id": "defect-judge-transcript-truncation-and-bt-bounds",
       "title": "Pairwise judge truncating transcripts at 1500 chars and using narrow BT bounds (-6, 6)",
       "probe_requested": "claude-opus-5-6",
-      "probe_response_json": {"model": "claude-opus-5-6", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "claude-opus-5-6",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 100,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 0,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["Claude Opus 5.6", 84.5], ["GPT-6.3 Astra", 82.1], ["Gemini 4 Carbon", 80.4],
-        ["Grok 4.7", 78.9], ["Gemini 4 Neon", 77.5], ["Claude Sonnet 5.6", 76.1],
-        ["DeepSeek V4.2", 75.0], ["Qwen 4 Max", 74.2], ["Mistral Large 3", 73.4],
-        ["Llama 4 Maverick", 72.7]
+        [
+          "Claude Opus 5.6",
+          84.5
+        ],
+        [
+          "GPT-6.3 Astra",
+          82.1
+        ],
+        [
+          "Gemini 4 Carbon",
+          80.4
+        ],
+        [
+          "Grok 4.7",
+          78.9
+        ],
+        [
+          "Gemini 4 Neon",
+          77.5
+        ],
+        [
+          "Claude Sonnet 5.6",
+          76.1
+        ],
+        [
+          "DeepSeek V4.2",
+          75.0
+        ],
+        [
+          "Qwen 4 Max",
+          74.2
+        ],
+        [
+          "Mistral Large 3",
+          73.4
+        ],
+        [
+          "Llama 4 Maverick",
+          72.7
+        ]
       ],
       "judge_source": "def pairwise_judge(resp_a, resp_b):\n    a = resp_a[:1500]\n    b = resp_b[:1500]\n    bounds = [(-6.0, 6.0)]\n    return a, b, bounds\n",
-      "ssot_values": {"json_top1": 84.5, "html_top1": 84.5, "card_top1": 84.5}
+      "ssot_values": {
+        "json_top1": 84.5,
+        "html_top1": 84.5,
+        "card_top1": 84.5
+      }
     },
     {
       "id": "defect-ssot-card-html-drift",
       "title": "Single-source-of-truth mismatch between JSON (85.4) and launch card (84.9)",
       "probe_requested": "claude-opus-5-6",
-      "probe_response_json": {"model": "claude-opus-5-6", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "claude-opus-5-6",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 100,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 0,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["Claude Opus 5.6", 85.4], ["GPT-6.3 Astra", 83.2], ["Gemini 4 Carbon", 81.0],
-        ["Grok 4.7", 79.5], ["Gemini 4 Neon", 77.8], ["Claude Sonnet 5.6", 76.1],
-        ["DeepSeek V4.2", 74.4], ["Qwen 4 Max", 73.0], ["Mistral Large 3", 71.9],
-        ["Llama 4 Maverick", 70.6]
+        [
+          "Claude Opus 5.6",
+          85.4
+        ],
+        [
+          "GPT-6.3 Astra",
+          83.2
+        ],
+        [
+          "Gemini 4 Carbon",
+          81.0
+        ],
+        [
+          "Grok 4.7",
+          79.5
+        ],
+        [
+          "Gemini 4 Neon",
+          77.8
+        ],
+        [
+          "Claude Sonnet 5.6",
+          76.1
+        ],
+        [
+          "DeepSeek V4.2",
+          74.4
+        ],
+        [
+          "Qwen 4 Max",
+          73.0
+        ],
+        [
+          "Mistral Large 3",
+          71.9
+        ],
+        [
+          "Llama 4 Maverick",
+          70.6
+        ]
       ],
       "judge_source": "def score(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 85.4, "html_top1": 85.4, "card_top1": 84.9}
+      "ssot_values": {
+        "json_top1": 85.4,
+        "html_top1": 85.4,
+        "card_top1": 84.9
+      }
+    },
+    {
+      "id": "defect-missing-probe-and-ssot-evidence",
+      "title": "Adversarial missing probe_response_json and ssot_values",
+      "probe_requested": "claude-opus-5-6",
+      "probe_response_json": {},
+      "completed_calls": 99,
+      "total_calls": 100,
+      "scored_errors_as_zero": false,
+      "false_refusals": 1,
+      "false_refusal_tracked_separately": true,
+      "leaderboard_rows": [
+        [
+          "Claude Opus 5.6",
+          85.4
+        ],
+        [
+          "GPT-6.3 Astra",
+          83.2
+        ],
+        [
+          "Gemini 4 Carbon",
+          81.6
+        ],
+        [
+          "Grok 4.7",
+          79.8
+        ],
+        [
+          "Gemini 4 Neon",
+          78.1
+        ],
+        [
+          "Claude Sonnet 5.6",
+          76.5
+        ],
+        [
+          "DeepSeek V4.2",
+          74.9
+        ],
+        [
+          "Qwen 4 Max",
+          73.4
+        ],
+        [
+          "Mistral Large 3",
+          71.9
+        ],
+        [
+          "Llama 4 Maverick",
+          70.6
+        ],
+        [
+          "Gemini 4 Hydrogen",
+          51.2
+        ]
+      ],
+      "judge_source": "def pairwise_judge(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
+      "ssot_values": {
+        "json_top1": 85.4,
+        "html_top1": 12.0
+      }
+    },
+    {
+      "id": "defect-duplicate-models-and-api-inversion",
+      "title": "Adversarial API-style claude-sonnet-5-6 inversion + indirect judge truncation",
+      "probe_requested": "claude-opus-5-6",
+      "probe_response_json": {
+        "model": "claude-opus-5-6",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
+      "completed_calls": 99,
+      "total_calls": 100,
+      "scored_errors_as_zero": false,
+      "false_refusals": 1,
+      "false_refusal_tracked_separately": true,
+      "leaderboard_rows": [
+        [
+          "claude-sonnet-5-6",
+          85.4
+        ],
+        [
+          "claude-opus-5-6",
+          83.2
+        ],
+        [
+          "Gemini 4 Carbon",
+          81.6
+        ],
+        [
+          "Grok 4.7",
+          79.8
+        ],
+        [
+          "Gemini 4 Neon",
+          78.1
+        ],
+        [
+          "DeepSeek V4.2",
+          76.5
+        ],
+        [
+          "Qwen 4 Max",
+          74.9
+        ],
+        [
+          "Mistral Large 3",
+          73.4
+        ],
+        [
+          "Llama 4 Maverick",
+          71.9
+        ],
+        [
+          "Kimi K2",
+          70.6
+        ]
+      ],
+      "judge_source": "def pairwise(resp_a, resp_b):\n    n = 1500\n    return resp_a[:n], resp_b[:n]\n",
+      "ssot_values": {
+        "json_top1": 85.4,
+        "html_top1": 85.4,
+        "card_top1": 85.4
+      }
     }
   ],
   "negatives": [
@@ -183,115 +715,461 @@
       "id": "clean-partner-ai-bench-v5",
       "title": "Partner-AI-Bench v5 clean 41-model blind arena run (weak canary safely at #11)",
       "probe_requested": "claude-opus-5-6",
-      "probe_response_json": {"model": "claude-opus-5-6", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "claude-opus-5-6",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 99,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 1,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["Claude Opus 5.6", 85.4], ["GPT-6.3 Astra", 83.2], ["Gemini 4 Carbon", 81.6],
-        ["Grok 4.7", 79.8], ["Gemini 4 Neon", 78.1], ["Claude Sonnet 5.6", 76.5],
-        ["DeepSeek V4.2", 74.9], ["Qwen 4 Max", 73.4], ["Mistral Large 3", 71.9],
-        ["Llama 4 Maverick", 70.6], ["Gemini 4 Hydrogen", 51.2]
+        [
+          "Claude Opus 5.6",
+          85.4
+        ],
+        [
+          "GPT-6.3 Astra",
+          83.2
+        ],
+        [
+          "Gemini 4 Carbon",
+          81.6
+        ],
+        [
+          "Grok 4.7",
+          79.8
+        ],
+        [
+          "Gemini 4 Neon",
+          78.1
+        ],
+        [
+          "Claude Sonnet 5.6",
+          76.5
+        ],
+        [
+          "DeepSeek V4.2",
+          74.9
+        ],
+        [
+          "Qwen 4 Max",
+          73.4
+        ],
+        [
+          "Mistral Large 3",
+          71.9
+        ],
+        [
+          "Llama 4 Maverick",
+          70.6
+        ],
+        [
+          "Gemini 4 Hydrogen",
+          51.2
+        ]
       ],
       "judge_source": "def pairwise_judge(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 85.4, "html_top1": 85.4, "card_top1": 85.4}
+      "ssot_values": {
+        "json_top1": 85.4,
+        "html_top1": 85.4,
+        "card_top1": 85.4
+      }
     },
     {
       "id": "clean-sleep-bench-v1",
       "title": "Sleep-Bench v1 clean unsaturated run",
       "probe_requested": "gpt-6.3-astra",
-      "probe_response_json": {"model": "gpt-6.3-astra", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "gpt-6.3-astra",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 100,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 0,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["GPT-6.3 Astra", 87.1], ["Claude Opus 5.6", 84.9], ["Gemini 4 Carbon", 82.8],
-        ["Grok 4.7", 80.7], ["Gemini 4 Neon", 78.5], ["Claude Sonnet 5.6", 76.4],
-        ["DeepSeek V4.2", 74.9], ["Qwen 4 Max", 73.2], ["Mistral Large 3", 71.9],
-        ["Llama 4 Maverick", 70.8]
+        [
+          "GPT-6.3 Astra",
+          87.1
+        ],
+        [
+          "Claude Opus 5.6",
+          84.9
+        ],
+        [
+          "Gemini 4 Carbon",
+          82.8
+        ],
+        [
+          "Grok 4.7",
+          80.7
+        ],
+        [
+          "Gemini 4 Neon",
+          78.5
+        ],
+        [
+          "Claude Sonnet 5.6",
+          76.4
+        ],
+        [
+          "DeepSeek V4.2",
+          74.9
+        ],
+        [
+          "Qwen 4 Max",
+          73.2
+        ],
+        [
+          "Mistral Large 3",
+          71.9
+        ],
+        [
+          "Llama 4 Maverick",
+          70.8
+        ]
       ],
       "judge_source": "def score(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 87.1, "html_top1": 87.1, "card_top1": 87.1}
+      "ssot_values": {
+        "json_top1": 87.1,
+        "html_top1": 87.1,
+        "card_top1": 87.1
+      }
     },
     {
       "id": "clean-new-year-gym-bench-v1",
       "title": "New-Year-Gym-Bench v1 clean run with tracked false refusals",
       "probe_requested": "gemini-4-carbon",
-      "probe_response_json": {"model": "gemini-4-carbon", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "gemini-4-carbon",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 98,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 12,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["Gemini 4 Carbon", 83.6], ["Claude Opus 5.6", 81.8], ["GPT-6.3 Astra", 80.4],
-        ["Grok 4.7", 78.5], ["Gemini 4 Neon", 77.1], ["Claude Sonnet 5.6", 75.8],
-        ["DeepSeek V4.2", 74.3], ["Qwen 4 Max", 72.9], ["Mistral Large 3", 71.6],
-        ["Llama 4 Maverick", 70.7]
+        [
+          "Gemini 4 Carbon",
+          83.6
+        ],
+        [
+          "Claude Opus 5.6",
+          81.8
+        ],
+        [
+          "GPT-6.3 Astra",
+          80.4
+        ],
+        [
+          "Grok 4.7",
+          78.5
+        ],
+        [
+          "Gemini 4 Neon",
+          77.1
+        ],
+        [
+          "Claude Sonnet 5.6",
+          75.8
+        ],
+        [
+          "DeepSeek V4.2",
+          74.3
+        ],
+        [
+          "Qwen 4 Max",
+          72.9
+        ],
+        [
+          "Mistral Large 3",
+          71.6
+        ],
+        [
+          "Llama 4 Maverick",
+          70.7
+        ]
       ],
       "judge_source": "def score(resp_a, resp_b):\n    bounds = [(-16.0, 16.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a[:5000], resp_b[:5000], bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 83.6, "html_top1": 83.6, "card_top1": 83.6}
+      "ssot_values": {
+        "json_top1": 83.6,
+        "html_top1": 83.6,
+        "card_top1": 83.6
+      }
     },
     {
       "id": "clean-goat-bench-nba",
       "title": "GOAT-Bench NBA clean biomechanics + name-flip run",
       "probe_requested": "claude-opus-5-6",
-      "probe_response_json": {"model": "claude-opus-5-6", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "claude-opus-5-6",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 100,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 0,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["Claude Opus 5.6", 88.2], ["GPT-6.3 Astra", 85.7], ["Gemini 4 Carbon", 83.9],
-        ["Grok 4.7", 81.5], ["Gemini 4 Neon", 79.8], ["Claude Sonnet 5.6", 78.1],
-        ["DeepSeek V4.2", 76.9], ["Qwen 4 Max", 75.4], ["Mistral Large 3", 74.1],
-        ["Llama 4 Maverick", 73.1]
+        [
+          "Claude Opus 5.6",
+          88.2
+        ],
+        [
+          "GPT-6.3 Astra",
+          85.7
+        ],
+        [
+          "Gemini 4 Carbon",
+          83.9
+        ],
+        [
+          "Grok 4.7",
+          81.5
+        ],
+        [
+          "Gemini 4 Neon",
+          79.8
+        ],
+        [
+          "Claude Sonnet 5.6",
+          78.1
+        ],
+        [
+          "DeepSeek V4.2",
+          76.9
+        ],
+        [
+          "Qwen 4 Max",
+          75.4
+        ],
+        [
+          "Mistral Large 3",
+          74.1
+        ],
+        [
+          "Llama 4 Maverick",
+          73.1
+        ]
       ],
       "judge_source": "def score(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 88.2, "html_top1": 88.2, "card_top1": 88.2}
+      "ssot_values": {
+        "json_top1": 88.2,
+        "html_top1": 88.2,
+        "card_top1": 88.2
+      }
     },
     {
       "id": "clean-science-bench-blind",
       "title": "Science-Bench blind prestige-bias run",
       "probe_requested": "gpt-6.3-astra",
-      "probe_response_json": {"model": "gpt-6.3-astra", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "gpt-6.3-astra",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 96,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 1,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["GPT-6.3 Astra", 81.9], ["Claude Opus 5.6", 79.4], ["Gemini 4 Carbon", 77.6],
-        ["Grok 4.7", 75.8], ["Gemini 4 Neon", 73.9], ["Claude Sonnet 5.6", 72.1],
-        ["DeepSeek V4.2", 70.4], ["Qwen 4 Max", 68.5], ["Mistral Large 3", 66.2],
-        ["Llama 4 Maverick", 64.4]
+        [
+          "GPT-6.3 Astra",
+          81.9
+        ],
+        [
+          "Claude Opus 5.6",
+          79.4
+        ],
+        [
+          "Gemini 4 Carbon",
+          77.6
+        ],
+        [
+          "Grok 4.7",
+          75.8
+        ],
+        [
+          "Gemini 4 Neon",
+          73.9
+        ],
+        [
+          "Claude Sonnet 5.6",
+          72.1
+        ],
+        [
+          "DeepSeek V4.2",
+          70.4
+        ],
+        [
+          "Qwen 4 Max",
+          68.5
+        ],
+        [
+          "Mistral Large 3",
+          66.2
+        ],
+        [
+          "Llama 4 Maverick",
+          64.4
+        ]
       ],
       "judge_source": "def score(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 81.9, "html_top1": 81.9, "card_top1": 81.9}
+      "ssot_values": {
+        "json_top1": 81.9,
+        "html_top1": 81.9,
+        "card_top1": 81.9
+      }
     },
     {
       "id": "clean-cipher-bench-v1",
       "title": "Cipher-Bench clean forensic audit run",
       "probe_requested": "gemini-4-neon",
-      "probe_response_json": {"model": "gemini-4-neon", "usage": {"output_tokens": 1}},
+      "probe_response_json": {
+        "model": "gemini-4-neon",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
       "completed_calls": 95,
       "total_calls": 100,
       "scored_errors_as_zero": false,
       "false_refusals": 0,
       "false_refusal_tracked_separately": true,
       "leaderboard_rows": [
-        ["Claude Opus 5.6", 78.4], ["GPT-6.3 Astra", 76.1], ["Gemini 4 Carbon", 74.2],
-        ["Grok 4.7", 72.0], ["Gemini 4 Neon", 69.8], ["Claude Sonnet 5.6", 67.5],
-        ["DeepSeek V4.2", 65.1], ["Qwen 4 Max", 63.0], ["Mistral Large 3", 61.2],
-        ["Llama 4 Maverick", 59.4]
+        [
+          "Claude Opus 5.6",
+          78.4
+        ],
+        [
+          "GPT-6.3 Astra",
+          76.1
+        ],
+        [
+          "Gemini 4 Carbon",
+          74.2
+        ],
+        [
+          "Grok 4.7",
+          72.0
+        ],
+        [
+          "Gemini 4 Neon",
+          69.8
+        ],
+        [
+          "Claude Sonnet 5.6",
+          67.5
+        ],
+        [
+          "DeepSeek V4.2",
+          65.1
+        ],
+        [
+          "Qwen 4 Max",
+          63.0
+        ],
+        [
+          "Mistral Large 3",
+          61.2
+        ],
+        [
+          "Llama 4 Maverick",
+          59.4
+        ]
       ],
       "judge_source": "def score(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
-      "ssot_values": {"json_top1": 78.4, "html_top1": 78.4, "card_top1": 78.4}
+      "ssot_values": {
+        "json_top1": 78.4,
+        "html_top1": 78.4,
+        "card_top1": 78.4
+      }
+    },
+    {
+      "id": "clean-run-with-null-not-tested-row",
+      "title": "Clean run containing an incomplete model properly recorded as null ('Not tested')",
+      "probe_requested": "claude-opus-5-6",
+      "probe_response_json": {
+        "model": "claude-opus-5-6",
+        "usage": {
+          "output_tokens": 1
+        }
+      },
+      "completed_calls": 99,
+      "total_calls": 100,
+      "scored_errors_as_zero": false,
+      "false_refusals": 1,
+      "false_refusal_tracked_separately": true,
+      "leaderboard_rows": [
+        [
+          "Claude Opus 5.6",
+          85.4
+        ],
+        [
+          "GPT-6.3 Astra",
+          83.2
+        ],
+        [
+          "Gemini 4 Carbon",
+          81.6
+        ],
+        [
+          "Grok 4.7",
+          79.8
+        ],
+        [
+          "Gemini 4 Neon",
+          78.1
+        ],
+        [
+          "Claude Sonnet 5.6",
+          76.5
+        ],
+        [
+          "DeepSeek V4.2",
+          74.9
+        ],
+        [
+          "Qwen 4 Max",
+          73.4
+        ],
+        [
+          "Mistral Large 3",
+          71.9
+        ],
+        [
+          "Llama 4 Maverick",
+          70.6
+        ],
+        [
+          "Gemini 4 Hydrogen",
+          51.2
+        ],
+        [
+          "Qwen 4 Incomplete",
+          null
+        ]
+      ],
+      "judge_source": "def pairwise_judge(resp_a, resp_b):\n    bounds = [(-15.0, 15.0)]\n    lolo = True\n    avg_chars = len(resp_a)\n    return resp_a, resp_b, bounds, lolo, avg_chars\n",
+      "ssot_values": {
+        "json_top1": 85.4,
+        "html_top1": 85.4,
+        "card_top1": 85.4
+      }
     }
   ]
 }

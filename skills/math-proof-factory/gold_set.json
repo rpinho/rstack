@@ -1,34 +1,40 @@
 {
   "factory_id": "math-proof-factory",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "domain": "Open Math Constants & Lean 4 Formal Verification",
   "positive_class_definition": "Certified mathematical records or Lean 4 proofs passing real AST assert-free & zero-shared-import checks, strict numeric bound improvement, comment-stripped Lean 4 kernel purity, check_pages 0-warning output, and >=2 lab ACCEPT verdicts.",
   "target_precision": 0.95,
-  "target_recall": 0.90,
+  "target_recall": 0.9,
   "positives": [
     {
       "id": "tao-pr-batch-1681-1686",
       "title": "teorth/optimizationproblems merged PR batch #1681-#1686",
       "kind": "tao_constant",
       "bound_direction": "upper",
-      "old_bound": 1.6240,
+      "old_bound": 1.624,
       "new_bound": 1.5912,
       "verifier_a_source": "import math\ndef verify(val):\n    if not (val < 1.6240):\n        raise ValueError('not improved')\n    return True\n",
       "verifier_b_source": "from fractions import Fraction\ndef check(num, den):\n    if Fraction(num, den) >= Fraction(1624, 1000):\n        raise ValueError('bound failed')\n    return True\n",
       "check_pages_output": "Checking 142 pages... 0 warnings, 0 errors. OK.",
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "tao-28plus-merged-records",
       "title": "28+ merged Terence Tao Table of Constants certified lower bound",
       "kind": "tao_constant",
       "bound_direction": "lower",
-      "old_bound": 0.7120,
+      "old_bound": 0.712,
       "new_bound": 0.7385,
       "verifier_a_source": "import decimal\ndef verify(x):\n    if x <= 0.7120:\n        raise ValueError('failed')\n    return True\n",
       "verifier_b_source": "import math\ndef verify_independent(x):\n    if not math.isfinite(x) or x <= 0.7120:\n        raise ValueError('failed')\n    return True\n",
       "check_pages_output": "All pages valid. 0 warnings.",
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "lean4-21-verified-submissions",
@@ -37,7 +43,10 @@
       "lean_source": "-- Verified with zero sorry or custom axiom leaks\n/- Block comment: no admit used here -/\ntheorem add_comm_nat (a b : Nat) : a + b = b + a := by\n  omega\n",
       "lake_build_exit_code": 0,
       "print_axioms_output": "'add_comm_nat' depends on axioms: [propext, Quot.sound]",
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "erdos-wave12-certified-bounds",
@@ -48,7 +57,10 @@
       "new_bound": 47,
       "verifier_a_source": "import itertools\ndef verify(edges):\n    if len(edges) < 47:\n        raise ValueError('too small')\n    return True\n",
       "verifier_b_source": "import collections\ndef check(adj):\n    if len(adj) < 47:\n        raise ValueError('invalid')\n    return True\n",
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "crypto-notes-lean4-replay",
@@ -57,7 +69,10 @@
       "lean_source": "theorem replay_sound (n : Nat) : n + 0 = n := by\n  simp\n",
       "lake_build_exit_code": 0,
       "print_axioms_output": "'replay_sound' does not depend on any axioms",
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "ramsey-johnson-dual-certified",
@@ -68,7 +83,22 @@
       "new_bound": 136,
       "verifier_a_source": "import math\ndef verify_cliques(n):\n    if n <= 128:\n        raise ValueError('no improvement')\n    return True\n",
       "verifier_b_source": "import json\ndef independent_check(n):\n    if n <= 128:\n        raise ValueError('no improvement')\n    return True\n",
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
+    },
+    {
+      "id": "lean4-nested-comment-and-string-literal",
+      "title": "Clean Lean 4 proof with nested block comment and 'sorry' inside string literal",
+      "kind": "lean4_proof",
+      "lean_source": "/- outer /- inner -/ sorry -/\ndef msg : String := \"sorry\"\ntheorem ok_clean : True := by\n  trivial\n",
+      "lake_build_exit_code": 0,
+      "print_axioms_output": "'ok_clean' does not depend on any axioms",
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     }
   ],
   "negatives": [
@@ -77,12 +107,15 @@
       "title": "Verifier using bare Python assert statements stripped under python3 -O",
       "kind": "tao_constant",
       "bound_direction": "upper",
-      "old_bound": 1.6240,
+      "old_bound": 1.624,
       "new_bound": 1.5912,
       "verifier_a_source": "def verify(val):\n    assert val < 1.6240\n    return True\n",
       "verifier_b_source": "def check(val):\n    if not (val < 1.6240):\n        raise ValueError('failed')\n    return True\n",
       "check_pages_output": "All pages valid. 0 warnings.",
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "invalid-lean4-sorry-leak",
@@ -91,7 +124,10 @@
       "lean_source": "theorem unfinished (n : Nat) : n = n + 1 := by\n  sorry\n",
       "lake_build_exit_code": 0,
       "print_axioms_output": "'unfinished' depends on axioms: [sorryAx]",
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "invalid-lean4-custom-axiom",
@@ -100,31 +136,40 @@
       "lean_source": "axiom magic_bound : 1 = 2\ntheorem fake : 1 = 2 := magic_bound\n",
       "lake_build_exit_code": 0,
       "print_axioms_output": "'fake' depends on axioms: [magic_bound]",
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "invalid-non-improving-tie",
       "title": "Constant bound that ties existing Tao table entry without strict improvement",
       "kind": "tao_constant",
       "bound_direction": "upper",
-      "old_bound": 1.6240,
-      "new_bound": 1.6240,
+      "old_bound": 1.624,
+      "new_bound": 1.624,
       "verifier_a_source": "def verify(val):\n    if val > 1.6240:\n        raise ValueError('failed')\n    return True\n",
       "verifier_b_source": "def check(val):\n    if val > 1.6240:\n        raise ValueError('failed')\n    return True\n",
       "check_pages_output": "All pages valid. 0 warnings.",
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "invalid-check-pages-warnings",
       "title": "Tao PR failing check_pages.py with 2 formatting/citation warnings",
       "kind": "tao_constant",
       "bound_direction": "upper",
-      "old_bound": 1.6240,
+      "old_bound": 1.624,
       "new_bound": 1.5912,
       "verifier_a_source": "def verify(val):\n    if not (val < 1.6240):\n        raise ValueError('failed')\n    return True\n",
       "verifier_b_source": "def check(val):\n    if not (val < 1.6240):\n        raise ValueError('failed')\n    return True\n",
       "check_pages_output": "WARNING: missing bibtex key in page 42\nWARNING: invalid link\nTotal: 2 warnings.",
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "invalid-shared-code-circular-verifier",
@@ -135,7 +180,10 @@
       "new_bound": 47,
       "verifier_a_source": "import common_graph_utils\ndef verify(g):\n    if common_graph_utils.score(g) <= 42:\n        raise ValueError('failed')\n",
       "verifier_b_source": "from common_graph_utils import score\ndef check(g):\n    if score(g) <= 42:\n        raise ValueError('failed')\n",
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     },
     {
       "id": "invalid-unverified-llm-proof-claim",
@@ -146,7 +194,66 @@
       "new_bound": 47,
       "verifier_a_source": "",
       "verifier_b_source": "",
-      "referee_verdicts": {"claude": "ACCEPT", "codex": "REVISE"}
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "REVISE"
+      }
+    },
+    {
+      "id": "invalid-noop-pass-verifiers",
+      "title": "Adversarial trivial 'pass' no-op dual verifiers",
+      "kind": "tao_constant",
+      "bound_direction": "upper",
+      "old_bound": 1.624,
+      "new_bound": 1.5912,
+      "verifier_a_source": "pass\n",
+      "verifier_b_source": "pass\n",
+      "check_pages_output": "Checking 142 pages... 0 warnings, 0 errors. OK.",
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
+    },
+    {
+      "id": "invalid-missing-new-bound",
+      "title": "Adversarial upper-bound submission omitting new_bound",
+      "kind": "tao_constant",
+      "bound_direction": "upper",
+      "old_bound": 1.624,
+      "verifier_a_source": "import math\ndef verify(x):\n    if not (x < 1.624):\n        raise ValueError('bad')\n    return True\n",
+      "verifier_b_source": "from decimal import Decimal\ndef check(x):\n    if Decimal(str(x)) >= Decimal('1.624'):\n        raise ValueError('bad')\n    return True\n",
+      "check_pages_output": "Checking 142 pages... 0 warnings, 0 errors. OK.",
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
+    },
+    {
+      "id": "invalid-lean4-private-axiom-multilist",
+      "title": "Adversarial Lean 4 private axiom with decoy first axiom list",
+      "kind": "lean4_proof",
+      "lean_source": "private axiom bad : False\ntheorem fake : False := bad\n",
+      "lake_build_exit_code": 0,
+      "print_axioms_output": "'good' depends on axioms: [propext]\n'fake' depends on axioms: [bad]",
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
+    },
+    {
+      "id": "invalid-check-pages-zero-warn-two-errors",
+      "title": "Adversarial check_pages output with 0 warnings, 2 errors",
+      "kind": "tao_constant",
+      "bound_direction": "upper",
+      "old_bound": 1.624,
+      "new_bound": 1.5912,
+      "verifier_a_source": "import math\ndef verify(x):\n    if not (x < 1.624):\n        raise ValueError('bad')\n    return True\n",
+      "verifier_b_source": "from decimal import Decimal\ndef check(x):\n    if Decimal(str(x)) >= Decimal('1.624'):\n        raise ValueError('bad')\n    return True\n",
+      "check_pages_output": "142 pages. 0 warnings, 2 errors. FAILED.",
+      "referee_verdicts": {
+        "claude": "ACCEPT",
+        "codex": "ACCEPT"
+      }
     }
   ]
 }

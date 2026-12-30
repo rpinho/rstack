@@ -23,45 +23,66 @@ Usage:
   python3 tools/editorial_review_gate.py --post1 <path> [--vo-script <path>] [--card <path>] [--out <json>] [--deterministic-only]
 """
 import argparse
+import html
 import json
+import math
 import os
 import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 BANNED_META_OPENERS = (
-    r"\ba viral (post|tweet|video|clip|thread)\b",
-    r"\bsomeone on (x|twitter)\b",
-    r"\bthis viral\b",
-    r"\bfull code and doi on github\b",
+    r"\b(?:a\s+)?viral\s+(?:post|tweet|video|clip|thread)\b",
+    r"\bsomeone\s+on\s+(?:x|twitter)\b",
+    r"\bthis\s+viral\b",
+    r"\bfull\s+code\s+(?:and|\+|&)\s+doi\s+on\s+github\b",
 )
 BANNED_POST1_JARGON = (
-    r"\bauroc\b",
+    r"\baurocs?\b",
     r"\brsam\b",
+    r"\bp-?values?\b",
     r"\bchi-?square\b",
-    r"\bfrequency ratio\b",
+    r"\bfrequency\s+ratio\b",
     r"\beffusion\b",
     r"\bdbz\b",
     r"\blopo-cv\b",
     r"\bheteroskedast",
     r"\blog1p\b",
 )
+UNRESOLVED_PLACEHOLDERS = (
+    r"\bTODO\b",
+    r"\[DOI\]",
+    r"\bPLACEHOLDER\b",
+)
 ALLOWED_ELI = {"ELI5", "ELI8", "ELI10", "ELI12"}
+
+
+def _normalize_text(text: str) -> str:
+    s = html.unescape(text or "")
+    s = unicodedata.normalize("NFKC", s)
+    # Strip invisible Unicode format characters (Cf: ZWSP, ZWNJ, ZWJ, BOM, soft hyphen)
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Cf")
+    return s
 
 
 def deterministic_check(post1_text: str, vo_text: str) -> list[str]:
     failures: list[str] = []
-    combined = f"{post1_text}\n{vo_text}"
-    if "\u2014" in combined:
-        failures.append("EM_DASH: contains forbidden em dash (—)")
+    combined_raw = _normalize_text(f"{post1_text}\n{vo_text}")
+    combined = re.sub(r"\s+", " ", combined_raw).strip()
+    if "\u2014" in combined_raw or "\u2015" in combined_raw or re.search(r"(?<=\S)\s--\s(?=\S)|(?<=[A-Za-z0-9])--(?=[A-Za-z0-9])", combined_raw):
+        failures.append("EM_DASH: contains forbidden em dash (— / --)")
     for pat in BANNED_META_OPENERS:
         if re.search(pat, combined, re.I):
             failures.append(f"META_OPENER: matched /{pat}/ (talk about the real event, not a viral post)")
     for pat in BANNED_POST1_JARGON:
         if re.search(pat, combined, re.I):
             failures.append(f"JARGON_IN_POST1_OR_VO: matched /{pat}/ (translate to plain ELI5 English)")
+    for pat in UNRESOLVED_PLACEHOLDERS:
+        if re.search(pat, combined):
+            failures.append(f"UNRESOLVED_PLACEHOLDER: matched /{pat}/")
     return failures
 
 
@@ -133,6 +154,8 @@ def _run_codex_review(prompt: str) -> dict:
 
 def _reviewer_passed(rev: dict) -> tuple[bool, list[str]]:
     reasons: list[str] = []
+    if not isinstance(rev, dict):
+        return False, ["invalid_review_object"]
     if rev.get("verdict") != "PASS":
         reasons.append(f"verdict={rev.get('verdict')}")
     eli = str(rev.get("eli_level", "")).upper()
@@ -140,8 +163,14 @@ def _reviewer_passed(rev: dict) -> tuple[bool, list[str]]:
         reasons.append(f"eli_level={eli} (> ELI12)")
     for k in ("lede_score", "nut_graf_so_what", "take_home_clarity", "what_he_did_score", "anti_slop_score"):
         val = rev.get(k)
-        if not isinstance(val, (int, float)) or val < 8:
-            reasons.append(f"{k}={val} (< 8)")
+        if (
+            isinstance(val, bool)
+            or not isinstance(val, (int, float))
+            or not math.isfinite(val)
+            or val < 8
+            or val > 10
+        ):
+            reasons.append(f"{k}={val} (must be finite in [8, 10])")
     return (len(reasons) == 0), reasons
 
 

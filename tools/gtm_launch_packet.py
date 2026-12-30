@@ -17,6 +17,7 @@ Connects the entire @rpinho_sci launch lifecycle in one code-gated pipeline:
      - Outputs the exact human-speed Reply-Guy schedule governed by xurl-sci
 """
 import argparse
+import datetime as dt
 import json
 import re
 import subprocess
@@ -25,6 +26,7 @@ import time
 from pathlib import Path
 
 LEDGER_PATH = Path.home() / "dev/ai-research-tools/state/rpinho_sci_published_ledger.json"
+BACKLOG_PATH = Path.home() / "dev/ai-research-tools/state/publish_backlog.json"
 VELOCITY_PATH = Path.home() / ".local/share/x-engage/reply_velocity.json"
 XURL_SCI = Path.home() / ".local/bin/xurl-sci"
 BACKLOG_RANKER = Path.home() / "dev/ai-research-tools/tools/backlog_ranker.py"

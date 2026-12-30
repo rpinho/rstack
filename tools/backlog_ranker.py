@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,21 +34,24 @@ def auto_score_item(it):
 
     hay = " ".join(
         str(it.get(k) or "")
-        for k in ("id", "title", "genre", "category", "hub_repo", "repo", "assets", "whats_missing")
+        for k in ("title", "genre", "category", "hub_repo", "repo", "assets", "whats_missing")
     ).lower()
 
-    # Baseline priors by topic family
-    if any(k in hay for k in ("cancer", "alzheimer", "diabetes", "glp-1", "ozempic", "mounjaro", "heart", "stroke", "depression", "clinical", "trial", "rct", "medical")):
+    def _has_any(tokens):
+        return any(re.search(rf"(?<![a-z0-9]){re.escape(tok)}(?![a-z0-9])", hay) for tok in tokens)
+
+    # Baseline priors by topic family (word-boundary matched to avoid 'rct' in 'antarctic' or 'ai' in 'gaia')
+    if _has_any(("cancer", "alzheimer", "diabetes", "glp-1", "ozempic", "mounjaro", "heart", "stroke", "depression", "clinical", "trial", "trials", "rct", "rcts", "medical")):
         base = dict(tam=88, dm=82, vis=78, x_tam=86, x_debate=86, ig_tam=84, qt=84, cinema=72, prestige=84, text_heavy=1, rg=86)
-    elif any(k in hay for k in ("fraud", "error", "pubpeer", "retract", "journal", "audit", "10,581", "paper")):
+    elif _has_any(("fraud", "error", "errors", "pubpeer", "retract", "retraction", "journal", "audit", "10,581", "paper", "papers")):
         base = dict(tam=84, dm=78, vis=76, x_tam=85, x_debate=86, ig_tam=74, qt=84, cinema=68, prestige=82, text_heavy=1, rg=86)
-    elif any(k in hay for k in ("bench", "llm", "ai", "gpt", "claude", "gemini", "leaderboard", "sycophancy")):
+    elif _has_any(("bench", "benchmark", "benchmarks", "llm", "llms", "ai", "gpt", "claude", "gemini", "leaderboard", "sycophancy")):
         base = dict(tam=82, dm=76, vis=80, x_tam=86, x_debate=85, ig_tam=70, qt=84, cinema=70, prestige=80, text_heavy=1, rg=88)
-    elif any(k in hay for k in ("roman", "jwst", "nasa", "lens", "galaxy", "black hole", "star", "pulsar", "exoplanet", "space", "gaia")):
+    elif _has_any(("roman", "jwst", "nasa", "lens", "lenses", "galaxy", "black hole", "star", "stars", "pulsar", "exoplanet", "space", "gaia", "tno", "tnos", "astronomy")):
         base = dict(tam=78, dm=74, vis=86, x_tam=78, x_debate=74, ig_tam=82, qt=76, cinema=86, prestige=82, text_heavy=0, rg=78)
-    elif any(k in hay for k in ("quake", "ocean", "rogue wave", "dinosaur", "volcano", "climate", "history", "eclipse", "cipher", "epigraphy", "lidar", "calipso")):
+    elif _has_any(("quake", "earthquake", "ocean", "rogue wave", "dinosaur", "volcano", "eruption", "eruptions", "kilauea", "seamount", "methane", "climate", "history", "eclipse", "cipher", "epigraphy", "lidar", "calipso", "earth", "emit")):
         base = dict(tam=76, dm=74, vis=82, x_tam=74, x_debate=72, ig_tam=80, qt=72, cinema=82, prestige=78, text_heavy=0, rg=72)
-    elif any(k in hay for k in ("tao", "erdos", "ramsey", "lean", "proof", "theorem", "constant", "math")):
+    elif _has_any(("tao", "erdos", "erdős", "ramsey", "lean", "proof", "theorem", "constant", "math")):
         base = dict(tam=64, dm=52, vis=66, x_tam=72, x_debate=70, ig_tam=48, qt=76, cinema=60, prestige=88, text_heavy=1, rg=76)
     else:
         base = dict(tam=72, dm=68, vis=72, x_tam=72, x_debate=70, ig_tam=70, qt=70, cinema=70, prestige=74, text_heavy=0, rg=70)

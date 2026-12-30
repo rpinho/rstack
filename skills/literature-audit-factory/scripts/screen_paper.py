@@ -279,7 +279,8 @@ SYNONYM_HEADERS = {
 }
 
 ADJ_KEYWORDS = re.compile(
-    r"\b(bonferroni|fdr|holm|tukey|dunn|benjamini|hochberg|adjust\w*|correct\w*|"
+    r"\b(bonferroni|fdr|holm|tukey|dunn|benjamini|hochberg|"
+    r"adjusted\s+p(?:-?value)?|p[- ]?value\s+adjust\w*|multiple[- ](?:testing|comparison)\s+correct\w*|"
     r"padj|p_adj|p-adj|q-val\w*|sidak|scheffe|games-howell|permut\w*|bootstrap\w*|"
     r"satterthwaite|kenward|geisser|huynh|feldt|welch|mixed[- ]effect|lmer|glmer|lmm)\b",
     re.I,
@@ -327,6 +328,8 @@ def elem_to_stat_text(elem: ET.Element) -> str:
     def walk(node: ET.Element) -> None:
         tag = node.tag.split("}")[-1] if isinstance(node.tag, str) else ""
         if tag in ("ref-list", "back", "table-wrap-foot", "tex-math", "mml:math", "math"):
+            if node.tail:
+                parts.append(node.tail)
             return
         if tag == "sup":
             inner = "".join(node.itertext()).strip().replace("\u2212", "-").replace("\u2013", "-").strip()
@@ -369,21 +372,28 @@ def elem_to_stat_text(elem: ET.Element) -> str:
 
 NUM = r"[+\-]?(?:\d+(?:\.\d+)?|\.\d+)"
 PVAL_RE = r"(?P<op>[<>=≤≥]?)\s*(?P<p>0?\.\d+|[01](?:\.0+)?)(?![\d.]*\d)(?!\s*(?:[×xX\*]\s*10|[eE][+-]?\d))"
-RATIO_RE = r"(?i)\b(?:a?HR|a?OR|a?RR|sHR|IRR|subdistribution\s+HR|adjusted\s+(?:HR|OR|RR)|hazard\s+ratio|odds\s+ratio|risk\s+ratio|relative\s+risk|adjusted\s+odds\s+ratio|adjusted\s+hazard\s+ratio|EXP\(B\))\b"
+RATIO_RE = (
+    r"(?:\b(?:a?HR|a?OR|a?RR|sHR|IRR)\b|(?i:\bEXP\(B\))|"
+    r"(?i:\b(?:subdistribution\s+HR|adjusted\s+(?:HR|OR|RR)|hazard\s+ratio|odds\s+ratio|"
+    r"risk\s+ratio|relative\s+risk|adjusted\s+odds\s+ratio|adjusted\s+hazard\s+ratio)\b))"
+)
 
-# Prose ratio CI: captures optional negative signs on bounds so negative OR/HR CIs are caught
+# Prose ratio CI: case-sensitive short abbreviations (so English 'or' never matches 'OR'),
+# optional bracketed abbreviation like 'hazard ratio [HR]', and negative signs on bounds.
 CI_RATIO_PROSE_RE = re.compile(
-    r"(?i)\b(a?HR|a?OR|a?RR|sHR|IRR|subdistribution\s+HR|adjusted\s+(?:HR|OR|RR)|"
-    r"hazard\s+ratio|odds\s+ratio|risk\s+ratio|relative\s+risk|adjusted\s+odds\s+ratio|adjusted\s+hazard\s+ratio)\b"
-    r"\s*(?:\(95\s*%\s*CI\))?\s*(?:of|was|is|[=:,])?\s*([+\-]?(?:\d+(?:\.\d+)?|\.\d+))"
-    r"[ ,;:\[(]+(?:95\s*%\s*(?:CI|confidence\s+interval)[ ,;:=\[(]*)?"
-    r"([+\-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(?:-|to|,)\s*([+\-]?(?:\d+(?:\.\d+)?|\.\d+))"
+    r"(\b(?:a?HR|a?OR|a?RR|sHR|IRR)\b|(?i:\bEXP\(B\))|"
+    r"(?i:\b(?:subdistribution\s+HR|adjusted\s+(?:HR|OR|RR)|hazard\s+ratio|odds\s+ratio|"
+    r"risk\s+ratio|relative\s+risk|adjusted\s+odds\s+ratio|adjusted\s+hazard\s+ratio)\b))"
+    r"(?:\s*[\(\[](?:a?HR|a?OR|a?RR|sHR|IRR)[\)\]])?"
+    r"\s*(?:\(95\s*%\s*CI\))?\s*(?:(?i:of|was|is)|[=:,])?\s*([+\-]?(?:\d+(?:\.\d+)?|\.\d+))"
+    r"[ ,;:\[(]+(?:(?i:95\s*%\s*(?:CI|confidence\s+interval))[ ,;:=\[(]*)?"
+    r"([+\-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(?:-|(?i:to)|,)\s*([+\-]?(?:\d+(?:\.\d+)?|\.\d+))(?!\s*[eE][+-]?\d)"
 )
 
 # Prose percentage / rate / difference CI: e.g. "94% (95% CI, 84 to 89)" or "0.04% (95% CI 2.3%, 2.4%)"
 CI_PCT_PROSE_RE = re.compile(
     r"(?<![\d.])([+\-]?\d+(?:\.\d+)?)\s*%\s*[\(\[]\s*95\s*%\s*(?:CI|confidence\s+interval)\s*[,:;=\s]*"
-    r"([+\-]?\d+(?:\.\d+)?)\s*%?\s*(?:to|,|-)\s*([+\-]?\d+(?:\.\d+)?)\s*%?\s*[\)\]]",
+    r"([+\-]?\d+(?:\.\d+)?)\s*(%?)\s*(?:to|,|-)\s*([+\-]?\d+(?:\.\d+)?)\s*(%?)\s*[\)\]]",
     re.I,
 )
 
@@ -395,14 +405,14 @@ INLINE_2X2_RE = re.compile(
 )
 
 # Statcheck patterns
-STAT_NUM = r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+STAT_NUM = r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|[+-]?\.\d+"
 DF_NUM = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 P_NUM = (
     r"(?:"
-    r"\d+(?:\.\d+)?\s*[×xX\*]\s*10\^[+-]?\d+"
-    r"|10\^[+-]?\d+"
+    r"\d+(?:\.\d+)?\s*[×xX\*]\s*10\^\{?[+-]?\d+\}?"
+    r"|10\^\{?[+-]?\d+\}?"
     r"|\d+(?:\.\d+)?[eE][+-]?\d+"
-    r"|(?:0?\.\d+|\d+\.\d+)(?!\s*[×xX\*]\s*10|\s*[eE][+-]?\d)(?!\d)"
+    r"|[+-]?(?:0?\.\d+|\d+(?:\.\d+)?)(?!\s*[×xX\*]\s*10|\s*[eE][+-]?\d)(?!\d)"
     r")"
 )
 SEP_TO_P = rf"[,;]\s*(?:[^,;()\.]{{1,30}}[,;]\s*)?[pP]\s*([=<>≤≥])\s*({P_NUM})"
@@ -420,6 +430,14 @@ RE_Z = re.compile(rf"(?<![A-Za-z0-9_])[zZ]\s*=\s*([+-]?\d+\.\d+)\s*[,;]\s*[pP]\s
 # Table parsing helpers
 # ---------------------------------------------------------------------------
 
+def _safe_span(raw: str | None, cap: int = 100) -> int:
+    try:
+        v = int(str(raw or "1").strip())
+        return max(1, min(cap, v))
+    except (ValueError, TypeError):
+        return 1
+
+
 def grid(table: ET.Element):
     pending: dict[int, tuple[int, str]] = {}
     for tr in table.findall(".//tr"):
@@ -436,8 +454,8 @@ def grid(table: ET.Element):
                 continue
             while i in row:
                 i += 1
-            cspan = min(100, int(x.get("colspan", "1") or 1))
-            rspan = int(x.get("rowspan", "1") or 1)
+            cspan = _safe_span(x.get("colspan"), cap=100)
+            rspan = _safe_span(x.get("rowspan"), cap=100)
             cell_txt = txt(x)
             for _ in range(cspan):
                 row[i] = cell_txt
@@ -488,9 +506,10 @@ def meanval_raw(s: str) -> tuple[float, float, str] | None:
 
 
 def pvalue(s: str) -> tuple[str, float] | None:
-    m = re.fullmatch(r"\s*(?:p\s*)?([=<>]?)\s*(" + NUM + r")\s*[a-z*†‡#§¶⁎]*", norm(s), re.I)
+    m = re.fullmatch(r"\s*(?:p\s*)?([=<>≤≥]?)\s*(" + NUM + r")\s*[a-z*†‡#§¶⁎]*", norm(s), re.I)
     if m and 0.0 <= float(m.group(2)) <= 1.0:
-        return m.group(1), float(m.group(2))
+        op = m.group(1).replace("≤", "<").replace("≥", ">")
+        return op, float(m.group(2))
     return None
 
 
@@ -507,7 +526,7 @@ def check_ci_values(est: float, lo: float, hi: float, is_ratio: bool = True) -> 
         return "CI_NEGATIVE_RATIO"
     if lo > hi + 1e-10:
         return "CI_INVERTED"
-    if lo < hi and (est < lo - 0.015 - 1e-10 or est > hi + 0.015 + 1e-10):
+    if lo <= hi and (est < lo - 0.015 - 1e-10 or est > hi + 0.015 + 1e-10):
         return "CI_OUTSIDE"
     return None
 
@@ -527,19 +546,29 @@ def _count_decimals(num_str: str) -> int:
 
 def _parse_p_value(p_str: str) -> tuple[float | None, int]:
     s = p_str.strip()
-    m = re.match(r"^(\d+(?:\.\d+)?)\s*[×xX\*]\s*10\^([+-]?\d+)$", s)
+    m = re.match(r"^(\d+(?:\.\d+)?)\s*[×xX\*]\s*10\^\{?([+-]?\d+)\}?$", s)
     if m:
-        val = float(m.group(1)) * (10.0 ** int(m.group(2)))
+        exp_i = int(m.group(2))
+        if exp_i > 300:
+            return None, 0
+        val = 0.0 if exp_i < -300 else float(m.group(1)) * (10.0 ** exp_i)
         dec = len(m.group(1).split(".")[1]) if "." in m.group(1) else 0
-        return val, max(6, abs(int(m.group(2))) + dec)
-    m = re.match(r"^10\^([+-]?\d+)$", s)
+        return val, max(6, abs(exp_i) + dec)
+    m = re.match(r"^10\^\{?([+-]?\d+)\}?$", s)
     if m:
         exp_i = int(m.group(1))
-        return 10.0 ** exp_i, max(6, abs(exp_i))
+        if exp_i > 300:
+            return None, 0
+        val = 0.0 if exp_i < -300 else 10.0 ** exp_i
+        return val, max(6, abs(exp_i))
     m = re.match(r"^(\d+(?:\.\d+)?)[eE]([+-]?\d+)$", s)
     if m:
-        return float(s), max(6, abs(int(m.group(2))) + 2)
-    m = re.match(r"^(\d*\.?\d+)$", s)
+        exp_i = int(m.group(2))
+        if exp_i > 300:
+            return None, 0
+        val = 0.0 if exp_i < -300 else float(s)
+        return val, max(6, abs(exp_i) + 2)
+    m = re.match(r"^([+-]?(?:\d+(?:\.\d+)?|\.\d+))$", s)
     if m:
         val = float(s)
         dec = len(s.split(".")[1]) if "." in s else 0
@@ -608,12 +637,12 @@ def scan_statcheck(text: str, paper_id: str, stats: Counter) -> list[dict[str, A
         if (df1 is not None and df1 <= 0) or (df2 is not None and df2 <= 0):
             return
         tail_after = text[m.end() : m.end() + 16]
-        if re.match(r"^\s*(?:[×xX\*]\s*10|[eE][+-]?\d|\d)", tail_after):
+        if re.match(r"^\s*(?:[×xX\*]\s*10|[eE][+-]?\d)", tail_after):
             return
         ctx = text[max(0, m.start() - 180) : min(len(text), m.end() + 180)]
         if stat_type == "z":
             pre = text[max(0, m.start() - 40) : m.start()]
-            if re.search(r"\b[xy]\s*=", pre, re.I) or re.search(r"redshift|mni|talairach|coord|altitude|depth|z-?score", ctx, re.I):
+            if re.search(r"\b[xy]\s*=", pre, re.I) or re.search(r"\b(?:redshift|mni|talairach|coord(?:inate)?s?|altitude|z-?score)\b", ctx, re.I):
                 return
         stats["statcheck_tests"] += 1
 
@@ -759,11 +788,12 @@ def scan_prose_text(text: str, paper_id: str, stats: Counter, para_idx: int = 0)
     # D1b: Percentage / difference CIs in prose
     for m in CI_PCT_PROSE_RE.finditer(line):
         try:
-            est, lo, hi = float(m.group(1)), float(m.group(2)), float(m.group(3))
+            est, lo, hi = float(m.group(1)), float(m.group(2)), float(m.group(4))
         except ValueError:
             continue
-        # Guard against different scales (e.g. "50% (95% CI 0.45-0.55)")
-        if abs(est) > 2.0 and max(abs(lo), abs(hi)) <= 1.0:
+        bounds_have_pct = bool(m.group(3) or m.group(5))
+        # Guard against different scales (e.g. "50% (95% CI 0.45-0.55)" without % on bounds)
+        if not bounds_have_pct and abs(est) > 2.0 and max(abs(lo), abs(hi)) <= 1.0:
             continue
         stats["ci_checked"] += 1
         reason = check_ci_values(est, lo, hi, is_ratio=False)
@@ -800,9 +830,18 @@ def scan_xml(root: ET.Element, paper_id: str, enable_carlisle: bool = False, sta
         stats = Counter()
     flags: list[dict[str, Any]] = []
 
-    # 1. Prose CI & inline 2x2 checks
+    # 1. Prose CI & inline 2x2 checks (preserve prose even when <p> embeds a <table-wrap>)
     for pi, p in enumerate(root.findall(".//abstract//p") + root.findall(".//body//p")):
         if p.find(".//table") is not None:
+            parts_p: list[str] = [p.text or ""]
+            for ch in p:
+                if ch.tag not in ("table", "table-wrap"):
+                    parts_p.append(txt(ch))
+                if ch.tail:
+                    parts_p.append(ch.tail)
+            p_text = " ".join(" ".join(parts_p).split())
+            if p_text:
+                flags.extend(scan_prose_text(p_text, paper_id, stats, para_idx=pi))
             continue
         flags.extend(scan_prose_text(txt(p), paper_id, stats, para_idx=pi))
 
@@ -854,7 +893,7 @@ def scan_xml(root: ET.Element, paper_id: str, enable_carlisle: bool = False, sta
             col_sigs: dict[tuple[str, ...], int] = {}
             for c_idx in range(1, len(h)):
                 vals = [norm(r[c_idx]) for r in dup_rows if c_idx < len(r)]
-                num_vals = [v for v in vals if re.search(r"\d[.±(]|\d\s+[(±]", v)]
+                num_vals = [v for v in vals if re.search(r"\d[.±(]|\d\s+[(±]", v) or re.fullmatch(r"[+\-]?\d+(?:\.\d+)?", v)]
                 if len(num_vals) >= 3 and len(set(num_vals)) >= 3:
                     sig = tuple(vals)
                     if sig in col_sigs:
@@ -890,9 +929,9 @@ def scan_xml(root: ET.Element, paper_id: str, enable_carlisle: bool = False, sta
             row_lbl = norm(row[0]) if row else ""
             row_lbl_low = row_lbl.lower()
 
-            if re.fullmatch(r"(?:male|men|boys)(?:\s*\([^)]*\))?[:,\s]*", row_lbl_low):
+            if re.fullmatch(r"(?:male|men|boys)(?:,?\s*n\s*\(%\)|\s*\([^)]*\))?[:,\s]*", row_lbl_low):
                 male_row = row
-            elif re.fullmatch(r"(?:female|women|girls)(?:\s*\([^)]*\))?[:,\s]*", row_lbl_low):
+            elif re.fullmatch(r"(?:female|women|girls)(?:,?\s*n\s*\(%\)|\s*\([^)]*\))?[:,\s]*", row_lbl_low):
                 female_row = row
 
             # D7b: Duplicated numeric rows
@@ -1040,7 +1079,10 @@ def scan_xml(root: ET.Element, paper_id: str, enable_carlisle: bool = False, sta
                     if is_flip(p, list(pv.values()), 0.12):
                         add("TABLE_2X2_FLIP", **kw, tests=pv)
                 sd_ok = sd or ("±" in row[i] and "±" in row[j] and not iqr_or_sem)
-                if sd_ok and u and v and u[1] + v[1] > 0 and not ok and not (both and ("%" in row[i] + row[j] or "%" in row[0])):
+                is_paired = bool(
+                    re.search(r"\b(?:before|after|pre|post|baseline|week\s*\d+|month\s*\d+|day\s*\d+|paired|repeated|crossover)\b", " ".join([cap, h[i], h[j], note]).lower())
+                )
+                if sd_ok and not is_paired and u and v and u[1] + v[1] > 0 and not ok and not (both and ("%" in row[i] + row[j] or "%" in row[0])):
                     stats["sd_comparisons"] += 1
                     pv = means_2arm(u[0], u[1], n, v[0], v[1], m_n)
                     if is_flip(p, [pv["student"], pv["welch"]], 0.15):
@@ -1074,8 +1116,10 @@ def scan_xml(root: ET.Element, paper_id: str, enable_carlisle: bool = False, sta
                     deduped.append((rlbl, m_strs, s_strs))
             if len(deduped) >= 4:
                 arm_ns = [ns[ai] for ai in arms]
+                # Content-derived seed so renaming the file (e.g. 0.xml -> 1.xml) never changes Carlisle output
+                content_sig = json.dumps({"ns": arm_ns, "rows": deduped}, sort_keys=True)
                 p_vals = [
-                    carlisle_mc_anova_p(ms, ss, arm_ns, f"{paper_id}:{ti}:{rlbl}", m_draws=1000)
+                    carlisle_mc_anova_p(ms, ss, arm_ns, f"carlisle:{ti}:{rlbl}:{content_sig}", m_draws=1000)
                     for rlbl, ms, ss in deduped
                 ]
                 zs = [norm_isf(max(1e-12, min(1.0 - 1e-12, p))) for p in p_vals]
@@ -1087,12 +1131,37 @@ def scan_xml(root: ET.Element, paper_id: str, enable_carlisle: bool = False, sta
     return flags
 
 
+SUPPORTED_XML_EXTS = (".xml.gz", ".nxml.gz", ".xml", ".nxml")
+SUPPORTED_TEXT_EXTS = (".txt", ".md")
+
+
+def _paper_id_from_path(path: Path) -> str:
+    name = path.name
+    low = name.lower()
+    for ext in SUPPORTED_XML_EXTS + SUPPORTED_TEXT_EXTS:
+        if low.endswith(ext):
+            return name[: -len(ext)]
+    return path.stem
+
+
 def scan_file(path: Path, enable_carlisle: bool = False) -> dict[str, Any]:
-    paper_id = path.name.split(".")[0]
+    paper_id = _paper_id_from_path(path)
+    low_name = path.name.lower()
     stats: Counter = Counter()
+    if not (low_name.endswith(SUPPORTED_XML_EXTS) or low_name.endswith(SUPPORTED_TEXT_EXTS)):
+        return {
+            "paper_id": paper_id,
+            "path": str(path),
+            "status": "UNSUPPORTED",
+            "error": f"Unsupported file extension: {path.name}",
+            "n_flags": 0,
+            "detectors": [],
+            "stats": {},
+            "flags": [],
+        }
     try:
-        if path.name.endswith(".xml") or path.name.endswith(".xml.gz") or path.name.endswith(".nxml"):
-            raw = gzip.decompress(path.read_bytes()) if path.name.endswith(".gz") else path.read_bytes()
+        if low_name.endswith(SUPPORTED_XML_EXTS):
+            raw = gzip.decompress(path.read_bytes()) if low_name.endswith(".gz") else path.read_bytes()
             root = ET.fromstring(raw)
             flags = scan_xml(root, paper_id, enable_carlisle=enable_carlisle, stats=stats)
         else:
@@ -1103,6 +1172,7 @@ def scan_file(path: Path, enable_carlisle: bool = False) -> dict[str, Any]:
         return {
             "paper_id": paper_id,
             "path": str(path),
+            "status": "ERROR",
             "error": str(exc),
             "n_flags": 0,
             "detectors": [],
@@ -1112,6 +1182,7 @@ def scan_file(path: Path, enable_carlisle: bool = False) -> dict[str, Any]:
     return {
         "paper_id": paper_id,
         "path": str(path),
+        "status": "FLAGGED" if flags else "CLEAN",
         "n_flags": len(flags),
         "detectors": sorted({f["detector"] for f in flags}),
         "stats": dict(stats),
@@ -1130,7 +1201,7 @@ def main() -> int:
     if target.is_dir():
         files = sorted(
             p for p in target.iterdir()
-            if p.is_file() and p.name.endswith((".xml", ".xml.gz", ".nxml", ".txt", ".md"))
+            if p.is_file() and p.name.lower().endswith(SUPPORTED_XML_EXTS + SUPPORTED_TEXT_EXTS)
         )
     elif target.is_file():
         files = [target]
@@ -1144,14 +1215,15 @@ def main() -> int:
     else:
         for res in results:
             if res.get("error"):
-                print(f"{res['paper_id']}: ERROR ({res['error']})")
+                print(f"{res['paper_id']}: {res.get('status', 'ERROR')} ({res['error']})")
                 continue
             status = f"FLAGGED ({res['n_flags']}: {', '.join(res['detectors'])})" if res["n_flags"] else "CLEAN"
             print(f"{res['paper_id']}: {status}")
             for fl in res["flags"]:
                 detail = fl.get("quote") or fl.get("reason") or fl.get("cells") or ""
                 print(f"  - [{fl['detector']}] {str(detail)[:140]}")
-    return 0
+    any_error = any(r.get("status") in ("ERROR", "UNSUPPORTED") or r.get("error") for r in results)
+    return 1 if any_error else 0
 
 
 if __name__ == "__main__":

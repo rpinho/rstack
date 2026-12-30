@@ -24,9 +24,9 @@ Every rule in this workflow is distilled from empirical audits of open-access bi
 Run the unified scanner on a single paper (`.xml`, `.xml.gz`, `.txt`, `.md`) or a directory of papers:
 
 ```bash
-python3 scripts/screen_paper.py path/to/paper.xml
-python3 scripts/screen_paper.py path/to/papers_dir/ --json > scan_flags.json
-python3 scripts/screen_paper.py path/to/rct.xml --carlisle --json
+python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/paper.xml
+python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/papers_dir/ --json > scan_flags.json
+python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/rct.xml --carlisle --json
 ```
 
 ### The 9 Built-In Detectors
@@ -106,13 +106,13 @@ For **verified `Level-3` conclusion reversals only** (never waste authors' time 
 Verify the scanner at any time with zero external files:
 
 ```bash
-python3 scripts/eval_recall_precision.py --self-test
+python3 skills/literature-audit-factory/scripts/eval_recall_precision.py --self-test
 ```
 
 Evaluate against your own labeled gold-set manifest of real papers (Positives + Clean Controls):
 
 ```bash
-python3 scripts/eval_recall_precision.py --manifest path/to/gold_manifest.json --json
+python3 skills/literature-audit-factory/scripts/eval_recall_precision.py --manifest path/to/gold_manifest.json --json
 ```
 
 When auditing a new corpus at scale, always run **both**:

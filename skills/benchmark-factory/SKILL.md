@@ -10,7 +10,7 @@ Built on the 6-stage Universal Factory Chassis (`tools/factory_core.py`). Produc
 ---
 
 ## 1. Intake
-- **Canonical model roster:** `config/canonical_models.json` (US frontier, prior-gen, weak canaries, and non-US/open-weight models).
+- **Canonical model roster:** `docs/canonical_models.json` (tracked in repo; local overrides in `config/canonical_models.json` — US frontier, prior-gen, weak canaries, and non-US/open-weight models).
 - **Cost-first routing:**
   1. `$0` native CLIs (`claude -p`, `codex exec -c model_reasoning_effort="high"`, `agy`) + included free org API credits for US labs.
   2. OpenRouter strictly for non-US / open-weight models (US-lab exclusion + monthly budget cap via OpenRouter Guardrails).
@@ -25,7 +25,7 @@ Built on the 6-stage Universal Factory Chassis (`tools/factory_core.py`). Produc
    - Weak-canary exclusion: `0` weak canaries in Top 10 (a weak canary in Top 10 signals a broken or leaky rubric)
    - Within-family inversion detector: triggers Red/Blue RCA (fix only objective harness/leakage defects, never tune to force an expected ranking)
    - Judge hygiene (`--audit-judge`): zero transcript truncation (`< 4000 chars`), Bradley-Terry bounds `>= +-12`, Leave-Own-Lab-Out (LOLO) + length-bias checks.
-3. **3-Way Missing-Data Audit & SSOT:** Keep models with `< 60%` coverage or `>= 3`-rank drift visible with a `Provisional` badge and no rank. Verify `0` mismatches across JSON, `pareto_frontier_v1.json`, `site/index.html`, `X_THREAD_DRAFT.md`, and every launch card (`verify_single_source_of_truth.py`).
+3. **3-Way Missing-Data Audit & SSOT:** Keep models with `< 60%` coverage or `>= 3`-rank drift visible with a `Provisional` badge and no rank. Verify `0` mismatches across JSON, `pareto_frontier_v1.json`, `site/index.html`, `X_THREAD_DRAFT.md`, and every launch card (using the benchmark repo's SSOT verifier and `eval_factory.py --item`).
 4. **Warm Editorial Light Mode Site:** Default to Light Mode (`Light` / `Dark` toggle), open every tab with a clear "why you should care" headline, keep custom weighting presets genuinely distinct with live rank-shift badges, and compare labs by Lab Best + Top-3 Current-Gen.
 
 ## 3. Ground-Truth Calibration (`gold_set.json` + `scripts/eval_factory.py`)

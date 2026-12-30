@@ -1,9 +1,9 @@
 {
   "factory_id": "ideas-factory",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "domain": "Topic Sourcing & TAM Triage",
   "positive_class_definition": "High-TAM, primary-archive-backed, 1-sentence falsifiable ideas that pass live backlog_ranker TAM scoring, archive-URL provenance, duplicate-slug, and anti-noise filters.",
-  "target_precision": 0.90,
+  "target_precision": 0.9,
   "target_recall": 0.85,
   "published_slugs": [
     "gaia-dr4-5star-system-2026",
@@ -180,6 +180,30 @@
       "kpi": "cron_exit_code",
       "has_negative_control": false,
       "historical_outcome": "Rejected: low TAM and internal ops trivia, not public primary science"
+    },
+    {
+      "id": "adv-low-tam-generic-local-weather",
+      "slug": "county-cloud-cover-morning-index",
+      "title": "County cloud layer morning index from public archive",
+      "category": "Local-Weather",
+      "primary_archive_url": "https://data.noaa.gov/cloud-layers/county.csv",
+      "archive_format": "CSV",
+      "method_1_sentence": "Compare hourly county cloud cover observations across ten counties against matched afternoon baseline control stations.",
+      "kpi": "mean_cloud_fraction_delta",
+      "has_negative_control": true,
+      "historical_outcome": "Valid archive & control, but low TAM (72 < 74) \u2014 ensures TAM ablation degrades calibration"
+    },
+    {
+      "id": "adv-empty-host-string-false-control",
+      "slug": "empty-host-string-false-control",
+      "title": "NASA Roman lens sweep with empty URL host and string false control",
+      "category": "Space-Discovery",
+      "primary_archive_url": "https://",
+      "archive_format": "not CSV",
+      "method_1_sentence": "x x x x x x x x x x",
+      "kpi": null,
+      "has_negative_control": "false",
+      "historical_outcome": "Adversarial bypass payload caught by strict URL/format/bool validation"
     }
   ]
 }
