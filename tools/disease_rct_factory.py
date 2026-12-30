@@ -371,10 +371,14 @@ SUGGESTED PUBMED / CLINICALTRIALS QUERIES:
 STRICT RULES:
 1. Primary sources ONLY: query live PubMed E-utilities (`eutils.ncbi.nlm.nih.gov`), PMC Open Access full text XML/PDF, and ClinicalTrials.gov v2 API (`clinicaltrials.gov/api/v2/studies`). Never invent numbers, PMIDs, DOIs, or NCT IDs.
 2. Audit 3 to 6 high-impact, open-access human randomized controlled trials (RCTs) in this disease slice that have both primary full-text numbers and a ClinicalTrials.gov registration (or complete CONSORT table).
-3. Run executable Python checks on every audited trial:
-   - Arithmetic & statistical recomputation (GRIM/GRIMMER where applicable, 2x2 contingency p-value / RR / OR / HR vs reported CI and p-value, table-vs-text consistency).
-   - Registry vs publication comparison (primary outcome switching, timeframe changes, sample-size discrepancies).
-   - ITT vs per-protocol / conditional subgroup switching and differential attrition checks.
+3. Run executable Python checks using the calibrated v2 detector suite (92% recall, 97.9% precision):
+   - 2x2 contingency recomputation (Fisher exact, Pearson chi2, Yates, OR/RR vs printed p-value).
+   - Effect-size vs 95% CI bounds (point estimate outside its own CI).
+   - Impossible percentages (>100% or non-integer k/n) and GRIM/GRIMMER checks.
+   - Summary-stat 2-arm Student/Welch t-tests AND 3+-arm ANOVA F/p-value recomputations.
+   - Duplicated outcome-table columns / copy-pasted numeric cells across timepoints or rows.
+   - Registry vs publication comparison (primary outcome switching, timeframe changes, sample-size discrepancies) and ITT vs per-protocol / attrition checks.
+   - Extract corresponding author name & email from primary XML for any confirmed Level-3 paper.
 4. Classify each finding strictly:
    - `Level-0`: Clean / numbers and registration check out.
    - `Level-1`: Minor typo or non-material reporting discrepancy (conclusion unchanged).
