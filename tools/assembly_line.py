@@ -629,6 +629,14 @@ def main() -> int:
         logged = _log_heartbeat_if_changed(prev, manifest)
         manifest["heartbeat_logged"] = logged
         _write_atomic_json(latest_path, manifest)
+        if RSTATE_TOOL.exists():
+            subprocess.run(
+                ["python3", str(RSTATE_TOOL), "--dir", str(STATE_DIR), "sync"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
 
     if args.json:
         print(json.dumps(manifest, indent=2))
