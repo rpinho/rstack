@@ -1556,6 +1556,9 @@ Return ONLY JSON: {{"action": "submit", "quote": "<exact substring of item.text>
             or body.get("label")
         )
         record["submission_id"] = body.get("id") or body.get("submission_id")
+    elif st == 409 and body.get("error") in ("lease_already_released", "lease_expired", "already_submitted"):
+        record["action"] = "skipped_409"
+        record["error"] = f"{st}:{body.get('error')}"
     else:
         record["action"] = "failed"
         record["error"] = f"{st}:{body.get('error')}:{str(body.get('message', ''))[:200]}"
@@ -1709,7 +1712,8 @@ def main() -> int:
                 f"action={rec['action']} http={rec['http_status']} "
                 f"label={rec['submitted_label']} outcome={rec['server_outcome']} "
                 f"({rec['elapsed_sec']}s)"
-                + (f" err={rec['error']}" if rec.get("error") else "")
+                + (f" err={rec['error']}" if rec.get("error") else ""),
+                flush=True,
             )
 
             # Gentle pacing between assignments
@@ -1729,9 +1733,11 @@ def main() -> int:
             f"Run complete: processed={len(run_results)} submitted/voted={ok_cnt} "
             f"released={rel_cnt} failed={fail_cnt} "
             f"test_total={me.get('test_total') if st_me == 200 else '?'} "
-            f"test_accuracy={me.get('test_accuracy') if st_me == 200 else '?'}"
+            f"test_accuracy={me.get('test_accuracy') if st_me == 200 else '?'}",
+            flush=True,
         )
-        return 0 if fail_cnt == 0 else 1
+        # Exit 0 unless every single attempted assignment failed
+        return 1 if (run_results and ok_cnt == 0 and rel_cnt == 0 and fail_cnt > 0) else 0
     finally:
         try:
             fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
