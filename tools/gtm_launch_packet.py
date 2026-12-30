@@ -209,6 +209,17 @@ def main() -> int:
         if not args.post1_file or not args.reply1_file:
             print("REFUSED: --execute requires --post1-file and --reply1-file.", file=sys.stderr)
             return 2
+        # Hard Editorial Gate (Poteto's hierarchy): block meta-openers ("a viral post"),
+        # em dashes, and ELI21 jargon in Post 1 / VO before publishing.
+        eg_tool = Path(__file__).resolve().parent / "editorial_review_gate.py"
+        if eg_tool.exists():
+            eg_cmd = ["python3", str(eg_tool), "--post1", args.post1_file, "--deterministic-only"]
+            if args.vo_script:
+                eg_cmd.extend(["--vo-script", args.vo_script])
+            eg_res = subprocess.run(eg_cmd, capture_output=True, text=True, timeout=15, check=False)
+            if eg_res.returncode != 0:
+                print(f"REFUSED (EDITORIAL_REVIEW_GATE): {eg_res.stdout or eg_res.stderr}", file=sys.stderr)
+                return 45
         # Hard code gate (Poteto's hierarchy): refuse public X launch for Level-3 conclusion reversals
         # until corresponding authors have been emailed first (author_notified_at + reply/wait/override).
         if args.backlog_id and BACKLOG_PATH.exists():
