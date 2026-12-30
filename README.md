@@ -6,6 +6,8 @@
 
 New to coding agents? Install the plugin and type `/onboard`.
 
+Looking for the clinical-trial and literature auditing pipeline? See the [Open-Science Audit Factory](docs/open-science-audit-factory.md) and published studies in [rpinho/science](https://github.com/rpinho/science).
+
 ## Pointing AI agents at public data?
 
 rstack is the harness I run research agents on, where one agent searches, a separate one referees, and a result is reported only after an independent check. I think with public data this is mostly a data problem, not a modelling one.
