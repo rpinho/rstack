@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""24/7 Codex Disease-RCT Smoking-Gun Factory (Factory 101).
+"""24/7 Codex Disease-RCT Audit Factory (Factory 101).
 
 Stateless, file-locked CLI + launchd worker that rotates through the 12
 highest-TAM human disease/condition RCT slices, runs a bounded network-enabled
@@ -210,7 +210,7 @@ def _atomic_write_json(path: Path, payload: Any) -> None:
 
 def _default_state() -> dict[str, Any]:
     return {
-        "factory": "Factory 101 - Disease-RCT Smoking-Gun Factory",
+        "factory": "Factory 101 - Disease-RCT Audit Factory",
         "schema_version": 1,
         "created_at": _iso_utc(),
         "updated_at": _iso_utc(),
@@ -608,7 +608,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         print(json.dumps(payload, indent=2))
         return 0
 
-    print("=== Factory 101: 24/7 Codex Disease-RCT Smoking-Gun Factory ===")
+    print("=== Factory 101: 24/7 Codex Disease-RCT Audit Factory ===")
     print(f"State file   : {STATE_FILE} ({'exists' if STATE_FILE.exists() else 'uninitialized'})")
     print(f"Runs dir     : {RUNS_DIR}")
     print(f"Lock status  : {'LOCKED (' + str(lock_info['holder']) + ')' if lock_info['locked'] else 'UNLOCKED'}")
@@ -847,7 +847,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="24/7 Codex Disease-RCT Smoking-Gun Factory (Factory 101)."
+        description="24/7 Codex Disease-RCT Audit Factory (Factory 101)."
     )
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--status", action="store_true", help="Show rotating queue status and next due slice.")
