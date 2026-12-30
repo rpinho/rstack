@@ -306,13 +306,19 @@ def load_backlog():
     return data
 
 
-def save_backlog(data, channel="x", ready_only=False):
+def save_backlog(data, channel="x", ready_only=False, sync_rstate=True):
     enrich_scores(data)
     data["updated_at"] = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
     with open(BACKLOG_PATH, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2)
         fh.write("\n")
     render_md(data, channel=channel, ready_only=ready_only)
+    if sync_rstate:
+        try:
+            import rstate as _rs
+            _rs.cmd_sync(None, Path(BACKLOG_PATH).parent)
+        except Exception:
+            pass
 
 
 def sort_key_for_channel(channel):
