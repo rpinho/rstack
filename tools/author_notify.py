@@ -61,7 +61,7 @@ def _compose_body(greeting: str, paper_title: str, journal: str, doi: str, summa
         "",
         clean_summary,
         "",
-        f"Because this affects a primary reported finding, I wanted to share the exact recomputation with you first so you have an opportunity to clarify whether there is an unreported analysis detail, data-entry typo, or planned correction. The full reproducible script and archived XML are available at {zenodo_url}.",
+        f"Because this affects a primary reported finding, I wanted to share the exact recomputation with you first so you have an opportunity to clarify whether there is an unreported analysis detail, data-entry typo, or planned correction, and to confirm whether the overall conclusion of the paper still stands or changes. The full reproducible script and archived XML are available at {zenodo_url}.",
         "",
         f"I plan to share a brief public summary of our audit in {wait_days} days and would be glad to include any clarification or correction note you provide.",
         "",
