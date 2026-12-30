@@ -294,7 +294,6 @@ def main() -> int:
                 "--video", args.video_9x16,
                 "--caption-file", cap_file,
                 "--platforms", args.social_platforms,
-                "--no-aigc",
             ])
 
         packet["executed"] = {
