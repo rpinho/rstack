@@ -189,7 +189,7 @@ def enrich_scores(data):
             notified_at = it.get("author_notified_at")
             replied = bool(it.get("author_reply_received"))
             override = bool(it.get("author_gate_override"))
-            wait_days = int(it.get("author_wait_days", 7))
+            wait_days = int(it.get("author_wait_days", 2))
             gate_cleared = override or replied
             if notified_at and not gate_cleared:
                 try:

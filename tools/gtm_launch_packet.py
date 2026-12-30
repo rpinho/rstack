@@ -219,7 +219,7 @@ def main() -> int:
                     notified_at = bl_it.get("author_notified_at")
                     cleared = bool(bl_it.get("author_reply_received") or bl_it.get("author_gate_override"))
                     if notified_at and not cleared:
-                        wait_days = int(bl_it.get("author_wait_days", 7))
+                        wait_days = int(bl_it.get("author_wait_days", 2))
                         dt_n = dt.datetime.fromisoformat(str(notified_at).replace("Z", "+00:00"))
                         if dt_n.tzinfo is None:
                             dt_n = dt_n.replace(tzinfo=dt.timezone.utc)
