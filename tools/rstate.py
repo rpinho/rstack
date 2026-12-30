@@ -149,7 +149,7 @@ def _build_auto_sync_block(state_dir: Path) -> str:
     now_ts = time.time()
     recent = [s for s in stamps if now_ts - s < 86400.0]
     last_ago = f"{(now_ts - recent[-1]) / 60.0:.0f}m ago" if recent else "none"
-    lines.append(f"- **Reply-Guy Velocity (24h):** `{len(recent)}/15` used (`{max(0, 15 - len(recent))}` remaining, last `{last_ago}`)")
+    lines.append(f"- **Cold Reply-Guy Velocity (24h):** `{len(recent)}/25` used (`{max(0, 25 - len(recent))}` remaining, last `{last_ago}`; own-thread replies exempt)")
 
     # 3. Latest published roots from ledger
     ledger = _load_json(state_dir / "rpinho_sci_published_ledger.json", {})
