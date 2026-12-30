@@ -1,0 +1,135 @@
+---
+name: literature-audit-factory
+description: End-to-end forensic auditing of academic papers, clinical trials (RCTs), and meta-analyses on primary JATS XML and trial registries. Combines a 9-detector pure-Python deterministic scanner (impossible CIs, Statcheck, Table-1/sex/percentage arithmetic, 2x2/t-test/ANOVA p-value flips, duplicated columns/rows, GRIM, Carlisle-Stouffer baseline randomization), ClinicalTrials.gov outcome-switching & CONSORT flow checks, a 4-level Conclusion-Impact taxonomy, dual cross-lab blind refereeing, and a 2-day Level-3 Author Right-of-Reply gate.
+---
+
+# Literature & Clinical Trial Audit Factory (`literature-audit-factory`)
+
+Use this skill to systematically audit published papers, clinical trials (RCTs), meta-analyses, or replication archives for reproducible numerical, statistical, and reporting discrepancies.
+
+Every rule in this workflow is distilled from empirical audits of open-access biomedical and economics literature (JATS XML articles and replication archives). Stage 1 is fully automated in pure Python 3.10+ stdlib (`scripts/screen_paper.py`); Stages 2 through 5 are structured agentic/manual verification procedures that require external APIs, independent LLM referees, and explicit human authorization before any external outreach.
+
+---
+
+## Core Principle: Judge Consequence, Never Intent
+
+- **Primary sources only:** always download and verify against raw JATS XML (PMC / Europe PMC), publisher PDFs, ClinicalTrials.gov v2 API records, or deposited replication archives. Never rely on search snippets or secondary summaries.
+- **No accusation of intent:** classify every verified finding strictly by its mathematical reproducibility and its impact on the paper's claims (`Level-0` through `Level-3`).
+- **Deterministic first, LLM referee second:** run `scripts/screen_paper.py` (pure Python 3 standard library, zero external dependencies) to generate exact candidate flags before spending model reasoning on adjudication.
+
+---
+
+## Stage 1: Deterministic Multi-Detector Screening (`scripts/screen_paper.py`)
+
+Run the unified scanner on a single paper (`.xml`, `.xml.gz`, `.txt`, `.md`) or a directory of papers:
+
+```bash
+python3 scripts/screen_paper.py path/to/paper.xml
+python3 scripts/screen_paper.py path/to/papers_dir/ --json > scan_flags.json
+python3 scripts/screen_paper.py path/to/rct.xml --carlisle --json
+```
+
+### The 9 Built-In Detectors
+
+| # | Detector(s) | What It Checks | Built-In False-Positive Guards |
+|---|---|---|---|
+| 1 | `CI_OUTSIDE`, `CI_INVERTED`, `CI_NEGATIVE_RATIO` | Point estimate outside its own 95% CI, inverted bounds (`LCL > UCL`), or negative bounds on ratio metrics (`HR`, `OR`, `RR`, `aHR`, `aOR`, `aRR`, `sHR`, `IRR`, `EXP(B)`), plus percentage/difference CIs in prose, structured tables, and review-table prose cells. | 0.015 rounding margin; skips scale-mismatched `%` vs proportion pairs. |
+| 2 | `STATCHECK_DECISION_ERROR`, `IMPOSSIBLE_STAT` | Recomputes exact two-tailed p-values with rounding-interval bounds for `t(df)`, `F(df1, df2)`, `chi2(df)`, `r(df)`, and `z` across abstract/body text (preserving JATS `<sup>` scientific notation, `<sub>` df, Unicode superscripts, and thousands commas). Flags gross significance flips (`p < 0.05` vs recomputed `>= 0.05`, or vice versa) and impossible stats (`p > 1`, `|r| > 1`, negative `F`/`chi2`). | Negative lookahead prevents truncating `2.7 x 10^-6`; skips one-tailed tests when `one-tailed`/`directional` is stated; skips non-sig flips near multiple-testing adjustment keywords (`Bonferroni`, `FDR`, `Holm`, `Tukey`, etc.); skips coordinate/redshift `z`. |
+| 3 | `TABLE_PCT_MISMATCH`, `PCT_GT_100`, `SEX_SUM_EXCEEDS_N`, `ARM_SUM_MISMATCH` | Generalized to 1, 2, or 3+ columns: flags percentages `> 100%`, arm counts summing differently from `Total` column, `Male + Female > N`, `Male% + Female% != 100%` when counts exhaust `N`, and `k (pct%)` mismatches where `k > N` or printed `%` is impossibly lower than `100*k/N`. | Evaluates multiplicative headers (`n = 17 x 7` patient-days); skips row-percentage tables where arm `%` sums to `100%`; accounts for smaller subgroup denominators (`n_sub < N` can only inflate `%`, never deflate it). |
+| 4 | `TABLE_2X2_FLIP`, `INLINE_2X2_FLIP` | Recomputes exact two-sided Fisher, Pearson chi2, and Yates chi2 p-values for 2-arm table count rows and inline `a/n vs b/m, p = ...` prose comparisons. | Requires all 3 tests (Fisher, Pearson, Yates) to cross the significance threshold (`< 0.05` vs `> 0.12`, or `> 0.12` vs `< 0.01`). |
+| 5 | `TABLE_MEAN_SD_FLIP` | Recomputes Student and Welch two-sample t-tests from 2-arm `mean +/- SD` table rows. | Excludes tables mentioning `SEM`/`SE`/`IQR`/`median` unless explicit SD is confirmed; requires both Student and Welch p-values to flip. |
+| 6 | `TABLE_ANOVA_FLIP` | Recomputes one-way ANOVA F-test p-values for `>= 3`-arm independent-group `mean +/- SD` tables. | Excludes repeated-measures/timepoint headers (`before`/`after`/`baseline`/`week N`/`month N`) and non-parametric tables (`Kruskal-Wallis`, `Friedman`). |
+| 7 | `DUPLICATED_COLUMN`, `DUPLICATED_ROW` | Detects identical numeric table columns (`>= 3` distinct numeric cells) and identical numeric rows under different labels. | Excludes known synonymous metric headers (`TPR`/`Recall`/`Sensitivity`, `PPV`/`Precision`, `TNR`/`Specificity`). |
+| 8 | `GRIM_INCOMPATIBLE` | Granularity-Related Inconsistency of Means (Brown & Heathers 2017) on integer-valued clinical scales (`MMSE`, `MoCA`, `BDI`, `PHQ-9`, `GAD-7`, `HAM-D`, `MADRS`, `PANSS`, `NIHSS`, `APACHE`, `SOFA`, `GCS`, `KPS`, `Barthel`, `mRS`, `UPDRS`) where `n < 10^dec`. | Exact `Decimal` arithmetic under `ROUND_HALF_UP` and `ROUND_HALF_EVEN`; excludes half-point scales (e.g., EDSS); flag must be verified for complete-case integer scoring (undisclosed missingness can shift `n`). |
+| 9 | `CARLISLE_BASELINE` (`--carlisle`, **exploratory**) | Rounding-controlled Monte Carlo one-way ANOVA across Table 1 baseline continuous covariates combined via Stouffer's Z (Carlisle 2017). | Exploratory triage only: deduplicates collinear clinical families, flags extreme tails (`p < 1e-4` or `p > 0.9999`), and requires confirming the table is a randomized baseline table plus empirical correlated-covariate null calibration before formal inference. |
+
+---
+
+## Stage 2: Protocol, Registry, CONSORT & Replication-Archive Checks
+
+For high-impact clinical trials or papers with deposited data, run three orthogonal checks beyond XML arithmetic:
+
+1. **ClinicalTrials.gov v2 API Registry Comparison (`https://clinicaltrials.gov/api/v2/studies/<NCT_ID>`):**
+   - Compare registered primary outcome(s) and timeframe against the published primary endpoint.
+   - Check pre-specified enrollment vs. published randomized `N` and completion status (ghost trials: completed `>= 24` months ago with zero results posted or published).
+2. **CONSORT Participant Flow & Attrition Arithmetic:**
+   - Reconcile `Assessed -> Excluded -> Randomized -> Allocated -> Lost to Follow-Up -> Analyzed` per arm.
+   - Check whether an ITT claim silently dropped randomized participants and whether restoring dropouts flips the primary outcome.
+3. **Replication Archive & Source-Data Checks (`.xlsx`, `.csv`, `.dta`, `.log`, `.tex`):**
+   - Scan all numeric columns (`n >= 30`, `>= 12` unique values) for exact or affine duplicates (`y = a*x + b` with residual `<= 1e-7 * ptp(y)`).
+   - Check printed summary tables for feasibility (`min <= mean <= max`, `sd >= 0`, `n >= 0`) and cross-check printed table stats against raw deposited vectors.
+   - Audit analysis scripts for undocumented missing or restricted inputs.
+
+---
+
+## Stage 3: 4-Level Conclusion-Impact Taxonomy
+
+Classify every verified discrepancy by its **most severe** confirmed effect on the paper's claims:
+
+- **`Level-0` (Clean / Artifact Excluded):** No reproducible error after primary-source check, or apparent flag is explained by an explicit adjustment, SEM/IQR convention, subgroup denominator, or already-published erratum/retraction.
+- **`Level-1` (Cosmetic / Display Typo):** Reproducible error in labels, headers, dropped minus/decimal sign, or a secondary/baseline table cell that leaves all quantitative findings and conclusions intact.
+- **`Level-2` (Material / Secondary Result Affected):** Reproducible numerical, statistical, or reporting error that materially alters a reported effect size, p-value, or secondary/subgroup claim, while the primary headline conclusion survives on unaffected evidence.
+- **`Level-3` (Primary Conclusion Reversal):** Reproducible error in the primary endpoint or ITT analysis that flips statistical significance or treatment direction of an abstract-level headline claim.
+
+---
+
+## Stage 4: Dual Cross-Lab Blind Refereeing & Prior-Art Check
+
+Never publish or escalate a raw scanner flag without completing all four gates:
+
+1. **Exact Primary-Source Reproduction:** Write a standalone, self-contained Python script that reproduces the discrepancy directly from the archived XML/PDF/registry record.
+2. **Prior-Art & Erratum Check:** Query Crossref (`api.crossref.org/works/<DOI>`) for existing corrections/retractions and check PubPeer so you never report an already-corrected error as novel.
+3. **Blue Team / Red Team Adjudication:**
+   - *Blue Team (Defense):* Steelman every benign explanation (SEM vs SD, adjusted vs unadjusted p-value, one-tailed test, undisclosed missingness, figure vs table contradiction, log-odds vs OR).
+   - *Red Team (Verification):* Verify exact quotes, cell coordinates, and arithmetic proofs.
+4. **Dual Cross-Lab Blind Refereeing:** Send the anonymized evidence packet (exact quotes, XML table, reproduction script, no prior verdict) independently to **two distinct model families** (e.g., Claude + GPT/Codex). Downgrade split `Level-3` verdicts to `Level-2` unless both referees independently confirm a primary conclusion reversal.
+
+---
+
+## Stage 5: 2-Day Level-3 Author Right-of-Reply Gate (Requires Explicit Owner Approval)
+
+For **verified `Level-3` conclusion reversals only** (never waste authors' time on `Level-1` typos), **after obtaining explicit human/owner authorization before any external email or public disclosure**:
+
+1. Extract corresponding author name and email from the primary XML/PDF.
+2. Send a neutral, collegial, non-accusatory email containing:
+   - Exact paper citation, journal, and DOI.
+   - Plain-text factual summary of the reported number vs. recomputed result.
+   - Link to the archived reproduction script and primary data.
+   - Explicit question asking whether there is an unreported analysis detail, data-entry typo, or planned correction, and whether the overall conclusion still stands or changes.
+   - A **48-to-72-hour (2-day default, max 3-day)** right-of-reply window before any public summary is shared.
+3. Log the notification in an idempotent ledger keyed by DOI so no author is ever emailed twice.
+
+---
+
+## Stage 6: Calibration & Verification Harness (`scripts/eval_recall_precision.py`)
+
+Verify the scanner at any time with zero external files:
+
+```bash
+python3 scripts/eval_recall_precision.py --self-test
+```
+
+Evaluate against your own labeled gold-set manifest of real papers (Positives + Clean Controls):
+
+```bash
+python3 scripts/eval_recall_precision.py --manifest path/to/gold_manifest.json --json
+```
+
+When auditing a new corpus at scale, always run **both**:
+1. **Synthetic XML Mutation Injection-Recovery** (`N >= 100`, 50 mutated across detector classes + 50 untouched controls) to measure conditional recall and expose blind spots.
+2. **Unflagged Sample Audit** (`N >= 50` scanner-clean papers audited manually/by AI referees) to bound the False Omission Proportion (FOP).
+
+### Reference Calibration Performance (`scripts/screen_paper.py`)
+
+Evaluated on three benchmarks (Python 3.10+ stdlib only, zero external dependencies):
+
+| Benchmark | Positives / Negatives | Precision | Recall (95% Wilson CI) | F1 | Notes |
+|---|---:|---:|---:|---:|---|
+| Built-in `--self-test` | 10 / 4 | 100.0% | 100.0% | 100.0% | Reproducible out of the box; covers all 8 non-Carlisle detector categories + SEM/scientific-notation/namespaced-XML regression guards |
+| Internal development gold set (real verified-error corpus + unflagged controls) | 69 / 50 | 97.2% | 100.0% (94.7–100.0%) | 98.6% | 100.0% detector-family recall (69/69); 2 flagged controls conservatively scored as FP against frozen labels |
+| Conditional synthetic XML mutation injection-recovery (`seed=20261230`) | 50 / 50 | 96.2% | 100.0% (92.9–100.0%) | 98.0% | 10/10 across all 5 injected mutation classes (`CI_OUTSIDE`, `DUPLICATED_COLUMN`, `TABLE_2X2_FLIP`, `TABLE_MEAN_SD_FLIP`/`TABLE_ANOVA_FLIP`, `PCT_GT_100`/`TABLE_PCT_MISMATCH`) |
+
+**Methodological caveats (mandatory disclosure):**
+- **Base-rate / selection bias:** The internal gold set is enriched (58% positives). At realistic open-literature error prevalence (~1%), a ~4% false-positive rate yields ~20% raw scanner precision — which is why **Stage 4 blind adjudication is mandatory** before any external claim.
+- **Development-set separation:** Detector thresholds and guards were hill-climbed on the internal 69-paper gold set; always re-calibrate on an independent unseen holdout when entering a new journal family or discipline.
+
