@@ -845,14 +845,17 @@ def scan_xml(root: ET.Element, paper_id: str, enable_carlisle: bool = False, sta
             continue
         flags.extend(scan_prose_text(txt(p), paper_id, stats, para_idx=pi))
 
-    # 2. Full-text Statcheck (preserving <sup>/<sub>)
+    # 2. Full-text Statcheck (preserving <sup>/<sub>) & Tortured-Phrase paper-mill check
     stat_chunks = []
     for node in root.iter():
         tag = node.tag.split("}")[-1] if isinstance(node.tag, str) else ""
         if tag in ("abstract", "body"):
             stat_chunks.append(elem_to_stat_text(node))
     if stat_chunks:
-        flags.extend(scan_statcheck(" ".join(stat_chunks), paper_id, stats))
+        full_prose = " ".join(stat_chunks)
+        flags.extend(scan_statcheck(full_prose, paper_id, stats))
+        import screen_papermill
+        flags.extend(screen_papermill.scan_tortured_phrases(full_prose, paper_id))
 
     # 3. Table checks
     seen_rows: dict[tuple[str, ...], tuple[int, int, str]] = {}
@@ -1172,6 +1175,8 @@ def scan_file(path: Path, enable_carlisle: bool = False) -> dict[str, Any]:
             text = path.read_text(encoding="utf-8", errors="replace")
             flags = scan_prose_text(text, paper_id, stats, para_idx=0)
             flags.extend(scan_statcheck(norm(text), paper_id, stats))
+            import screen_papermill
+            flags.extend(screen_papermill.scan_tortured_phrases(text, paper_id))
     except Exception as exc:
         return {
             "paper_id": paper_id,

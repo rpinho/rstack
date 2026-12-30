@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import io
 import json
 import math
@@ -804,12 +805,191 @@ def _scan_fixed_offset_columns(
 
 
 # ---------------------------------------------------------------------------
+# Order-independent numerical fingerprinting (SUPP_SHUFFLED_OR_TRANSPOSED_BLOCK)
+# ---------------------------------------------------------------------------
+
+def _multiset_jaccard(c1: Counter[float], c2: Counter[float]) -> tuple[float, int, int]:
+    """Return (multiset_jaccard, shared_count, distinct_shared) for two value multisets."""
+    inter = c1 & c2
+    union = c1 | c2
+    shared = sum(inter.values())
+    total = sum(union.values())
+    if total == 0:
+        return 0.0, 0, 0
+    return shared / total, shared, len(inter)
+
+
+def _signature_sha16(counter: Counter[float]) -> str:
+    """Order-independent SHA-256 prefix of sorted rounded informative values."""
+    items = sorted(counter.elements())
+    payload = ",".join(f"{v:.6f}" for v in items).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()[:16]
+
+
+def _scan_order_independent_fingerprints(
+    parsed_sheets: list[tuple[str, list[list[NumCell | None]], list[str]]],
+) -> list[dict[str, Any]]:
+    """Detect copy-pasted numeric vectors/blocks even when shuffled or transposed."""
+    # Collect candidate informative vectors (both columns and rows) across all sheets
+    # Each entry: dict with sheet, axis ("col"|"row"), index, coords, ordered_vals, counter, range_str
+    vectors: list[dict[str, Any]] = []
+
+    for sname, num_grid, headers in parsed_sheets:
+        nrows = len(num_grid)
+        ncols = len(num_grid[0]) if nrows else 0
+        if nrows == 0 or ncols == 0:
+            continue
+
+        # 1. Column vectors
+        for c in range(ncols):
+            if _is_metadata_col(headers[c]):
+                continue
+            coords: list[tuple[int, int]] = []
+            vals: list[float] = []
+            for r in range(nrows):
+                cell = num_grid[r][c]
+                if cell is not None and cell.informative:
+                    coords.append((r, c))
+                    vals.append(round(cell.val, 6))
+            if len(vals) < 6 or len(set(vals)) < 5 or _is_monotone_sequence(vals):
+                continue
+            cnt = Counter(vals)
+            vectors.append({
+                "sheet": sname,
+                "axis": "col",
+                "index": c,
+                "coords": set(coords),
+                "ordered_vals": vals,
+                "counter": cnt,
+                "sig": _signature_sha16(cnt),
+                "range_str": format_range(sname, coords[0][0], c, coords[-1][0], c),
+            })
+
+        # 2. Row vectors
+        for r in range(nrows):
+            coords_r: list[tuple[int, int]] = []
+            vals_r: list[float] = []
+            for c in range(ncols):
+                if _is_metadata_col(headers[c]):
+                    continue
+                cell = num_grid[r][c]
+                if cell is not None and cell.informative:
+                    coords_r.append((r, c))
+                    vals_r.append(round(cell.val, 6))
+            if len(vals_r) < 6 or len(set(vals_r)) < 5 or _is_monotone_sequence(vals_r):
+                continue
+            cnt_r = Counter(vals_r)
+            vectors.append({
+                "sheet": sname,
+                "axis": "row",
+                "index": r,
+                "coords": set(coords_r),
+                "ordered_vals": vals_r,
+                "counter": cnt_r,
+                "sig": _signature_sha16(cnt_r),
+                "range_str": format_range(sname, r, coords_r[0][1], r, coords_r[-1][1]),
+            })
+
+    # Pre-index by informative value to avoid O(V^2) on large workbooks
+    val_to_vecs: dict[float, list[int]] = defaultdict(list)
+    for vi, vec in enumerate(vectors):
+        for v in vec["counter"]:
+            val_to_vecs[v].append(vi)
+
+    pair_hits: Counter[tuple[int, int]] = Counter()
+    for v, idxs in val_to_vecs.items():
+        if len(idxs) > 25:
+            continue
+        for a_pos in range(len(idxs)):
+            i = idxs[a_pos]
+            for b_pos in range(a_pos + 1, len(idxs)):
+                j = idxs[b_pos]
+                pair_hits[(i, j)] += 1
+
+    findings: list[dict[str, Any]] = []
+    for (i, j), distinct_hits in pair_hits.items():
+        if distinct_hits < 5:
+            continue
+        va = vectors[i]
+        vb = vectors[j]
+
+        # Exclude shared intersection cell(s) if on the same sheet
+        c1 = va["counter"]
+        c2 = vb["counter"]
+        if va["sheet"] == vb["sheet"]:
+            overlap_coords = va["coords"] & vb["coords"]
+            if len(overlap_coords) > 1:
+                continue
+            if len(overlap_coords) == 1:
+                # Subtract the single intersecting cell value before scoring
+                ir, ic = next(iter(overlap_coords))
+                # Look up its rounded value from the sheet
+                sname_idx = next(idx for idx, s in enumerate(parsed_sheets) if s[0] == va["sheet"])
+                ic_cell = parsed_sheets[sname_idx][1][ir][ic]
+                if ic_cell is not None:
+                    iv = round(ic_cell.val, 6)
+                    c1 = c1.copy()
+                    c2 = c2.copy()
+                    if c1[iv] > 0:
+                        c1[iv] -= 1
+                        if c1[iv] == 0:
+                            del c1[iv]
+                    if c2[iv] > 0:
+                        c2[iv] -= 1
+                        if c2[iv] == 0:
+                            del c2[iv]
+
+        jacc, shared, distinct_shared = _multiset_jaccard(c1, c2)
+        if shared < 6 or distinct_shared < 5 or jacc < 0.85:
+            continue
+
+        # Determine mode: transposed vs shuffled
+        if va["axis"] != vb["axis"]:
+            mode = "transposed_col_row"
+        else:
+            # Skip if already aligned in the exact same order (handled by aligned-block detector)
+            min_len = min(len(va["ordered_vals"]), len(vb["ordered_vals"]))
+            aligned_matches = sum(
+                1 for k in range(min_len) if va["ordered_vals"][k] == vb["ordered_vals"][k]
+            )
+            if min_len > 0 and (aligned_matches / min_len) >= 0.85:
+                continue
+            mode = "shuffled_column" if va["axis"] == "col" else "shuffled_row"
+
+        findings.append({
+            "detector": "SUPP_SHUFFLED_OR_TRANSPOSED_BLOCK",
+            "severity": "high" if mode == "transposed_col_row" or jacc >= 0.95 else "suspicious",
+            "scope": "within_sheet" if va["sheet"] == vb["sheet"] else "cross_sheet",
+            "mode": mode,
+            "range_a": va["range_str"],
+            "range_b": vb["range_str"],
+            "multiset_jaccard": round(jacc, 4),
+            "shared_informative": shared,
+            "distinct_shared": distinct_shared,
+            "signature_a": va["sig"],
+            "signature_b": vb["sig"],
+            "quote": (
+                f"{va['range_str']} vs {vb['range_str']} ({mode}): "
+                f"multiset Jaccard={jacc:.3f} ({shared} shared informative values, "
+                f"{distinct_shared} distinct; sig={va['sig']})"
+            ),
+        })
+
+    return findings
+
+
+# ---------------------------------------------------------------------------
 # Sheet & workbook orchestration
 # ---------------------------------------------------------------------------
 
 def _dedupe_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Deduplicate overlapping/duplicate findings, prioritizing SUPP_DIGIT_SWAP_BLOCK."""
-    priority = {"SUPP_DIGIT_SWAP_BLOCK": 0, "SUPP_FIXED_OFFSET_BLOCK": 1, "SUPP_EXACT_DUPLICATE_BLOCK": 2}
+    priority = {
+        "SUPP_DIGIT_SWAP_BLOCK": 0,
+        "SUPP_SHUFFLED_OR_TRANSPOSED_BLOCK": 1,
+        "SUPP_FIXED_OFFSET_BLOCK": 2,
+        "SUPP_EXACT_DUPLICATE_BLOCK": 3,
+    }
     ordered = sorted(
         findings,
         key=lambda f: (priority.get(f["detector"], 9), f.get("p_bonferroni", 1.0), -f.get("exact_pairs", 0)),
@@ -908,6 +1088,9 @@ def scan_sheets(sheets: list[tuple[str, list[list[str]]]], paper_id: str) -> lis
                         dr=dr, dc=dc, same_sheet=False, search_space=cross_space,
                     )
                 )
+
+    # 3. Order-independent numerical fingerprinting (shuffled rows/cols & transposed blocks)
+    all_flags.extend(_scan_order_independent_fingerprints(parsed_sheets))
 
     deduped = _dedupe_findings(all_flags)
     for f in deduped:

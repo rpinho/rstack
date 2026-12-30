@@ -35,6 +35,7 @@ from xml.etree import ElementTree as ET
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 import screen_paper  # noqa: E402
+import screen_papermill  # noqa: E402
 import screen_supplements  # noqa: E402
 
 
@@ -59,6 +60,11 @@ DETECTOR_FAMILY = {
     "SUPP_DIGIT_SWAP_BLOCK": "SUPP_DUPLICATION",
     "SUPP_EXACT_DUPLICATE_BLOCK": "SUPP_DUPLICATION",
     "SUPP_FIXED_OFFSET_BLOCK": "SUPP_DUPLICATION",
+    "SUPP_SHUFFLED_OR_TRANSPOSED_BLOCK": "SUPP_DUPLICATION",
+    "TORTURED_PHRASE": "PAPERMILL",
+    "CITATION_RING_CLIQUE": "CITATION_MILL",
+    "BURSTY_SELF_CITATION": "CITATION_MILL",
+    "RECYCLED_REFERENCE_LIST": "CITATION_MILL",
 }
 
 
@@ -355,11 +361,116 @@ def _run_supplement_self_tests() -> list[tuple[str, str, str | None, list[str]]]
         r6 = screen_paper.scan_file(p6)
         out.append(("SYN_SUPP_CLEAN_MONOTONE_GRID", "negative", None, r6["detectors"]))
 
+        # 7. Positive: XLSX shuffled-row copied column (order-independent multiset fingerprint)
+        p7 = tdir / "shuffled_col.xlsx"
+        _write_minimal_xlsx(p7, [
+            ("Plate1", [
+                ["Assay", "Control", "Treated"],
+                ["M1", 4.182, 8.295],
+                ["M2", 9.347, 2.469],
+                ["M3", 6.521, 9.347],
+                ["M4", 3.874, 4.182],
+                ["M5", 8.295, 7.614],
+                ["M6", 2.469, 3.874],
+                ["M7", 7.614, 6.521],
+            ]),
+        ])
+        r7 = screen_paper.scan_file(p7)
+        out.append(("SYN_SUPP_XLSX_SHUFFLED_COL", "positive", "SUPP_SHUFFLED_OR_TRANSPOSED_BLOCK", r7["detectors"]))
+
+        # 8. Positive: XLSX transposed block (column in Sheet1 pasted as row in Sheet2)
+        p8 = tdir / "transposed_block.xlsx"
+        _write_minimal_xlsx(p8, [
+            ("Orig", [
+                ["Marker", "ArmA"],
+                ["K1", 11.482],
+                ["K2", 19.346],
+                ["K3", 27.615],
+                ["K4", 15.924],
+                ["K5", 23.187],
+                ["K6", 12.653],
+                ["K7", 31.842],
+            ]),
+            ("Transposed", [
+                ["Group", "V1", "V2", "V3", "V4", "V5", "V6", "V7"],
+                ["ArmB", 11.482, 19.346, 27.615, 15.924, 23.187, 12.653, 31.842],
+            ]),
+        ])
+        r8 = screen_paper.scan_file(p8)
+        out.append(("SYN_SUPP_XLSX_TRANSPOSED", "positive", "SUPP_SHUFFLED_OR_TRANSPOSED_BLOCK", r8["detectors"]))
+
+    return out
+
+
+def _run_papermill_self_tests() -> list[tuple[str, str, str | None, list[str]]]:
+    """Synthetic paper-mill & citation-mill tests (4 positive + 2 clean controls)."""
+    out: list[tuple[str, str, str | None, list[str]]] = []
+
+    # 1. Positive: Tortured phrases in XML prose
+    tp_xml = ET.fromstring(
+        b"<article><body><p>We trained an arbitrary woodland and profound neural model to detect "
+        b"bosom peril with high flag to commotion ratio.</p></body></article>"
+    )
+    tp_dets = sorted({f["detector"] for f in screen_paper.scan_xml(tp_xml, "SYN_TORTURED_PHRASE")})
+    out.append(("SYN_TORTURED_PHRASE", "positive", "TORTURED_PHRASE", tp_dets))
+
+    # 2. Clean negative: Metascience paper discussing tortured phrases (meta-research guard)
+    meta_xml = ET.fromstring(
+        b"<article><body><p>Following Cabanac et al., we audited tortured phrases such as "
+        b"'bosom peril' and 'counterfeit consciousness' produced by paper mills.</p></body></article>"
+    )
+    meta_dets = sorted({f["detector"] for f in screen_paper.scan_xml(meta_xml, "SYN_CLEAN_METASCIENCE_GUARD")})
+    out.append(("SYN_CLEAN_METASCIENCE_GUARD", "negative", None, meta_dets))
+
+    # 3. Positive: Dense reciprocal citation ring clique (4 authors citing each other mutually)
+    ring_corpus = [
+        {"id": "p1", "authors": ["Author A"], "year": 2025, "references": ["p2", "p3", "p4"]},
+        {"id": "p2", "authors": ["Author B"], "year": 2025, "references": ["p1", "p3", "p4"]},
+        {"id": "p3", "authors": ["Author C"], "year": 2025, "references": ["p1", "p2", "p4"]},
+        {"id": "p4", "authors": ["Author D"], "year": 2025, "references": ["p1", "p2", "p3"]},
+    ]
+    ring_dets = sorted({f["detector"] for f in screen_papermill.scan_citation_graph(ring_corpus, "SYN_RING")})
+    out.append(("SYN_CITATION_RING_CLIQUE", "positive", "CITATION_RING_CLIQUE", ring_dets))
+
+    # 4. Positive: Bursty self-citation (10/14 = 71% self-cites concentrated in 2024-2025)
+    burst_corpus = [
+        {"id": f"s{i}", "authors": ["Author X"], "year": 2023, "references": []}
+        for i in range(1, 11)
+    ] + [
+        {
+            "id": "s_new",
+            "authors": ["Author X"],
+            "year": 2025,
+            "references": [f"s{i}" for i in range(1, 11)] + ["ext1", "ext2", "ext3", "ext4"],
+        },
+    ]
+    burst_dets = sorted({f["detector"] for f in screen_papermill.scan_citation_graph(burst_corpus, "SYN_BURST")})
+    out.append(("SYN_BURSTY_SELF_CITATION", "positive", "BURSTY_SELF_CITATION", burst_dets))
+
+    # 5. Positive: Recycled reference list across distinct-author papers (Jaccard = 17/23 = 0.739)
+    shared_refs = [f"10.1000/ref{i}" for i in range(1, 18)]
+    recycled_corpus = [
+        {"id": "m1", "authors": ["Author P"], "year": 2025, "references": shared_refs + ["10.1000/a1", "10.1000/a2", "10.1000/a3"]},
+        {"id": "m2", "authors": ["Author Q"], "year": 2025, "references": shared_refs + ["10.1000/b1", "10.1000/b2", "10.1000/b3"]},
+    ]
+    rec_dets = sorted({f["detector"] for f in screen_papermill.scan_citation_graph(recycled_corpus, "SYN_RECYCLED")})
+    out.append(("SYN_RECYCLED_REF_LIST", "positive", "RECYCLED_REFERENCE_LIST", rec_dets))
+
+    # 6. Clean negative: Normal citation corpus + legitimate same-author follow-up sharing refs
+    clean_corpus = [
+        {"id": "c1", "authors": ["Dr Smith"], "year": 2022, "references": [f"10.1000/r{i}" for i in range(1, 19)]},
+        {"id": "c2", "authors": ["Dr Smith", "Dr Lee"], "year": 2024, "references": [f"10.1000/r{i}" for i in range(1, 18)] + ["c1"]},
+        {"id": "c3", "authors": ["Dr Patel"], "year": 2025, "references": [f"10.1000/x{i}" for i in range(1, 19)] + ["c1"]},
+        {"id": "c4", "authors": ["Dr Chen"], "year": 2025, "references": [f"10.1000/y{i}" for i in range(1, 19)] + ["c2"]},
+    ]
+    clean_dets = sorted({f["detector"] for f in screen_papermill.scan_citation_graph(clean_corpus, "SYN_CLEAN_CITE")})
+    out.append(("SYN_CLEAN_CITATION_CORPUS", "negative", None, clean_dets))
+
     return out
 
 
 def run_self_test() -> dict:
-    """Built-in synthetic JATS XML + supplementary spreadsheet benchmark (14 positive + 6 clean controls)."""
+    """Built-in synthetic JATS XML + supplementary spreadsheet + paper-mill benchmark (20 positive + 8 clean controls)."""
     cases = [
         (
             "SYN_CI_OUTSIDE", "positive", "CI_OUTSIDE",
@@ -435,7 +546,7 @@ def run_self_test() -> dict:
             fp += int(not clean)
             details.append({"id": cid, "expected": "CLEAN", "got": dets, "pass": clean})
 
-    for cid, label, expected_det, dets in _run_supplement_self_tests():
+    for cid, label, expected_det, dets in _run_supplement_self_tests() + _run_papermill_self_tests():
         if label == "positive":
             hit = expected_det in dets
             tp += int(hit)
