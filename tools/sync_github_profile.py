@@ -112,6 +112,8 @@ def run_cmd(
     parts = [p for p in extra_paths if p not in current_path.split(":")]
     if parts:
         env["PATH"] = ":".join(parts + ([current_path] if current_path else []))
+    env.setdefault("GIT_TERMINAL_PROMPT", "0")
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=10")
     return subprocess.run(
         cmd,
         cwd=str(cwd) if cwd else None,
@@ -480,13 +482,20 @@ def main() -> int:
         return 1
 
     if not args.dry_run and not args.no_push:
-        pull = run_cmd(
-            ["git", "pull", "--rebase", "--autostash", "origin", "main"],
-            cwd=repo_dir,
-            check=False,
-        )
-        if pull.returncode != 0:
-            print(f"warn: git pull returned {pull.returncode}: {pull.stderr.strip()}", file=sys.stderr)
+        try:
+            pull = run_cmd(
+                ["git", "pull", "--rebase", "--autostash", "origin", "main"],
+                cwd=repo_dir,
+                timeout=20,
+                check=False,
+            )
+            if pull.returncode != 0:
+                print(
+                    f"warn: git pull returned {pull.returncode}: {pull.stderr.strip()}",
+                    file=sys.stderr,
+                )
+        except subprocess.TimeoutExpired:
+            print("warn: git pull timed out after 20s; continuing with local HEAD", file=sys.stderr)
 
     upstream_counts: dict[str, tuple[int, int]] = {}
     for _, repo, _ in UPSTREAM_REPOS:
