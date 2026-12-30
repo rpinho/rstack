@@ -134,6 +134,8 @@ def main() -> int:
     ap.add_argument("--video-9x16", help="Path to 9:16 narrated cinema video for IG Reel, IG Story & TikTok via Zernio")
     ap.add_argument("--social-caption-file", help="Optional SFW caption file for IG/TikTok (defaults to --post1-file)")
     ap.add_argument("--social-platforms", default="ig_reel,ig_story,tiktok", help="Zernio platforms (default: ig_reel,ig_story,tiktok)")
+    ap.add_argument("--dex", choices=["skydex", "earthdex", "pastdex", "none"], default="none", help="Target open-science registry PR (WoshuaJolk/skydex|earthdex|pastdex)")
+    ap.add_argument("--dex-pr-url", help="URL of opened/merged Skydex/Earthdex/Pastdex PR for this launch")
     ap.add_argument("--reply-slots", type=int, default=4, help="Planned human-speed reply-guy slots")
     ap.add_argument("--max-crosslinks", type=int, default=1, help="Number of top on-topic roots to cross-link (default 1)")
     ap.add_argument("--execute", action="store_true", help="Actually publish via xurl-sci (requires --approved)")
@@ -174,6 +176,7 @@ def main() -> int:
             "reply1_media": args.reply1_media,
             "video_9x16": args.video_9x16,
             "social_platforms": args.social_platforms if args.video_9x16 else None,
+            "registry_dex": None if args.dex == "none" else {"target": f"WoshuaJolk/{args.dex}", "pr_url": args.dex_pr_url or "PENDING_PR"},
         },
         "circular_cross_links": {
             "forward_reply2_candidates": [
