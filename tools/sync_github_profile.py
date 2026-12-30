@@ -481,10 +481,19 @@ def main() -> int:
         print(f"error: {readme_path} does not exist", file=sys.stderr)
         return 1
 
+    remote_url = f"https://github.com/{args.owner}/{args.owner}.git"
+    gh_bin = shutil.which("gh") or "/opt/homebrew/bin/gh"
+    git_auth_args = [
+        "-c",
+        "credential.helper=",
+        "-c",
+        f"credential.helper=!{gh_bin} auth git-credential",
+    ]
+
     if not args.dry_run and not args.no_push:
         try:
             pull = run_cmd(
-                ["git", "pull", "--rebase", "--autostash", "origin", "main"],
+                ["git", *git_auth_args, "pull", "--rebase", "--autostash", remote_url, "main"],
                 cwd=repo_dir,
                 timeout=20,
                 check=False,
@@ -566,7 +575,7 @@ def main() -> int:
         ["git", "commit", "-m", f"chore(profile): sync live GitHub, Zenodo, and work stats ({today_utc})"],
         cwd=repo_dir,
     )
-    run_cmd(["git", "push", "origin", "main"], cwd=repo_dir)
+    run_cmd(["git", *git_auth_args, "push", remote_url, "HEAD:main"], cwd=repo_dir)
     sha = run_cmd(["git", "rev-parse", "HEAD"], cwd=repo_dir).stdout.strip()
     print(f"sync_github_profile: pushed {sha} ({', '.join(rel_paths)})")
     return 0
