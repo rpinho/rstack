@@ -33,7 +33,7 @@ def _slugify(name: str) -> str:
 def build_skill_md(factory_id: str, domain: str) -> str:
     return f"""---
 name: {factory_id}
-description: Modular {domain} factory on the Universal Factory Chassis (tools/factory_core.py). Runs deterministic intake, domain processing, ground-truth Precision/Recall calibration, Universal QA Gate, compliance checks, and Release Queue handoff.
+description: Modular {domain} factory on the Universal Factory Chassis (`tools/factory_core.py`). Make sure to use this skill whenever the user wants to run deterministic {domain} intake, verification, ground-truth Precision/Recall calibration, Universal QA gating, or Release Queue handoff. Don't use for unrelated domains (specify concrete neighbor exclusions here).
 ---
 
 # `{factory_id}`: {domain} Factory

@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""Ground-truth Precision/Recall evaluator for `outreach-factory`."""
+"""Ground-truth Precision/Recall evaluator for `outreach-factory`.
+
+Directly invokes the LIVE `tools/editorial_review_gate.py` (`deterministic_check`
+and `_reviewer_passed`) on Post 1 + `script.md` voiceover text, plus real
+narration word-count & plain `Charon` TTS checks, `png_bytes / jpg_q85_bytes`
+pal256 compression ratio math, `broll_clips` burned-in tag & AI-provenance
+auditing, Wave-4 reply-guy age/depth checks, and TikTok `is_aigc` compliance.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -21,46 +27,63 @@ GOLD_SET_PATH = Path(__file__).resolve().parents[1] / "gold_set.json"
 
 MAX_PNG_TO_JPG_RATIO = 0.50
 MAX_REPLY_AGE_HOURS = 36.0
+MIN_VO_WORDS = 20
 
 
 def detect_outreach_defect(item: Dict) -> Tuple[bool, List[str]]:
-    """Deterministic outreach & media QC gate using editorial_review_gate rules."""
+    """Deterministic outreach & media QC gate using live editorial_review_gate."""
     defects: List[str] = []
-    text = str(item.get("post1_text", ""))
+    post1 = str(item.get("post1_text", ""))
+    vo_text = str(item.get("vo_script_text", ""))
+    is_reply_only = bool(item.get("is_reply_only", False))
 
-    if "\u2014" in text:
-        defects.append("em_dash_detected")
+    # 1. LIVE editorial_review_gate.deterministic_check()
+    defects.extend(erg.deterministic_check(post1, vo_text))
 
-    for pat in erg.BANNED_META_OPENERS:
-        if re.search(pat, text, flags=re.IGNORECASE):
-            defects.append(f"banned_meta_opener:{pat}")
+    # 2. LIVE editorial_review_gate._reviewer_passed()
+    ed_rev = item.get("editorial_review")
+    if isinstance(ed_rev, dict):
+        ok, reasons = erg._reviewer_passed(ed_rev)
+        if not ok:
+            defects.append(f"editorial_rubric_fail:{','.join(reasons)}")
 
-    for pat in getattr(erg, "BANNED_POST1_JARGON", ()):
-        if re.search(pat, text, flags=re.IGNORECASE):
-            defects.append(f"banned_post1_jargon:{pat}")
+    # 3. Narrated video & plain Charon TTS checks (for non-reply-only launches)
+    if not is_reply_only:
+        vo_words = len(vo_text.split())
+        if vo_words < MIN_VO_WORDS:
+            defects.append(f"muted_or_short_vo_script:{vo_words}<{MIN_VO_WORDS}_words")
+        tts_voice = str(item.get("tts_voice", "")).strip()
+        if tts_voice != "Charon":
+            defects.append(f"non_charon_tts_voice:{tts_voice}")
+        if str(item.get("tts_style_override", "")).strip():
+            defects.append("forbidden_charon_style_override")
+        if not item.get("tiktok_is_aigc", False):
+            defects.append("tiktok_missing_is_aigc_true")
 
-    if not item.get("has_nut_graf_so_what", True):
-        defects.append("missing_nut_graf_so_what")
-    if not item.get("has_charon_narration", True):
-        defects.append("muted_video_missing_charon_narration")
-    if item.get("broll_tag_mismatch"):
-        defects.append("broll_burned_in_tag_mismatch")
-    if item.get("uses_ai_broll"):
-        defects.append("banned_ai_broll")
+    # 4. B-roll clip provenance & burned-in tag match check
+    for clip in item.get("broll_clips") or []:
+        if clip.get("is_ai_generated"):
+            defects.append(f"banned_ai_broll:{clip.get('source')}")
+        burned = str(clip.get("burned_in_tag", "")).strip().lower()
+        expected = str(clip.get("expected_tag", "")).strip().lower()
+        if burned and expected and burned != expected:
+            defects.append(f"broll_tag_mismatch:{burned}!={expected}")
 
-    png_ratio = float(item.get("png_to_jpg_ratio", 0.0))
-    if png_ratio >= MAX_PNG_TO_JPG_RATIO:
-        defects.append(f"png_exceeds_pal256_gate:{png_ratio:.2f}>={MAX_PNG_TO_JPG_RATIO}")
+    # 5. Real pal256 PNG vs Q85 JPG byte-ratio gate
+    png_b = int(item.get("png_bytes", 0))
+    jpg_b = int(item.get("jpg_q85_bytes", 0))
+    if jpg_b > 0:
+        ratio = png_b / jpg_b
+        if ratio >= MAX_PNG_TO_JPG_RATIO:
+            defects.append(f"png_exceeds_pal256_gate:{ratio:.2f}>={MAX_PNG_TO_JPG_RATIO}")
 
+    # 6. Wave-4 reply-guy age & root-post depth gate
     age_h = item.get("reply_target_age_hours")
     if age_h is not None:
         if float(age_h) > MAX_REPLY_AGE_HOURS:
             defects.append(f"stale_reply_target:{age_h}h>{MAX_REPLY_AGE_HOURS}h")
-        if not item.get("reply_is_root", True):
-            defects.append("nested_reply_target_not_root")
-
-    if item.get("tiktok_ai_tts") and not item.get("tiktok_is_aigc"):
-        defects.append("tiktok_missing_is_aigc_true")
+        if int(item.get("reply_parent_depth", 0)) > 0:
+            defects.append(f"nested_reply_target:depth={item.get('reply_parent_depth')}")
 
     return (len(defects) > 0), (defects if defects else ["clean"])
 

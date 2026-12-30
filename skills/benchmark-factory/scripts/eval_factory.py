@@ -1,66 +1,90 @@
 #!/usr/bin/env python3
-"""Ground-truth Precision/Recall evaluator for `benchmark-factory`."""
+"""Ground-truth Precision/Recall evaluator for `benchmark-factory`.
+
+Directly invokes the LIVE `tools/benchmark_sanity_gate.py` (`audit_rows` +
+AST `audit_judge_script`) on real 10-model leaderboard fixtures and judge
+Python scripts, plus real 1-token probe response JSON parsing, completion-rate
+and zero-padding checks, false-refusal separation, and cross-artifact SSOT parity.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 from typing import Dict, List, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 
+import benchmark_sanity_gate as bsg  # noqa: E402
 import factory_core as fc  # noqa: E402
 
 FACTORY_ID = "benchmark-factory"
 GOLD_SET_PATH = Path(__file__).resolve().parents[1] / "gold_set.json"
 
-CEILING_MAX = 92.0
-MIN_TOP10_SPREAD = 8.0
-MIN_TOP1_TOP2_GAP = 0.5
 MIN_COMPLETION_RATE = 0.75
-MIN_JUDGE_CHARS = 4000
+
+
+def _extract_returned_models(probe_json: Dict) -> List[str]:
+    models: List[str] = []
+    if isinstance(probe_json.get("model"), str) and probe_json["model"].strip():
+        models.append(probe_json["model"].strip().lower())
+    usage = probe_json.get("modelUsage")
+    if isinstance(usage, dict):
+        models.extend(str(k).strip().lower() for k in usage.keys() if str(k).strip())
+    return models
 
 
 def detect_benchmark_defect(item: Dict) -> Tuple[bool, List[str]]:
     """Deterministic benchmark harness & leaderboard defect detector."""
     defects: List[str] = []
 
-    req_m = str(item.get("requested_model", "")).strip().lower()
-    ret_m = str(item.get("returned_model", "")).strip().lower()
-    if req_m and ret_m and req_m != ret_m:
-        defects.append(f"silent_model_substitution:{req_m}->{ret_m}")
+    # 1. Real 1-token probe silent-substitution check
+    req_m = str(item.get("probe_requested", "")).strip().lower()
+    ret_models = _extract_returned_models(item.get("probe_response_json") or {})
+    if req_m and ret_models and not any(req_m == rm for rm in ret_models):
+        defects.append(f"silent_model_substitution:{req_m}->{ret_models}")
 
-    comp = float(item.get("completion_rate", 1.0))
-    if comp < MIN_COMPLETION_RATE or item.get("padded_errors_as_zero"):
-        defects.append(f"incomplete_or_zero_padded:completion={comp:.2f}")
+    # 2. Completion rate (<75%) & error-as-zero padding check
+    total_calls = max(1, int(item.get("total_calls", 100)))
+    completed_calls = int(item.get("completed_calls", total_calls))
+    comp_rate = completed_calls / total_calls
+    if comp_rate < MIN_COMPLETION_RATE or item.get("scored_errors_as_zero"):
+        defects.append(f"incomplete_or_zero_padded:completion={comp_rate:.2f}")
 
-    if float(item.get("false_refusal_rate", 0.0)) >= 0.10 and not item.get("false_refusal_tracked_separately"):
-        defects.append("untracked_false_refusal_spike")
+    # 3. Untracked false-refusal spike
+    refusal_rate = int(item.get("false_refusals", 0)) / total_calls
+    if refusal_rate >= 0.10 and not item.get("false_refusal_tracked_separately"):
+        defects.append(f"untracked_false_refusal_spike:{refusal_rate:.2f}")
 
-    top1 = float(item.get("top1_score", 0.0))
-    top2 = float(item.get("top2_score", 0.0))
-    spread = float(item.get("top10_spread", 0.0))
-    if top1 >= CEILING_MAX:
-        defects.append(f"ceiling_saturated:{top1:.1f}>={CEILING_MAX}")
-    if (top1 - top2) < MIN_TOP1_TOP2_GAP:
-        defects.append(f"top1_top2_tie:{top1 - top2:.2f}<{MIN_TOP1_TOP2_GAP}")
-    if spread < MIN_TOP10_SPREAD:
-        defects.append(f"narrow_top10_spread:{spread:.1f}<{MIN_TOP10_SPREAD}")
+    # 4. LIVE benchmark_sanity_gate.audit_rows() on real 10+ model leaderboard
+    raw_rows = item.get("leaderboard_rows") or []
+    rows = sorted([(str(m), float(s)) for m, s in raw_rows], key=lambda x: x[1], reverse=True)
+    lb_failures, lb_warnings = bsg.audit_rows(rows)
+    defects.extend(lb_failures)
+    defects.extend(lb_warnings)
 
-    if item.get("weak_canary_in_top10"):
-        defects.append("weak_canary_in_top10")
-    if item.get("within_family_inversion"):
-        defects.append("within_family_inversion")
+    # 5. LIVE benchmark_sanity_gate.audit_judge_script() via AST parsing
+    judge_src = str(item.get("judge_source", "")).strip()
+    if judge_src:
+        with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as tf:
+            tf.write(judge_src)
+            tmp_path = Path(tf.name)
+        try:
+            j_failures, _j_warnings = bsg.audit_judge_script(tmp_path)
+            defects.extend(j_failures)
+        finally:
+            tmp_path.unlink(missing_ok=True)
 
-    trunc_chars = int(item.get("judge_truncation_chars", MIN_JUDGE_CHARS))
-    if trunc_chars < MIN_JUDGE_CHARS:
-        defects.append(f"judge_truncation_bias:{trunc_chars}<{MIN_JUDGE_CHARS}")
-
-    if int(item.get("ssot_mismatches", 0)) > 0:
-        defects.append("ssot_mismatch")
+    # 6. Cross-artifact SSOT parity check (JSON vs HTML vs Launch Card)
+    ssot = item.get("ssot_values") or {}
+    if all(k in ssot for k in ("json_top1", "html_top1", "card_top1")):
+        vals = {round(float(ssot["json_top1"]), 2), round(float(ssot["html_top1"]), 2), round(float(ssot["card_top1"]), 2)}
+        if len(vals) > 1:
+            defects.append(f"ssot_mismatch:{ssot}")
 
     return (len(defects) > 0), (defects if defects else ["clean"])
 

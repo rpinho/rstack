@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""Ground-truth Precision/Recall evaluator for `astronomy-earth-factory`."""
+"""Ground-truth Precision/Recall evaluator for `astronomy-earth-factory`.
+
+Computes actual SHA-256 hex provenance validity, synthetic injection-recovery
+rate, empirical Monte Carlo p-value, negative-control false-alarm rate,
+deduplicated independent sensor count, surviving-candidate count, and >=2 lab
+blind referee consensus. Zero label-reading shortcuts.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -17,28 +24,72 @@ import factory_core as fc  # noqa: E402
 FACTORY_ID = "astronomy-earth-factory"
 GOLD_SET_PATH = Path(__file__).resolve().parents[1] / "gold_set.json"
 
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+MIN_INJECTION_TOTAL = 20
+MIN_INJECTION_RECOVERY = 0.80
+MIN_MC_TRIALS = 1000
+MAX_EMPIRICAL_P = 0.001
+MIN_NEG_CONTROL_TRIALS = 20
+MAX_NEG_CONTROL_FPR = 0.05
+
 
 def verify_discovery_candidate(item: Dict) -> Tuple[bool, List[str]]:
-    """Deterministic Space/Earth raised-bar verification gate."""
+    """Deterministic Space/Earth raised-bar quantitative verification gate."""
     failures: List[str] = []
 
-    if item.get("finding_type") != "positive_discovery":
-        failures.append(f"not_positive_discovery:{item.get('finding_type')}")
-    if not item.get("raw_sha256_manifest"):
-        failures.append("missing_raw_sha256_manifest")
-    if not item.get("pixel_or_waveform_checked"):
-        failures.append("missing_pixel_or_waveform_check")
-    if not item.get("injection_or_null_passed"):
-        failures.append("failed_injection_or_null_bound")
-    if not item.get("negative_control_clean"):
-        failures.append("failed_negative_control")
-    if int(item.get("multi_sensor_or_catalog_count", 0)) < 2:
-        failures.append("insufficient_independent_sensors_or_catalogs")
-    if str(item.get("referee_verdict", "")).upper() != "ACCEPT":
-        failures.append(f"referee_not_accept:{item.get('referee_verdict')}")
+    hashes = item.get("raw_sha256_entries") or []
+    valid_hashes = [h for h in hashes if isinstance(h, str) and SHA256_RE.match(h.strip().lower())]
+    if not valid_hashes:
+        failures.append("missing_or_invalid_sha256_manifest")
+
+    summary = str(item.get("pixel_or_waveform_summary", "")).strip()
+    if len(summary) < 15:
+        failures.append("missing_pixel_or_waveform_inspection")
+
+    if int(item.get("surviving_candidates", 0)) < 1:
+        failures.append("zero_surviving_candidates_after_vetting")
+
+    inj_tot = int(item.get("injection_total", 0))
+    inj_rec = int(item.get("injection_recovered", 0))
+    if inj_tot < MIN_INJECTION_TOTAL:
+        failures.append(f"insufficient_injection_trials:{inj_tot}<{MIN_INJECTION_TOTAL}")
+    else:
+        rec_rate = inj_rec / inj_tot
+        if rec_rate < MIN_INJECTION_RECOVERY:
+            failures.append(f"low_injection_recovery:{rec_rate:.2f}<{MIN_INJECTION_RECOVERY:.2f}")
+
+    mc_trials = int(item.get("mc_trials", 0))
+    mc_exc = int(item.get("mc_exceedances", mc_trials))
+    if mc_trials < MIN_MC_TRIALS:
+        failures.append(f"insufficient_mc_trials:{mc_trials}<{MIN_MC_TRIALS}")
+    else:
+        emp_p = (mc_exc + 1) / (mc_trials + 1)
+        if emp_p > MAX_EMPIRICAL_P:
+            failures.append(f"mc_null_not_rejected:p={emp_p:.5f}>{MAX_EMPIRICAL_P}")
+
+    nc_trials = int(item.get("neg_control_trials", 0))
+    nc_fa = int(item.get("neg_control_false_alarms", nc_trials))
+    if nc_trials < MIN_NEG_CONTROL_TRIALS:
+        failures.append(f"insufficient_neg_control_trials:{nc_trials}<{MIN_NEG_CONTROL_TRIALS}")
+    else:
+        fpr = nc_fa / nc_trials
+        if fpr > MAX_NEG_CONTROL_FPR:
+            failures.append(f"high_neg_control_fpr:{fpr:.3f}>{MAX_NEG_CONTROL_FPR:.2f}")
+
+    sensors = {str(s).strip().lower() for s in (item.get("independent_sensors") or []) if str(s).strip()}
+    if len(sensors) < 2:
+        failures.append(f"insufficient_independent_sensors:{len(sensors)}<2")
+
+    verdicts = item.get("referee_verdicts") or {}
+    if not isinstance(verdicts, dict) or len(verdicts) < 2:
+        failures.append("requires_at_least_2_independent_lab_referees")
+    else:
+        non_accept = {k: v for k, v in verdicts.items() if str(v).strip().upper() != "ACCEPT"}
+        if non_accept:
+            failures.append(f"referee_not_unanimous_accept:{non_accept}")
 
     if not failures:
-        return True, ["pass:all_raised_bar_gates"]
+        return True, ["pass:all_raised_bar_quantitative_gates"]
     return False, failures
 
 

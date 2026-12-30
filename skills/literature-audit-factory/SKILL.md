@@ -1,6 +1,6 @@
 ---
 name: literature-audit-factory
-description: End-to-end forensic auditing of academic papers, clinical trials (RCTs), and meta-analyses on primary JATS XML and trial registries. Combines a 9-detector pure-Python deterministic scanner (impossible CIs, Statcheck, Table-1/sex/percentage arithmetic, 2x2/t-test/ANOVA p-value flips, duplicated columns/rows, GRIM, Carlisle-Stouffer baseline randomization), ClinicalTrials.gov outcome-switching & CONSORT flow checks, a 4-level Conclusion-Impact taxonomy, dual cross-lab blind refereeing, and a 2-day Level-3 Author Right-of-Reply gate.
+description: End-to-end forensic auditing of academic papers, clinical trials (RCTs), and meta-analyses on primary JATS XML and trial registries. Make sure to use this skill whenever the user wants to audit a published paper, scan PMC/JATS XML for impossible CIs, Statcheck errors, Table-1 arithmetic, GRIM, or duplicated columns, check ClinicalTrials.gov outcome switching or CONSORT participant flow, classify findings into Level-0..Level-3, or run a 2-day Level-3 author right-of-reply check. Don't use for astronomy/Earth primary-archive sweeps (`astronomy-earth-factory`) or AI model benchmarks (`benchmark-factory`).
 ---
 
 # Literature & Clinical Trial Audit Factory (`literature-audit-factory`)

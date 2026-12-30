@@ -1,6 +1,6 @@
 ---
 name: create-factory
-description: Meta-skill for turning any recurring open-science, benchmark, math, or outreach workflow into a modular, ground-truth-calibrated `skills/<name>-factory/` skill on the Universal Factory Chassis (`tools/factory_core.py`). Covers the 6-stage architecture, gold-set construction, Precision/Recall hill-climbing loop, and blind cross-lab review.
+description: Meta-skill for turning any recurring open-science, benchmark, math, or outreach workflow into a modular, ground-truth-calibrated `skills/<name>-factory/` skill on the Universal Factory Chassis (`tools/factory_core.py`). Use whenever the user wants to turn a repeating workflow into a factory, scaffold a new `*-factory` skill, build a realistic `gold_set.json`, or run a Precision/Recall hill-climbing loop on domain detectors—even if they don't explicitly name `factory_core.py`. Don't use for running the existing 24/7 research assembly line (`research-factory`) or creating generic non-factory skills (`skill-creator`).
 ---
 
 # `create-factory`: Universal Factory Builder & Hill-Climbing Meta-Skill
