@@ -18,8 +18,11 @@ An executable, code-gated assembly line that turns public primary data (clinical
      - **Multi-Modality Natural Catastrophe & Space Lanes:** MH370-style multi-sensor cross-verification (seismic, tilt/GPS, orbital thermal/lightning, Doppler radar, space LiDAR, astronomical TAP archives) with strict negative controls.
      - **Math & Formal Lanes:** 24/7 Tao constants & Erdos problems with dual zero-shared-code verifiers.
 
-2. **Stage 2 — Verification, Neutral Packaging & Registries:**
+2. **Stage 2 — Verification, Raised Scientific Bar, Neutral Packaging & Registries:**
    - **Primary sources only:** Download raw XML/CSV/FITS/HDF5 into `raw_sources/` with SHA-256 manifests.
+   - **Raised Scientific Bar (Mandatory Stress Tests before strong claims):**
+     - *Space / Earth / Physics:* Synthetic injection-recovery + instrument/blending false-positive stress tests, `>= 50k–100k` Monte Carlo with exact Garwood Poisson missing-data bounds, and full physical conservation/binding posteriors.
+     - *Medical / Clinical-Trial Audits:* Ground-truth synthetic XML mutation injection-recovery (proving scanner Precision & Recall), blind unflagged-paper false-negative calibration (`N = 100` random unflagged sample for calibrated prevalence CI), and strict **Level-3 = full headline-claim reversal** (separating row-level table errors where the overall conclusion still holds).
    - **Cross-lab dual referee:** Independent blind review across labs (`Opus 5.6` + `GPT-6.3 Astra`, `VERDICT: ACCEPT`).
    - **Strictly neutral naming:** Never use sensationalist folder or file names (`smoking_gun`, `fraud`, `busted`, `exposed`, `fake`) in public repos. Route into 1-word domain hubs (`science`, `space`, `earth`, `history`, `biology`, `physics`, `math`, `lean`, `oss`), verify `egress-gate: PASS`, mint a **Zenodo DOI** (`CC-BY-4.0`, HTTP 200), and open validated registry PRs (`skydex`, `earthdex`, `pastdex`, `teorth/optimizationproblems`).
 
