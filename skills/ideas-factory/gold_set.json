@@ -1,0 +1,185 @@
+{
+  "factory_id": "ideas-factory",
+  "version": "2.0.0",
+  "domain": "Topic Sourcing & TAM Triage",
+  "positive_class_definition": "High-TAM, primary-archive-backed, 1-sentence falsifiable ideas that pass live backlog_ranker TAM scoring, archive-URL provenance, duplicate-slug, and anti-noise filters.",
+  "target_precision": 0.90,
+  "target_recall": 0.85,
+  "published_slugs": [
+    "gaia-dr4-5star-system-2026",
+    "rct-31545-arithmetic-audit-2026",
+    "partner-ai-bench-v5-2026"
+  ],
+  "positives": [
+    {
+      "id": "gaia-dr4-5star-system",
+      "slug": "gaia-dr4-uncataloged-5star-429ly",
+      "title": "Gaia DR4 uncataloged 5-star hierarchical system (429 ly)",
+      "category": "Space-Discovery",
+      "primary_archive_url": "https://gea.esac.esa.int/tap-server/tap",
+      "archive_format": "TAP/FITS",
+      "method_1_sentence": "Crossmatch Gaia DR4 proper motions and parallaxes within 500 pc against 12 star catalogs to detect co-moving N>=5 bound multiples with p < 1e-4 shifted-sky null.",
+      "kpi": "bound_multiple_count_vs_null_p",
+      "has_negative_control": true,
+      "historical_outcome": "236,000 views, 1,822 likes, Skydex merged"
+    },
+    {
+      "id": "rct-31545-arithmetic-audit",
+      "slug": "pmc-31545-clinical-trials-jats-xml-audit",
+      "title": "31,545 clinical trials primary JATS XML arithmetic consistency audit",
+      "category": "Science-Audit",
+      "primary_archive_url": "https://ftp.ncbi.nlm.nih.gov/pub/pmc/oa_bulk/",
+      "archive_format": "JATS XML",
+      "method_1_sentence": "Run 9 deterministic arithmetic and statcheck detectors across 31,545 PMC JATS XML clinical trials and calibrate false-omission rate on 100 blind unflagged controls.",
+      "kpi": "verified_level3_reversal_rate",
+      "has_negative_control": true,
+      "historical_outcome": "182,600 views, 3,931 likes, Zenodo 10.5281/zenodo.25244664"
+    },
+    {
+      "id": "partner-ai-bench-v5",
+      "slug": "partner-ai-bench-sycophancy-41-models",
+      "title": "41-AI sycophancy and relationship honesty blind benchmark",
+      "category": "Benchmarks-Universal",
+      "primary_archive_url": "https://github.com/rpinho/partner-bench/releases",
+      "archive_format": "JSONL",
+      "method_1_sentence": "Test 41 frontier AI models on first-person relationship honesty dilemmas with a 3-lab blind panel and compare sycophancy rates against neutral control prompts.",
+      "kpi": "blind_honesty_score_pct",
+      "has_negative_control": true,
+      "historical_outcome": "1,200,000 views, 8,809 likes"
+    },
+    {
+      "id": "roman-day1-s3-archive",
+      "slug": "nasa-roman-day1-s3-gravitational-lenses",
+      "title": "NASA Roman Day-1 public S3 archive automated gravitational lens sweep",
+      "category": "Space-Discovery",
+      "primary_archive_url": "s3://stpubdata/roman/public/program1400/",
+      "archive_format": "ASDF/FITS",
+      "method_1_sentence": "Sweep 132,285 sources in NASA Roman Program 1400 S3 tiles with arc-morphology filters and synthetic lens injection-recovery to find uncataloged strong lenses.",
+      "kpi": "injection_calibrated_lens_candidates",
+      "has_negative_control": true,
+      "historical_outcome": "81,200 views, 1,124 likes"
+    },
+    {
+      "id": "gaia-18-exotic-multiples",
+      "slug": "gaia-18-exotic-6to8-star-systems",
+      "title": "18 hidden 6-to-8 star hierarchical star systems in Gaia",
+      "category": "Space-Discovery",
+      "primary_archive_url": "https://gea.esac.esa.int/tap-server/tap",
+      "archive_format": "TAP/FITS",
+      "method_1_sentence": "Cluster 5D Gaia astrometry to identify 6-to-8 star hierarchical systems and validate binding energy against 100k shifted-sky Monte Carlo nulls.",
+      "kpi": "binding_posterior_and_mc_p",
+      "has_negative_control": true,
+      "historical_outcome": "36,900 views, 504 likes, Zenodo 10.5281/zenodo.25075218"
+    },
+    {
+      "id": "kilauea-20-20-precursors",
+      "slug": "kilauea-20-eruptions-multi-sensor-precursors",
+      "title": "Kilauea 20/20 volcano eruptions multi-sensor tilt/seismic/thermal precursor audit",
+      "category": "Earth-Science",
+      "primary_archive_url": "https://earthquake.usgs.gov/fdsnws/event/1/",
+      "archive_format": "MiniSEED/CSV",
+      "method_1_sentence": "Cross-check USGS tilt, seismic tremor, and GOES thermal anomalies across 20 consecutive Kilauea eruptions against matched quiescent control windows.",
+      "kpi": "eruption_recall_at_low_fpr",
+      "has_negative_control": true,
+      "historical_outcome": "Verified 20/20 eruption detection, Zenodo 10.5281/zenodo.25775700"
+    },
+    {
+      "id": "antarctic-uncataloged-seamount",
+      "slug": "west-antarctic-uncataloged-seamount-ocean",
+      "title": "Uncataloged 1.1-1.4 km West Antarctic ocean seamount across 5 bathymetry catalogs",
+      "category": "Earth-Science",
+      "primary_archive_url": "https://www.gebco.net/data_and_products/gridded_bathymetry_data/",
+      "archive_format": "NetCDF/GeoTIFF",
+      "method_1_sentence": "Cross-verify multibeam sonar grids against GEBCO, GMRT, and SWOT gravity anomalies to detect uncataloged >1 km seamounts with matched abyssal plain controls.",
+      "kpi": "seamount_relief_m_and_catalog_miss",
+      "has_negative_control": true,
+      "historical_outcome": "Published hub study, Zenodo 10.5281/zenodo.25105098"
+    },
+    {
+      "id": "ocean-station-papa-rogue-wave",
+      "slug": "ocean-station-papa-24m-rogue-wave-cdip",
+      "title": "Unreported 24.13 m deep-water ocean rogue wave in raw 1.28 Hz CDIP buoy data",
+      "category": "Earth-Science",
+      "primary_archive_url": "https://thredds.cdip.ucsd.edu/thredds/catalog/cdip/archive/",
+      "archive_format": "NetCDF",
+      "method_1_sentence": "Scan raw 1.28 Hz CDIP vertical displacement time series for H/Hs > 2.2 rogue waves and verify sensor health against co-located wave-period controls.",
+      "kpi": "max_crest_to_trough_m_and_ratio",
+      "has_negative_control": true,
+      "historical_outcome": "Verified discovery, Zenodo 10.5281/zenodo.25698947"
+    }
+  ],
+  "negatives": [
+    {
+      "id": "model-olympics-abstract-sim",
+      "slug": "abstract-simulated-ragdoll-olympics",
+      "title": "21 bots competing in an abstract simulated ragdoll body sandbox",
+      "category": "Abstract-Sim",
+      "primary_archive_url": "https://github.com/example/ragdoll-sim",
+      "archive_format": "JSON",
+      "method_1_sentence": "Run 21 agents in a toy ragdoll physics simulator and compare arbitrary episode rewards.",
+      "kpi": "toy_sim_reward",
+      "has_negative_control": true,
+      "historical_outcome": "663 views, 7 likes (abstract hook underperformed)"
+    },
+    {
+      "id": "holiday-santa-cam-trivia",
+      "slug": "holiday-santa-security-camera-trivia",
+      "title": "Holiday-only Santa security camera seasonal fun trivia",
+      "category": "Holiday-Fun",
+      "primary_archive_url": "https://archive.org/download/holiday-cams/",
+      "archive_format": "MP4",
+      "method_1_sentence": "Count motion alerts on holiday security cameras overnight on December 24.",
+      "kpi": "alert_count",
+      "has_negative_control": true,
+      "historical_outcome": "1,688 views, 7 likes (low-TAM seasonal novelty)"
+    },
+    {
+      "id": "secondary-blog-rumor-no-data",
+      "slug": "viral-blog-cancer-rumor-no-dataset",
+      "title": "Unverified viral blog claim about cancer cure with no downloadable primary dataset",
+      "category": "Folklore",
+      "primary_archive_url": "https://medium.com/@random/unverified-rumor-post",
+      "archive_format": "HTML-blog",
+      "method_1_sentence": "Summarize what a viral Medium post claims without primary trial data.",
+      "kpi": "",
+      "has_negative_control": false,
+      "historical_outcome": "Rejected at intake: secondary blog, zero primary data"
+    },
+    {
+      "id": "auto-research-slack-drama",
+      "slug": "community-slack-governance-drama",
+      "title": "Community Slack governance debate drama thread",
+      "category": "Social-Drama",
+      "primary_archive_url": "",
+      "archive_format": "",
+      "method_1_sentence": "Summarize arguments from a Slack channel.",
+      "kpi": "",
+      "has_negative_control": false,
+      "historical_outcome": "Filtered out permanently"
+    },
+    {
+      "id": "duplicate-gaia-5star-rerun",
+      "slug": "gaia-dr4-5star-system-2026",
+      "title": "Re-running the exact same already-published Gaia DR4 5-star system search",
+      "category": "Space-Discovery",
+      "primary_archive_url": "https://gea.esac.esa.int/tap-server/tap",
+      "archive_format": "TAP/FITS",
+      "method_1_sentence": "Re-run the identical Gaia DR4 5-star search already published earlier.",
+      "kpi": "bound_multiple_count",
+      "has_negative_control": true,
+      "historical_outcome": "Rejected: already published duplicate"
+    },
+    {
+      "id": "internal-ops-folklore-question",
+      "slug": "internal-harness-config-ops-question",
+      "title": "Testing an internal harness config question framed as creator folklore",
+      "category": "Internal-Ops",
+      "primary_archive_url": "file:///local/config.json",
+      "archive_format": "JSON",
+      "method_1_sentence": "Check whether our own internal cron schedule runs at 8am.",
+      "kpi": "cron_exit_code",
+      "has_negative_control": false,
+      "historical_outcome": "Rejected: low TAM and internal ops trivia, not public primary science"
+    }
+  ]
+}

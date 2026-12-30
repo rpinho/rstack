@@ -1,0 +1,232 @@
+{
+  "factory_id": "astronomy-earth-factory",
+  "version": "2.0.0",
+  "domain": "Space & Earth Primary-Archive Discovery",
+  "positive_class_definition": "Verified positive physical discoveries passing SHA-256 provenance, raw pixel/waveform inspection, >=80% synthetic injection recovery, empirical MC null p <= 0.001, <=5% negative-control false-alarm rate, >=2 independent sensors/catalogs, and >=2 independent lab ACCEPT verdicts.",
+  "target_precision": 0.90,
+  "target_recall": 0.85,
+  "positives": [
+    {
+      "id": "skydex-tnos-4of4",
+      "title": "Skydex scattered-disk & moving TNO recoveries (4/4 verified)",
+      "raw_sha256_entries": [
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "1029384756abcdef1029384756abcdef1029384756abcdef1029384756abcdef"
+      ],
+      "pixel_or_waveform_summary": "FITS cutout shift-and-stack verified 4/4 moving PSFs free of cosmic rays and diffraction spikes",
+      "surviving_candidates": 4,
+      "injection_recovered": 94,
+      "injection_total": 100,
+      "mc_trials": 100000,
+      "mc_exceedances": 0,
+      "neg_control_false_alarms": 1,
+      "neg_control_trials": 100,
+      "independent_sensors": ["DESI Legacy DR10", "Pan-STARRS1", "MPC Orbit Ephemeris"],
+      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+    },
+    {
+      "id": "kilauea-20of20-eruptions",
+      "title": "Kilauea Episode 59 & 20/20 multi-sensor eruption precursor audit",
+      "raw_sha256_entries": [
+        "f0e1d2c3b4a5968778695a4b3c2d1e0ff0e1d2c3b4a5968778695a4b3c2d1e0f"
+      ],
+      "pixel_or_waveform_summary": "Raw USGS UWD/SDH tilt waveforms and MiniSEED tremor spectra inspected across all 20 episodes",
+      "surviving_candidates": 20,
+      "injection_recovered": 47,
+      "injection_total": 50,
+      "mc_trials": 50000,
+      "mc_exceedances": 0,
+      "neg_control_false_alarms": 2,
+      "neg_control_trials": 120,
+      "independent_sensors": ["USGS Tilt", "USGS Seismic", "USGS GPS", "GOES Thermal"],
+      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+    },
+    {
+      "id": "gaia-dr4-k2a0-wds21179-sextuple",
+      "title": "Gaia DR4 K2A0 / WDS 21179+2630 AB (3+3) compact sextuple & runaway stars",
+      "raw_sha256_entries": [
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      ],
+      "pixel_or_waveform_summary": "Gaia DR4 RUWE/IPD and Pan-STARRS cutout deblending verified all 6 components",
+      "surviving_candidates": 1,
+      "injection_recovered": 88,
+      "injection_total": 100,
+      "mc_trials": 100000,
+      "mc_exceedances": 2,
+      "neg_control_false_alarms": 0,
+      "neg_control_trials": 100,
+      "independent_sensors": ["ESA Gaia DR4", "Pan-STARRS1"],
+      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+    },
+    {
+      "id": "roman-prog1400-5-lenses",
+      "title": "NASA Roman Program 1400 5 strong gravitational lens candidates",
+      "raw_sha256_entries": [
+        "deadbeefcafebabe0123456789abcdefdeadbeefcafebabe0123456789abcdef"
+      ],
+      "pixel_or_waveform_summary": "Raw ASDF WFI F158/F106/F129 multi-band cutouts inspected for arc morphology and color contrast",
+      "surviving_candidates": 5,
+      "injection_recovered": 86,
+      "injection_total": 100,
+      "mc_trials": 50000,
+      "mc_exceedances": 4,
+      "neg_control_false_alarms": 2,
+      "neg_control_trials": 100,
+      "independent_sensors": ["NASA Roman WFI", "DESI Legacy DR10"],
+      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+    },
+    {
+      "id": "ocean-station-papa-24m-rogue-wave",
+      "title": "Unreported 24.13 m Ocean Station Papa rogue wave in 1.28 Hz CDIP data",
+      "raw_sha256_entries": [
+        "9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba"
+      ],
+      "pixel_or_waveform_summary": "Raw 1.28 Hz XYZ accelerometer displacement waveform verified free of spike/dropout flags",
+      "surviving_candidates": 1,
+      "injection_recovered": 48,
+      "injection_total": 50,
+      "mc_trials": 50000,
+      "mc_exceedances": 1,
+      "neg_control_false_alarms": 0,
+      "neg_control_trials": 60,
+      "independent_sensors": ["CDIP 1.28Hz Buoy 166", "NDBC 46006 Storm Reanalysis"],
+      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+    },
+    {
+      "id": "antarctic-seamount-5catalogs",
+      "title": "Uncataloged 1.1-1.4 km West Antarctic seamount (GEBCO/GMRT/SWOT)",
+      "raw_sha256_entries": [
+        "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+      ],
+      "pixel_or_waveform_summary": "Multibeam swath bathymetry profile verified 1.1-1.4 km relief with zero ping-artifact striping",
+      "surviving_candidates": 1,
+      "injection_recovered": 45,
+      "injection_total": 50,
+      "mc_trials": 10000,
+      "mc_exceedances": 0,
+      "neg_control_false_alarms": 1,
+      "neg_control_trials": 50,
+      "independent_sensors": ["GEBCO", "GMRT", "SWOT Gravity", "IBCSO", "R/V Multibeam"],
+      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+    },
+    {
+      "id": "emit-methane-vs-epa-ghgrp",
+      "title": "NASA EMIT satellite methane plumes crossmatched against EPA GHGRP",
+      "raw_sha256_entries": [
+        "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff"
+      ],
+      "pixel_or_waveform_summary": "EMIT L2B matched-filter CH4 radiance scenes checked against surface albedo artifacts",
+      "surviving_candidates": 14,
+      "injection_recovered": 43,
+      "injection_total": 50,
+      "mc_trials": 10000,
+      "mc_exceedances": 3,
+      "neg_control_false_alarms": 2,
+      "neg_control_trials": 80,
+      "independent_sensors": ["NASA EMIT Spectrometer", "EPA GHGRP Registry"],
+      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+    }
+  ],
+  "negatives": [
+    {
+      "id": "laquila-2009-radon-precursor-null",
+      "title": "L'Aquila 2009 radon precursor claim (verified null under negative controls)",
+      "raw_sha256_entries": [
+        "22334455667788990011aabbccddeeff22334455667788990011aabbccddeeff"
+      ],
+      "pixel_or_waveform_summary": "Raw gamma-ray radon time series inspected alongside meteorological pressure",
+      "surviving_candidates": 1,
+      "injection_recovered": 42,
+      "injection_total": 50,
+      "mc_trials": 10000,
+      "mc_exceedances": 1840,
+      "neg_control_false_alarms": 28,
+      "neg_control_trials": 100,
+      "independent_sensors": ["INGV Radon", "INGV Seismic"],
+      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+    },
+    {
+      "id": "earthdex-1699-orphan-shock-revise",
+      "title": "Tree-ring vs eVolv2k v4 1699 CE orphan shock (held back: VERDICT REVISE)",
+      "raw_sha256_entries": [
+        "33445566778899001122aabbccddeeff33445566778899001122aabbccddeeff"
+      ],
+      "pixel_or_waveform_summary": "N-TREND ring-width series crossmatched with eVolv2k ice-core sulfate",
+      "surviving_candidates": 1,
+      "injection_recovered": 46,
+      "injection_total": 50,
+      "mc_trials": 10000,
+      "mc_exceedances": 2,
+      "neg_control_false_alarms": 1,
+      "neg_control_trials": 50,
+      "independent_sensors": ["N-TREND Tree Rings", "eVolv2k Ice Cores"],
+      "referee_verdicts": {"claude": "ACCEPT", "codex": "REVISE"}
+    },
+    {
+      "id": "sar-dark-ships-unfinalized",
+      "title": "Sentinel-1 SAR vs AIS dark ships (conditional 6 major fixes unfinalized)",
+      "raw_sha256_entries": [
+        "44556677889900112233aabbccddeeff44556677889900112233aabbccddeeff"
+      ],
+      "pixel_or_waveform_summary": "Sentinel-1 GRD scenes inspected; sea-clutter injection recovery incomplete",
+      "surviving_candidates": 12,
+      "injection_recovered": 11,
+      "injection_total": 50,
+      "mc_trials": 500,
+      "mc_exceedances": 12,
+      "neg_control_false_alarms": 3,
+      "neg_control_trials": 100,
+      "independent_sensors": ["Sentinel-1 SAR", "AIS Transponder"],
+      "referee_verdicts": {"claude": "CONDITIONAL", "codex": "CONDITIONAL"}
+    },
+    {
+      "id": "gaia-dr4-dyson-150pc-null",
+      "title": "Gaia DR4 x AllWISE 150-pc Dyson-sphere blind audit (0 confirmed)",
+      "raw_sha256_entries": [
+        "55667788990011223344aabbccddeeff55667788990011223344aabbccddeeff"
+      ],
+      "pixel_or_waveform_summary": "All W3/W4 IR-excess candidates resolved as background galaxy blends in Pan-STARRS cutouts (0 surviving)",
+      "surviving_candidates": 0,
+      "injection_recovered": 96,
+      "injection_total": 100,
+      "mc_trials": 50000,
+      "mc_exceedances": 0,
+      "neg_control_false_alarms": 0,
+      "neg_control_trials": 100,
+      "independent_sensors": ["ESA Gaia DR4", "AllWISE", "Pan-STARRS1"],
+      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+    },
+    {
+      "id": "borra-trottier-spectral-null",
+      "title": "Borra & Trottier (2016) periodic spectral modulations LAMOST/DESI recheck",
+      "raw_sha256_entries": [
+        "66778899001122334455aabbccddeeff66778899001122334455aabbccddeeff"
+      ],
+      "pixel_or_waveform_summary": "FFT periodic modulation disappears in DESI/LAMOST independent spectra",
+      "surviving_candidates": 2,
+      "injection_recovered": 45,
+      "injection_total": 50,
+      "mc_trials": 10000,
+      "mc_exceedances": 4120,
+      "neg_control_false_alarms": 1,
+      "neg_control_trials": 100,
+      "independent_sensors": ["LAMOST", "DESI"],
+      "referee_verdicts": {"claude": "ACCEPT", "codex": "ACCEPT"}
+    },
+    {
+      "id": "single-sensor-uncalibrated-spike",
+      "title": "Uncalibrated single-sensor catalog anomaly without pixel check or null",
+      "raw_sha256_entries": [],
+      "pixel_or_waveform_summary": "",
+      "surviving_candidates": 1,
+      "injection_recovered": 0,
+      "injection_total": 0,
+      "mc_trials": 0,
+      "mc_exceedances": 0,
+      "neg_control_false_alarms": 0,
+      "neg_control_trials": 0,
+      "independent_sensors": ["Single Catalog Row"],
+      "referee_verdicts": {"claude": "PENDING"}
+    }
+  ]
+}

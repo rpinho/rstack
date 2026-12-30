@@ -23,6 +23,7 @@ __pycache__/
 !examples/compete/lts/venue.json
 !rstack/tests/fixtures/x-api/usage.json
 !evals/suites/*.json
+!skills/*-factory/gold_set.json
 !plugins/asks-panel/*.json
 # asks-pane (Claude Code mod): its three manifests are generic, no state or secrets.
 !plugins/asks-pane/.claude-plugin/plugin.json
