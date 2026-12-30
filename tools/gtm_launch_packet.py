@@ -209,6 +209,32 @@ def main() -> int:
         if not args.post1_file or not args.reply1_file:
             print("REFUSED: --execute requires --post1-file and --reply1-file.", file=sys.stderr)
             return 2
+        # Hard code gate (Poteto's hierarchy): refuse public X launch for Level-3 conclusion reversals
+        # until corresponding authors have been emailed first (author_notified_at + reply/wait/override).
+        if args.backlog_id and BACKLOG_PATH.exists():
+            try:
+                bl_items = json.loads(BACKLOG_PATH.read_text(encoding="utf-8")).get("items", [])
+                bl_it = next((x for x in bl_items if x.get("id") == args.backlog_id), None)
+                if bl_it and bl_it.get("conclusion_reversal"):
+                    notified_at = bl_it.get("author_notified_at")
+                    cleared = bool(bl_it.get("author_reply_received") or bl_it.get("author_gate_override"))
+                    if notified_at and not cleared:
+                        wait_days = int(bl_it.get("author_wait_days", 7))
+                        dt_n = dt.datetime.fromisoformat(str(notified_at).replace("Z", "+00:00"))
+                        if dt_n.tzinfo is None:
+                            dt_n = dt_n.replace(tzinfo=dt.timezone.utc)
+                        cleared = (dt.datetime.now(dt.timezone.utc) - dt_n).total_seconds() / 86400.0 >= wait_days
+                    if not cleared:
+                        print(
+                            f"REFUSED (AUTHOR_RIGHT_OF_REPLY_GATE): '{args.backlog_id}' is a Level-3 conclusion reversal "
+                            f"and has not cleared author notification/reply (author_notified_at={notified_at}). "
+                            "Email corresponding authors first to give them a chance to explain/correct.",
+                            file=sys.stderr,
+                        )
+                        return 44
+            except Exception as exc:
+                print(f"REFUSED: failed to verify Level-3 author gate: {exc}", file=sys.stderr)
+                return 44
         now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         p1_txt = Path(args.post1_file).read_text().strip()
         r1_txt = Path(args.reply1_file).read_text().strip()

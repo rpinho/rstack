@@ -183,6 +183,36 @@ def enrich_scores(data):
                     it["ready_to_publish"] = "NO"
                     it["whats_missing"] = f"GATE_ERROR: {exc}"
 
+        # Hard CI/lint enforcement (Poteto's hierarchy): Level-3 conclusion reversals
+        # MUST notify corresponding authors first (chance to explain/correct) before public launch.
+        if it.get("conclusion_reversal") and str(it.get("status", "")).upper() != "PUBLISHED":
+            notified_at = it.get("author_notified_at")
+            replied = bool(it.get("author_reply_received"))
+            override = bool(it.get("author_gate_override"))
+            wait_days = int(it.get("author_wait_days", 7))
+            gate_cleared = override or replied
+            if notified_at and not gate_cleared:
+                try:
+                    dt_notified = datetime.fromisoformat(str(notified_at).replace("Z", "+00:00"))
+                    if dt_notified.tzinfo is None:
+                        dt_notified = dt_notified.replace(tzinfo=timezone.utc)
+                    elapsed_days = (datetime.now(timezone.utc) - dt_notified).total_seconds() / 86400.0
+                    gate_cleared = elapsed_days >= wait_days
+                except ValueError:
+                    gate_cleared = False
+            if not gate_cleared:
+                it["status"] = "AWAITING_AUTHOR_REPLY"
+                it["ready_to_publish"] = "NO"
+                if not notified_at:
+                    it["whats_missing"] = (
+                        "AUTHOR_RIGHT_OF_REPLY_REQUIRED: Email corresponding authors first "
+                        "(Level-3 conclusion reversal; give chance to explain/correct before public launch)"
+                    )
+                else:
+                    it["whats_missing"] = (
+                        f"AUTHOR_RIGHT_OF_REPLY_WAIT: Authors notified {notified_at}; "
+                        f"awaiting reply or {wait_days}-day window before public launch"
+                    )
     # Assign deterministic 1-indexed backlog_rank across all unpublished items
     unpublished = [it for it in data["items"] if str(it.get("status", "")).upper() != "PUBLISHED"]
     unpublished.sort(key=sort_key_for_channel("x"))
@@ -195,8 +225,12 @@ def enrich_scores(data):
 
 def _is_ready_candidate(it):
     status = str(it.get("status", "")).upper()
-    if status == "PUBLISHED" or status.startswith("BLOCKED") or "PRIVATE" in status:
+    if status == "PUBLISHED" or status.startswith("BLOCKED") or status == "AWAITING_AUTHOR_REPLY" or "PRIVATE" in status:
         return False
+    if it.get("conclusion_reversal") and not (it.get("author_reply_received") or it.get("author_gate_override")):
+        notified_at = it.get("author_notified_at")
+        if not notified_at:
+            return False
     repo = str(it.get("repo") or it.get("hub_repo") or "").lower()
     if "private" in repo or "ricardo-bench" in repo:
         return False
