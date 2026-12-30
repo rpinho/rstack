@@ -39,3 +39,8 @@ Apply these durable principles when designing systems, evaluating tradeoffs, wri
 ## 7. Cross-Lab Adversarial Verification
 - **Never self-certify a public claim:** Pair independent frontier labs (`Blue defense / Red attacker / Blind arbiter`) on every public release, refutation, or benchmark before shipping.
 - **Audit the compressed headline too:** Verify both the underlying analysis and the final 280-character post/card so compression never introduces distortion or overclaiming.
+
+## 8. Boundless Creativity & Signature Craft
+- **Inventiveness is the moat:** Rigor makes a finding true; creativity makes the world stop scrolling and remember it. Ask *"what is the most surprising, funny, unforgettable way to test this or show this?"* before defaulting to safe templates.
+- **Show, don't dump text:** In fast narrated videos and visuals, turn even abstract or advice-heavy benches into bespoke, zero-repeat visual animations in our signature luminous wireframe-blue language (never unreadable chat walls or recycled loops).
+- **Turn surprises into the story:** Whenever a verified result defies consensus (e.g., an unexpected model rank or counterintuitive null), spotlight the surprise and animate the funny or concrete *why* — that is the entire reason the work exists.
