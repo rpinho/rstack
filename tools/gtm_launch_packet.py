@@ -130,7 +130,8 @@ def main() -> int:
     ap.add_argument("--post1-media", help="Path to Post 1 media (.mp4 or .png)")
     ap.add_argument("--reply1-file", help="Path to Reply 1 text file")
     ap.add_argument("--reply1-media", help="Path to Reply 1 card (.png)")
-    ap.add_argument("--vo-script", help="Optional path to video VO script for non-blocking story_gate.py preflight")
+    ap.add_argument("--vo-script", help="Optional path to video VO script (or canonical script.md) for non-blocking story_gate.py preflight")
+    ap.add_argument("--script-md", help="Canonical script.md creative brief & VO script for this GTM package (auto-discovered if next to --vo-script)")
     ap.add_argument("--video-9x16", help="Path to 9:16 narrated cinema video for IG Reel, IG Story & TikTok via Zernio")
     ap.add_argument("--social-caption-file", help="Optional SFW caption file for IG/TikTok (defaults to --post1-file)")
     ap.add_argument("--social-platforms", default="ig_reel,ig_story,tiktok", help="Zernio platforms (default: ig_reel,ig_story,tiktok)")
@@ -170,6 +171,7 @@ def main() -> int:
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "story_gate_advisory": story_checks,
         "launch_assets": {
+            "script_md": args.script_md or (str(Path(args.vo_script).parent / "script.md") if args.vo_script and (Path(args.vo_script).parent / "script.md").exists() else None),
             "post1_file": args.post1_file,
             "post1_media": args.post1_media,
             "reply1_file": args.reply1_file,
