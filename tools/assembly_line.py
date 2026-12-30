@@ -28,6 +28,9 @@ import time
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import backlog_ranker as _br
+
 REPO_ROOT = Path(os.environ.get("RSTACK_ROOT", Path(__file__).resolve().parent.parent))
 STATE_DIR = Path(os.environ.get("RSTATE_DIR", REPO_ROOT / "state"))
 ASSEMBLY_STATE_DIR = Path(
@@ -305,9 +308,15 @@ def _check_dex_status_in_audit(item: dict[str, Any], dex_target: str, audit_text
     return f"verify_{dex_target}_pr"
 
 
-def run_stage2_story() -> dict[str, Any]:
+def run_stage2_story(persist_scores: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     backlog = _load_json(PUBLISH_BACKLOG_PATH, {"items": []})
+    if isinstance(backlog, dict) and isinstance(backlog.get("items"), list):
+        _br.enrich_scores(backlog)
+        if persist_scores and PUBLISH_BACKLOG_PATH.exists():
+            _br.save_backlog(backlog, channel="x", ready_only=False)
     items = backlog.get("items", []) if isinstance(backlog, dict) else []
+    sched_slot = backlog.get("scheduled_slot") if isinstance(backlog, dict) else None
+    sched_id = sched_slot.get("id") if isinstance(sched_slot, dict) else None
     audit_path = _find_latest_audit_md()
     audit_text = audit_path.read_text(encoding="utf-8", errors="ignore") if audit_path else ""
 
@@ -316,7 +325,7 @@ def run_stage2_story() -> dict[str, Any]:
         if not isinstance(it, dict):
             continue
         status = str(it.get("status", "")).upper()
-        if status not in READY_STATUSES:
+        if status not in READY_STATUSES and it.get("id") != sched_id:
             continue
         repo = str(it.get("repo") or it.get("hub_repo") or "").strip()
         hub_repo = str(it.get("hub_repo") or repo).strip()
@@ -336,8 +345,11 @@ def run_stage2_story() -> dict[str, Any]:
                 "title": it.get("title"),
                 "status": status,
                 "ready_to_publish": rtp,
+                "backlog_rank": it.get("backlog_rank"),
+                "tam": it.get("tam"),
                 "x_score": float(it.get("x_score") or 0.0),
                 "overall_virality": float(it.get("overall_virality") or 0.0),
+                "is_scheduled": it.get("id") == sched_id,
                 "hub_repo": hub_repo or None,
                 "hub_url": hub_url,
                 "is_private_hold": is_private,
@@ -367,7 +379,7 @@ def run_stage2_story() -> dict[str, Any]:
         "complete_bundle_count": complete_count,
         "dex_unsubmitted_ready": dex_gaps,
         "ready_studies": ready_studies,
-    }
+    }, backlog
 
 
 def _extract_keywords(study: dict[str, Any]) -> str:
@@ -385,7 +397,9 @@ def _extract_keywords(study: dict[str, Any]) -> str:
 def run_stage3_publish(
     roots: list[dict[str, Any]],
     story_stage: dict[str, Any],
+    backlog: dict[str, Any],
     approved_flag: bool = False,
+    scheduled_id: str | None = None,
 ) -> dict[str, Any]:
     now_ts = time.time()
     now_dt = _utc_now()
@@ -435,9 +449,12 @@ def run_stage3_publish(
             cmd_parts.extend(["--execute", "--approved"])
         gtm_cmd = " ".join(shlex.quote(p) for p in cmd_parts)
 
+    preemption = _br.check_preemption(backlog, scheduled_id=scheduled_id) if isinstance(backlog, dict) else {"should_flip": False}
+
     return {
         "auto_post": False,
         "approved_mode": approved_flag,
+        "preemption": preemption,
         "reply_velocity": {
             "used_24h": used_24h,
             "remaining_24h": remaining_24h,
@@ -497,9 +514,11 @@ def _log_heartbeat_if_changed(prev_manifest: dict[str, Any], new_manifest: dict[
     nxt = (new_manifest["stage3_publish"].get("next_bundle") or {}).get("id", "none")
     spacing = "OK" if new_manifest["stage3_publish"]["root_spacing"]["spacing_ok"] else "WAIT"
     rem = new_manifest["stage3_publish"]["reply_velocity"]["remaining_24h"]
+    preempt = new_manifest["stage3_publish"].get("preemption") or {}
+    preempt_tag = f" | PREEMPT={preempt['top_challenger']['id']}" if preempt.get("should_flip") and preempt.get("top_challenger") else ""
     msg = (
         f"assembly-line: top_idea={top1} | ready={ready_n} (complete={complete_n}) | "
-        f"next_publish={nxt} | root_spacing={spacing} | reply_quota={rem}/{MAX_REPLIES_24H}"
+        f"next_publish={nxt} | root_spacing={spacing} | reply_quota={rem}/{MAX_REPLIES_24H}{preempt_tag}"
     )
     proc = subprocess.run(
         ["python3", str(RSTATE_TOOL), "--dir", str(STATE_DIR), "log", msg],
@@ -537,6 +556,14 @@ def _print_summary(manifest: dict[str, Any]) -> None:
         f"({rs['hours_since_last_root']}h/{rs['min_hours']}h) | "
         f"reply_24h={rv['used_24h']}/{rv['cap_24h']} (rem={rv['remaining_24h']})"
     )
+    preempt = s3.get("preemption") or {}
+    if preempt.get("should_flip") and preempt.get("suggestion"):
+        print(f"  [!] {preempt['suggestion']}")
+    elif preempt.get("scheduled_id"):
+        print(
+            f"  Scheduled Slot: {preempt['scheduled_id']} (Rank #{preempt.get('scheduled_rank')}, "
+            f"X={preempt.get('scheduled_x_score')}, TAM={preempt.get('scheduled_tam')}) — holds #1 among ready challengers."
+        )
     if s3.get("gtm_command"):
         print(f"  Next GTM (dry-run): {s3['gtm_command']}")
 
@@ -552,16 +579,40 @@ def main() -> int:
         action="store_true",
         help="Include --execute --approved in rendered GTM command string (still never auto-posts)",
     )
+    ap.add_argument(
+        "--scheduled-id",
+        default=None,
+        help="Override currently scheduled backlog ID for preemption check",
+    )
+    ap.add_argument(
+        "--register-result",
+        default=None,
+        help="Path to JSON file (object or list) to auto-score TAM, rank in backlog, and check preemption",
+    )
     args = ap.parse_args()
 
     do_run = args.run or not args.status
     if args.status and not args.run:
         do_run = False
 
+    if args.register_result:
+        bl = _br.load_backlog()
+        raw = json.loads(Path(args.register_result).read_text(encoding="utf-8"))
+        batch = raw if isinstance(raw, list) else [raw]
+        for entry in batch:
+            _br.register_or_update_item(bl, entry, scheduled_id=args.scheduled_id)
+        _br.save_backlog(bl, channel="x", ready_only=False)
+
     roots = _load_ledger_roots()
     stage1 = run_stage1_ideas(roots, run_refresh=do_run)
-    stage2 = run_stage2_story()
-    stage3 = run_stage3_publish(roots, stage2, approved_flag=args.approved)
+    stage2, backlog = run_stage2_story(persist_scores=do_run)
+    stage3 = run_stage3_publish(
+        roots,
+        stage2,
+        backlog,
+        approved_flag=args.approved,
+        scheduled_id=args.scheduled_id,
+    )
 
     manifest: dict[str, Any] = {
         "schema_version": 1,

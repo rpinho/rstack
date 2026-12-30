@@ -15,6 +15,82 @@ except Exception:
 
 BACKLOG_PATH = os.path.expanduser("~/dev/ai-research-tools/state/publish_backlog.json")
 MD_OUT = os.path.expanduser("~/dev/ai-research-tools/state/PUBLISH_BACKLOG.md")
+READY_STATUSES = {"READY", "READY_TO_LAUNCH", "READY_TO_PUBLISH", "CARDS_READY", "SCHEDULED"}
+
+
+def _clamp(val, lo=0, hi=100):
+    return int(round(max(lo, min(hi, val))))
+
+
+def auto_score_item(it):
+    """Automatically estimate TAM and channel sub-scores when not explicitly provided.
+
+    Uses deterministic keyword/genre/signal priors calibrated to @rpinho_sci's
+    empirical engagement audit (journal/disease audits > AI benchmarks > space > earth/history > math).
+    """
+    if it.get("tam") is not None and it.get("x_tam") is not None and it.get("x_debate") is not None:
+        return it
+
+    hay = " ".join(
+        str(it.get(k) or "")
+        for k in ("id", "title", "genre", "category", "hub_repo", "repo", "assets", "whats_missing")
+    ).lower()
+
+    # Baseline priors by topic family
+    if any(k in hay for k in ("cancer", "alzheimer", "diabetes", "glp-1", "ozempic", "mounjaro", "heart", "stroke", "depression", "clinical", "trial", "rct", "medical")):
+        base = dict(tam=88, dm=82, vis=78, x_tam=86, x_debate=86, ig_tam=84, qt=84, cinema=72, prestige=84, text_heavy=1, rg=86)
+    elif any(k in hay for k in ("fraud", "error", "pubpeer", "retract", "journal", "audit", "10,581", "paper")):
+        base = dict(tam=84, dm=78, vis=76, x_tam=85, x_debate=86, ig_tam=74, qt=84, cinema=68, prestige=82, text_heavy=1, rg=86)
+    elif any(k in hay for k in ("bench", "llm", "ai", "gpt", "claude", "gemini", "leaderboard", "sycophancy")):
+        base = dict(tam=82, dm=76, vis=80, x_tam=86, x_debate=85, ig_tam=70, qt=84, cinema=70, prestige=80, text_heavy=1, rg=88)
+    elif any(k in hay for k in ("roman", "jwst", "nasa", "lens", "galaxy", "black hole", "star", "pulsar", "exoplanet", "space", "gaia")):
+        base = dict(tam=78, dm=74, vis=86, x_tam=78, x_debate=74, ig_tam=82, qt=76, cinema=86, prestige=82, text_heavy=0, rg=78)
+    elif any(k in hay for k in ("quake", "ocean", "rogue wave", "dinosaur", "volcano", "climate", "history", "eclipse", "cipher", "epigraphy", "lidar", "calipso")):
+        base = dict(tam=76, dm=74, vis=82, x_tam=74, x_debate=72, ig_tam=80, qt=72, cinema=82, prestige=78, text_heavy=0, rg=72)
+    elif any(k in hay for k in ("tao", "erdos", "ramsey", "lean", "proof", "theorem", "constant", "math")):
+        base = dict(tam=64, dm=52, vis=66, x_tam=72, x_debate=70, ig_tam=48, qt=76, cinema=60, prestige=88, text_heavy=1, rg=76)
+    else:
+        base = dict(tam=72, dm=68, vis=72, x_tam=72, x_debate=70, ig_tam=70, qt=70, cinema=70, prestige=74, text_heavy=0, rg=70)
+
+    # Objective signal adjustments
+    if it.get("conclusion_reversal") or any(k in hay for k in ("conclusion reversal", "level-3", "level 3", "flips conclusion", "overturns")):
+        base["tam"] += 8
+        base["x_tam"] += 7
+        base["x_debate"] += 10
+        base["qt"] += 10
+        base["dm"] += 8
+        base["prestige"] += 6
+    if any(k in hay for k in ("zero pubpeer", "0/64", "uncorrected", "still standing")):
+        base["x_debate"] += 4
+        base["qt"] += 4
+    if any(k in hay for k in ("9:16", "mp4", "video", "cinema", "reel")):
+        base["vis"] += 4
+        base["cinema"] += 5
+    if it.get("zenodo_doi", "").startswith("10.5281/zenodo."):
+        base["prestige"] += 2
+
+    defaults = {
+        "tam": _clamp(base["tam"]),
+        "dm_shareability": _clamp(base["dm"]),
+        "visual_05s": _clamp(base["vis"]),
+        "x_tam": _clamp(base["x_tam"]),
+        "x_debate": _clamp(base["x_debate"]),
+        "ig_tam": _clamp(base["ig_tam"]),
+        "qt_magnet": _clamp(base["qt"]),
+        "visual_cinema": _clamp(base["cinema"]),
+        "prestige": _clamp(base["prestige"]),
+        "text_heavy": base["text_heavy"],
+        "sfw_clean": 1,
+        "reply_guy_fit": _clamp(base["rg"]),
+    }
+    changed = False
+    for k, v in defaults.items():
+        if it.get(k) is None:
+            it[k] = v
+            changed = True
+    if changed:
+        it["auto_scored"] = True
+    return it
 
 
 def compute_x_score(it):
@@ -81,6 +157,7 @@ def compute_overall_virality(it):
 
 def enrich_scores(data):
     for it in data["items"]:
+        auto_score_item(it)
         it["x_score"] = compute_x_score(it)
         it["ig_reels_score"] = compute_ig_reels_score(it)
         it["tiktok_score"] = compute_tiktok_score(it)
@@ -105,6 +182,121 @@ def enrich_scores(data):
                     it["status"] = "BLOCKED_GATE_ERROR"
                     it["ready_to_publish"] = "NO"
                     it["whats_missing"] = f"GATE_ERROR: {exc}"
+
+    # Assign deterministic 1-indexed backlog_rank across all unpublished items
+    unpublished = [it for it in data["items"] if str(it.get("status", "")).upper() != "PUBLISHED"]
+    unpublished.sort(key=sort_key_for_channel("x"))
+    for idx, it in enumerate(unpublished, 1):
+        it["backlog_rank"] = idx
+    for it in data["items"]:
+        if str(it.get("status", "")).upper() == "PUBLISHED":
+            it.pop("backlog_rank", None)
+
+
+def _is_ready_candidate(it):
+    status = str(it.get("status", "")).upper()
+    if status == "PUBLISHED" or status.startswith("BLOCKED") or "PRIVATE" in status:
+        return False
+    repo = str(it.get("repo") or it.get("hub_repo") or "").lower()
+    if "private" in repo or "ricardo-bench" in repo:
+        return False
+    return status in READY_STATUSES and str(it.get("ready_to_publish", "")).upper() == "YES"
+
+
+def check_preemption(data, scheduled_id=None):
+    """Compare all ready backlog items against the currently scheduled release.
+
+    Returns a structured dict with `should_flip`, `top_challenger`, and a
+    human-readable `suggestion` whenever a ready item outranks the scheduled slot.
+    """
+    slot = data.get("scheduled_slot") if isinstance(data.get("scheduled_slot"), dict) else {}
+    target_id = scheduled_id or slot.get("id")
+    if not target_id:
+        sched_item = next((it for it in data["items"] if str(it.get("status", "")).upper() == "SCHEDULED"), None)
+        target_id = sched_item["id"] if sched_item else None
+
+    if not target_id:
+        return {
+            "scheduled_id": None,
+            "should_flip": False,
+            "challengers": [],
+            "top_challenger": None,
+            "suggestion": None,
+        }
+
+    sched = next((it for it in data["items"] if it.get("id") == target_id), None)
+    if sched is None:
+        return {
+            "scheduled_id": target_id,
+            "scheduled_found": False,
+            "should_flip": False,
+            "challengers": [],
+            "top_challenger": None,
+            "suggestion": f"Scheduled ID '{target_id}' not found in publish_backlog.json.",
+        }
+
+    sched_key = sort_key_for_channel("x")(sched)
+    challengers = []
+    for it in data["items"]:
+        if it.get("id") == target_id or not _is_ready_candidate(it):
+            continue
+        if sort_key_for_channel("x")(it) < sched_key:
+            challengers.append(
+                {
+                    "id": it["id"],
+                    "title": it["title"],
+                    "backlog_rank": it.get("backlog_rank"),
+                    "x_score": it["x_score"],
+                    "tam": it.get("tam"),
+                    "overall_virality": it["overall_virality"],
+                    "delta_x": round(it["x_score"] - sched["x_score"], 1),
+                    "delta_tam": int((it.get("tam") or 0) - (sched.get("tam") or 0)),
+                    "zenodo_doi": it.get("zenodo_doi"),
+                }
+            )
+
+    challengers.sort(key=lambda c: (c["backlog_rank"] or 9999, -c["x_score"]))
+    top = challengers[0] if challengers else None
+    should_flip = top is not None
+    suggestion = None
+    if should_flip:
+        suggestion = (
+            f"PREEMPT_SUGGESTION: '{top['id']}' (Rank #{top['backlog_rank']}, X={top['x_score']}, TAM={top['tam']}) "
+            f"outranks scheduled '{target_id}' (Rank #{sched.get('backlog_rank')}, X={sched['x_score']}, TAM={sched.get('tam')}, "
+            f"slot={slot.get('scheduled_for_et', 'scheduled')}) by {top['delta_x']:+.1f} X / {top['delta_tam']:+d} TAM. "
+            f"Suggest flipping the scheduled slot!"
+        )
+
+    return {
+        "scheduled_id": target_id,
+        "scheduled_title": sched.get("title"),
+        "scheduled_for_et": slot.get("scheduled_for_et"),
+        "scheduled_rank": sched.get("backlog_rank"),
+        "scheduled_x_score": sched["x_score"],
+        "scheduled_tam": sched.get("tam"),
+        "scheduled_found": True,
+        "should_flip": should_flip,
+        "top_challenger": top,
+        "challengers": challengers[:5],
+        "suggestion": suggestion,
+    }
+
+
+def register_or_update_item(data, new_item, scheduled_id=None):
+    """Insert or update a result in `data['items']`, auto-score TAM + rank, and check preemption."""
+    item_id = new_item.get("id")
+    if not item_id:
+        raise ValueError("Item must include 'id'")
+    existing = next((it for it in data["items"] if it.get("id") == item_id), None)
+    if existing is not None:
+        existing.update(new_item)
+        target = existing
+    else:
+        data["items"].append(dict(new_item))
+        target = data["items"][-1]
+    enrich_scores(data)
+    preemption = check_preemption(data, scheduled_id=scheduled_id)
+    return target, preemption
 
 
 def load_backlog():
@@ -191,9 +383,31 @@ def main():
     ap.add_argument("--ready-only", action="store_true", help="Show only items with ready_to_publish == YES")
     ap.add_argument("--mark-published", help="Mark an item ID as PUBLISHED")
     ap.add_argument("--url", default="", help="Optional published URL when using --mark-published")
+    ap.add_argument("--register", help="Path to JSON file (object or list of objects) to register/update with auto TAM + rank")
+    ap.add_argument("--set-scheduled", help="Set the active scheduled_slot item ID")
+    ap.add_argument("--scheduled-for", default="", help="Human-readable scheduled time (e.g. '2026-12-29 20:35 ET')")
+    ap.add_argument("--task-id", default="", help="Optional scheduler task ID for scheduled_slot")
+    ap.add_argument("--check-preempt", action="store_true", help="Print JSON preemption check against scheduled_slot")
     args = ap.parse_args()
 
     data = load_backlog()
+    if args.register:
+        raw = json.loads(Path(args.register).read_text(encoding="utf-8"))
+        batch = raw if isinstance(raw, list) else [raw]
+        for entry in batch:
+            register_or_update_item(data, entry)
+
+    if args.set_scheduled:
+        sched_item = next((it for it in data["items"] if it["id"] == args.set_scheduled), None)
+        if sched_item is None:
+            raise SystemExit(f"Item ID not found for --set-scheduled: {args.set_scheduled}")
+        data["scheduled_slot"] = {
+            "id": sched_item["id"],
+            "title": sched_item["title"],
+            "scheduled_for_et": args.scheduled_for or data.get("scheduled_slot", {}).get("scheduled_for_et", ""),
+            "task_id": args.task_id or data.get("scheduled_slot", {}).get("task_id", ""),
+        }
+
     if args.mark_published:
         found = False
         for it in data["items"]:
@@ -205,8 +419,13 @@ def main():
                 found = True
         if not found:
             raise SystemExit(f"Item ID not found: {args.mark_published}")
+        if isinstance(data.get("scheduled_slot"), dict) and data["scheduled_slot"].get("id") == args.mark_published:
+            data.pop("scheduled_slot", None)
 
     save_backlog(data, channel=args.channel, ready_only=args.ready_only)
+    if args.check_preempt:
+        print(json.dumps(check_preemption(data), indent=2))
+        return
     with open(MD_OUT, encoding="utf-8") as fh:
         print(fh.read())
 
