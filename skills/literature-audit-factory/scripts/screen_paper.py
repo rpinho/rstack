@@ -1133,12 +1133,13 @@ def scan_xml(root: ET.Element, paper_id: str, enable_carlisle: bool = False, sta
 
 SUPPORTED_XML_EXTS = (".xml.gz", ".nxml.gz", ".xml", ".nxml")
 SUPPORTED_TEXT_EXTS = (".txt", ".md")
+SUPPORTED_SUPP_EXTS = (".xlsx", ".csv", ".tsv")
 
 
 def _paper_id_from_path(path: Path) -> str:
     name = path.name
     low = name.lower()
-    for ext in SUPPORTED_XML_EXTS + SUPPORTED_TEXT_EXTS:
+    for ext in SUPPORTED_XML_EXTS + SUPPORTED_TEXT_EXTS + SUPPORTED_SUPP_EXTS:
         if low.endswith(ext):
             return name[: -len(ext)]
     return path.stem
@@ -1148,6 +1149,9 @@ def scan_file(path: Path, enable_carlisle: bool = False) -> dict[str, Any]:
     paper_id = _paper_id_from_path(path)
     low_name = path.name.lower()
     stats: Counter = Counter()
+    if low_name.endswith(SUPPORTED_SUPP_EXTS):
+        import screen_supplements
+        return screen_supplements.scan_supplement_file(path)
     if not (low_name.endswith(SUPPORTED_XML_EXTS) or low_name.endswith(SUPPORTED_TEXT_EXTS)):
         return {
             "paper_id": paper_id,
@@ -1192,7 +1196,7 @@ def scan_file(path: Path, enable_carlisle: bool = False) -> dict[str, Any]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Deterministic statistical & numerical integrity scanner for academic papers.")
-    ap.add_argument("target", help="Path to a paper (.xml, .xml.gz, .nxml, .txt, .md) or directory of papers")
+    ap.add_argument("target", help="Path to a paper/supplement (.xml, .xml.gz, .nxml, .txt, .md, .xlsx, .csv, .tsv) or directory")
     ap.add_argument("--carlisle", action="store_true", help="Enable exploratory Carlisle-Stouffer baseline check on Table 1")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
     args = ap.parse_args()
@@ -1201,7 +1205,7 @@ def main() -> int:
     if target.is_dir():
         files = sorted(
             p for p in target.iterdir()
-            if p.is_file() and p.name.lower().endswith(SUPPORTED_XML_EXTS + SUPPORTED_TEXT_EXTS)
+            if p.is_file() and p.name.lower().endswith(SUPPORTED_XML_EXTS + SUPPORTED_TEXT_EXTS + SUPPORTED_SUPP_EXTS)
         )
     elif target.is_file():
         files = [target]

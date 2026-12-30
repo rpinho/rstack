@@ -19,17 +19,19 @@ Every rule in this workflow is distilled from empirical audits of open-access bi
 
 ---
 
-## Stage 1: Deterministic Multi-Detector Screening (`scripts/screen_paper.py`)
+## Stage 1: Deterministic Multi-Detector Screening (`scripts/screen_paper.py` & `scripts/screen_supplements.py`)
 
-Run the unified scanner on a single paper (`.xml`, `.xml.gz`, `.txt`, `.md`) or a directory of papers:
+Run the unified scanner on a single paper (`.xml`, `.xml.gz`, `.txt`, `.md`), supplementary spreadsheet (`.xlsx`, `.csv`, `.tsv`), or a directory of files:
 
 ```bash
 python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/paper.xml
+python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/supplement.xlsx --json
+python3 skills/literature-audit-factory/scripts/screen_supplements.py path/to/supplements_dir/ --json
 python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/papers_dir/ --json > scan_flags.json
 python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/rct.xml --carlisle --json
 ```
 
-### The 9 Built-In Detectors
+### The 10 Built-In Detector Families (9 XML/Text + Supplementary Spreadsheets)
 
 | # | Detector(s) | What It Checks | Built-In False-Positive Guards |
 |---|---|---|---|
@@ -42,6 +44,7 @@ python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/rct.xml 
 | 7 | `DUPLICATED_COLUMN`, `DUPLICATED_ROW` | Detects identical numeric table columns (`>= 3` distinct numeric cells) and identical numeric rows under different labels. | Excludes known synonymous metric headers (`TPR`/`Recall`/`Sensitivity`, `PPV`/`Precision`, `TNR`/`Specificity`). |
 | 8 | `GRIM_INCOMPATIBLE` | Granularity-Related Inconsistency of Means (Brown & Heathers 2017) on integer-valued clinical scales (`MMSE`, `MoCA`, `BDI`, `PHQ-9`, `GAD-7`, `HAM-D`, `MADRS`, `PANSS`, `NIHSS`, `APACHE`, `SOFA`, `GCS`, `KPS`, `Barthel`, `mRS`, `UPDRS`) where `n < 10^dec`. | Exact `Decimal` arithmetic under `ROUND_HALF_UP` and `ROUND_HALF_EVEN`; excludes half-point scales (e.g., EDSS); flag must be verified for complete-case integer scoring (undisclosed missingness can shift `n`). |
 | 9 | `CARLISLE_BASELINE` (`--carlisle`, **exploratory**) | Rounding-controlled Monte Carlo one-way ANOVA across Table 1 baseline continuous covariates combined via Stouffer's Z (Carlisle 2017). | Exploratory triage only: deduplicates collinear clinical families, flags extreme tails (`p < 1e-4` or `p > 0.9999`), and requires confirming the table is a randomized baseline table plus empirical correlated-covariate null calibration before formal inference. |
+| 10 | `SUPP_DIGIT_SWAP_BLOCK`, `SUPP_EXACT_DUPLICATE_BLOCK`, `SUPP_FIXED_OFFSET_BLOCK` (`scripts/screen_supplements.py`, auto-dispatched for `.xlsx`/`.csv`/`.tsv`) | Pure-Python stdlib (`zipfile` + `xml.etree.ElementTree` + `csv`) supplementary spreadsheet scanner for within-sheet and cross-sheet near-duplicate rectangular blocks with single-digit edits (substitutions, transpositions, indels), exact copied blocks, and constant additive-offset column copies. Clean-room MIT implementation inspired by forensic metascience spreadsheet-block screening concepts highlighted by The Metascience Observatory. | Informative-value filter (skips zeros, small ints, years, low-sig constants); monotone arithmetic/geometric progression guard; rounding/truncation guard; metadata/axis header guard; misaligned-row empirical Fisher's exact test with Bonferroni search-space adjustment. |
 
 ---
 
@@ -125,7 +128,7 @@ Evaluated on three benchmarks (Python 3.10+ stdlib only, zero external dependenc
 
 | Benchmark | Positives / Negatives | Precision | Recall (95% Wilson CI) | F1 | Notes |
 |---|---:|---:|---:|---:|---|
-| Built-in `--self-test` | 10 / 4 | 100.0% | 100.0% | 100.0% | Reproducible out of the box; covers all 8 non-Carlisle detector categories + SEM/scientific-notation/namespaced-XML regression guards |
+| Built-in `--self-test` | 14 / 6 | 100.0% | 100.0% | 100.0% | Reproducible out of the box; covers all 8 non-Carlisle XML detector categories + 3 supplementary spreadsheet detector classes (`.xlsx`/`.csv` within-sheet & cross-sheet digit-swap, exact block, fixed-offset) + SEM/scientific-notation/namespaced-XML/monotone-grid regression guards |
 | Internal development gold set (real verified-error corpus + unflagged controls) | 69 / 50 | 97.2% | 100.0% (94.7–100.0%) | 98.6% | 100.0% detector-family recall (69/69); 2 flagged controls conservatively scored as FP against frozen labels |
 | Conditional synthetic XML mutation injection-recovery (`seed=20261230`) | 50 / 50 | 96.2% | 100.0% (92.9–100.0%) | 98.0% | 10/10 across all 5 injected mutation classes (`CI_OUTSIDE`, `DUPLICATED_COLUMN`, `TABLE_2X2_FLIP`, `TABLE_MEAN_SD_FLIP`/`TABLE_ANOVA_FLIP`, `PCT_GT_100`/`TABLE_PCT_MISMATCH`) |
 

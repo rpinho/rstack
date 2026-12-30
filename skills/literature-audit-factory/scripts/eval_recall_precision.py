@@ -26,6 +26,8 @@ import argparse
 import json
 import re
 import sys
+import tempfile
+import zipfile
 from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -33,6 +35,7 @@ from xml.etree import ElementTree as ET
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 import screen_paper  # noqa: E402
+import screen_supplements  # noqa: E402
 
 
 DETECTOR_FAMILY = {
@@ -53,6 +56,9 @@ DETECTOR_FAMILY = {
     "DUPLICATED_ROW": "DUPLICATION",
     "GRIM_INCOMPATIBLE": "GRIM",
     "CARLISLE_BASELINE": "CARLISLE",
+    "SUPP_DIGIT_SWAP_BLOCK": "SUPP_DUPLICATION",
+    "SUPP_EXACT_DUPLICATE_BLOCK": "SUPP_DUPLICATION",
+    "SUPP_FIXED_OFFSET_BLOCK": "SUPP_DUPLICATION",
 }
 
 
@@ -177,8 +183,183 @@ def run_manifest(manifest_path: Path, enable_carlisle: bool = False) -> dict:
     }
 
 
+def _write_minimal_xlsx(path: Path, sheets: list[tuple[str, list[list[str | float]]]]) -> None:
+    """Write a minimal standards-compliant .xlsx workbook using pure stdlib zipfile."""
+    ns_main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    ns_rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    ns_pkg = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+    wb_sheets = []
+    rels = []
+    sheet_xmls: dict[str, str] = {}
+
+    for idx, (sname, rows) in enumerate(sheets, start=1):
+        rid = f"rId{idx}"
+        wb_sheets.append(f'<sheet name="{sname}" sheetId="{idx}" r:id="{rid}"/>')
+        rels.append(
+            f'<Relationship Id="{rid}" '
+            f'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+            f'Target="worksheets/sheet{idx}.xml"/>'
+        )
+        row_elems = []
+        for r_i, row in enumerate(rows, start=1):
+            c_elems = []
+            for c_i, val in enumerate(row):
+                ref = f"{screen_supplements.col_to_excel(c_i)}{r_i}"
+                if isinstance(val, (int, float)):
+                    c_elems.append(f'<c r="{ref}"><v>{val}</v></c>')
+                else:
+                    esc = (
+                        str(val)
+                        .replace("&", "&amp;")
+                        .replace("<", "&lt;")
+                        .replace(">", "&gt;")
+                    )
+                    c_elems.append(f'<c r="{ref}" t="inlineStr"><is><t>{esc}</t></is></c>')
+            row_elems.append(f'<row r="{r_i}">{"".join(c_elems)}</row>')
+        sheet_xmls[f"xl/worksheets/sheet{idx}.xml"] = (
+            f'<?xml version="1.0" encoding="UTF-8"?>'
+            f'<worksheet xmlns="{ns_main}"><sheetData>{"".join(row_elems)}</sheetData></worksheet>'
+        )
+
+    wb_xml = (
+        f'<?xml version="1.0" encoding="UTF-8"?>'
+        f'<workbook xmlns="{ns_main}" xmlns:r="{ns_rel}"><sheets>{"".join(wb_sheets)}</sheets></workbook>'
+    )
+    rels_xml = (
+        f'<?xml version="1.0" encoding="UTF-8"?>'
+        f'<Relationships xmlns="{ns_pkg}">{"".join(rels)}</Relationships>'
+    )
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("xl/workbook.xml", wb_xml)
+        zf.writestr("xl/_rels/workbook.xml.rels", rels_xml)
+        for name, xml_body in sheet_xmls.items():
+            zf.writestr(name, xml_body)
+
+
+def _run_supplement_self_tests() -> list[tuple[str, str, str | None, list[str]]]:
+    """Build synthetic .xlsx and .csv supplement test cases (4 positive + 2 clean controls)."""
+    out: list[tuple[str, str, str | None, list[str]]] = []
+    with tempfile.TemporaryDirectory(prefix="supp_selftest_") as td:
+        tdir = Path(td)
+
+        # 1. Positive: XLSX within-sheet duplicated block with digit substitution & transposition
+        p1 = tdir / "digit_swap.xlsx"
+        _write_minimal_xlsx(p1, [
+            ("Figure2", [
+                ["Assay", "Ctrl_1", "Ctrl_2", "Drug_1", "Drug_2"],
+                ["M1", 3.6412, 8.1945, 3.4412, 8.1945],   # substitution 6->4
+                ["M2", 5.2837, 4.7123, 5.2837, 4.7123],
+                ["M3", 7.4192, 9.3841, 7.4192, 9.3841],
+                ["M4", 2.9154, 6.4286, 2.9154, 6.4826],   # transposition 28->82
+                ["M5", 4.8371, 3.1592, 4.8371, 3.1592],
+                ["M6", 6.1248, 5.8473, 6.1248, 5.8473],
+                ["M7", 8.5369, 2.6714, 8.5369, 2.6714],
+                ["M8", 1.7429, 7.9235, 1.7429, 7.9235],
+            ]),
+        ])
+        r1 = screen_paper.scan_file(p1)
+        out.append(("SYN_SUPP_XLSX_DIGIT_SWAP", "positive", "SUPP_DIGIT_SWAP_BLOCK", r1["detectors"]))
+
+        # 2. Positive: XLSX cross-sheet duplicated block with a single-digit swap
+        p2 = tdir / "cross_sheet_swap.xlsx"
+        _write_minimal_xlsx(p2, [
+            ("ExpA", [
+                ["Gene", "Rep1", "Rep2"],
+                ["G1", 11.482, 22.731],
+                ["G2", 19.346, 14.892],
+                ["G3", 27.615, 31.428],
+                ["G4", 15.924, 18.673],
+                ["G5", 23.187, 29.514],
+                ["G6", 12.653, 25.389],
+            ]),
+            ("ExpB", [
+                ["Gene", "Rep1", "Rep2"],
+                ["G1", 11.482, 22.731],
+                ["G2", 19.346, 14.392],   # substitution 8->3
+                ["G3", 27.615, 31.428],
+                ["G4", 15.924, 18.673],
+                ["G5", 23.187, 29.514],
+                ["G6", 12.653, 25.389],
+            ]),
+        ])
+        r2 = screen_paper.scan_file(p2)
+        out.append(("SYN_SUPP_XLSX_CROSS_SHEET_SWAP", "positive", "SUPP_DIGIT_SWAP_BLOCK", r2["detectors"]))
+
+        # 3. Positive: CSV exact copied block across distinct arms
+        p3 = tdir / "exact_block.csv"
+        p3.write_text(
+            "Marker,Vehicle_A,Vehicle_B,Treated_A,Treated_B\n"
+            "K1,4.182,7.913,4.182,7.913\n"
+            "K2,9.347,2.658,9.347,2.658\n"
+            "K3,6.521,8.149,6.521,8.149\n"
+            "K4,3.874,5.426,3.874,5.426\n"
+            "K5,8.295,1.763,8.295,1.763\n"
+            "K6,2.469,9.581,2.469,9.581\n",
+            encoding="utf-8",
+        )
+        r3 = screen_paper.scan_file(p3)
+        out.append(("SYN_SUPP_CSV_EXACT_BLOCK", "positive", "SUPP_EXACT_DUPLICATE_BLOCK", r3["detectors"]))
+
+        # 4. Positive: CSV fixed constant-offset column copy (ArmB = ArmA + 1.25)
+        p4 = tdir / "fixed_offset.csv"
+        p4.write_text(
+            "Biomarker,ArmA,ArmB\n"
+            "B1,12.418,13.668\n"
+            "B2,8.732,9.982\n"
+            "B3,15.904,17.154\n"
+            "B4,6.285,7.535\n"
+            "B5,19.147,20.397\n"
+            "B6,11.629,12.879\n"
+            "B7,7.493,8.743\n"
+            "B8,14.816,16.066\n"
+            "B9,9.351,10.601\n"
+            "B10,17.264,18.514\n",
+            encoding="utf-8",
+        )
+        r4 = screen_paper.scan_file(p4)
+        out.append(("SYN_SUPP_CSV_FIXED_OFFSET", "positive", "SUPP_FIXED_OFFSET_BLOCK", r4["detectors"]))
+
+        # 5. Clean negative: XLSX independent realistic measurements
+        p5 = tdir / "clean_independent.xlsx"
+        _write_minimal_xlsx(p5, [
+            ("Results", [
+                ["Assay", "Ctrl_1", "Ctrl_2", "Drug_1", "Drug_2"],
+                ["M1", 3.6412, 8.1945, 4.9183, 6.2741],
+                ["M2", 5.2837, 4.7123, 2.3914, 9.8452],
+                ["M3", 7.4192, 9.3841, 8.6527, 3.1296],
+                ["M4", 2.9154, 6.4286, 5.1478, 7.6384],
+                ["M5", 4.8371, 3.1592, 9.4821, 1.9547],
+                ["M6", 6.1248, 5.8473, 3.7295, 8.4163],
+                ["M7", 8.5369, 2.6714, 6.8342, 4.5918],
+                ["M8", 1.7429, 7.9235, 2.5169, 5.3827],
+            ]),
+        ])
+        r5 = screen_paper.scan_file(p5)
+        out.append(("SYN_SUPP_CLEAN_INDEPENDENT", "negative", None, r5["detectors"]))
+
+        # 6. Clean negative: CSV repeated monotone dose/time grid + coarse integer counts
+        p6 = tdir / "clean_monotone_grid.csv"
+        p6.write_text(
+            "Time_min,Dose_uM,PlateA_Time,PlateA_Dose,Count_A,Count_B\n"
+            "10.0,0.125,10.0,0.125,1,1\n"
+            "20.0,0.250,20.0,0.250,2,2\n"
+            "30.0,0.500,30.0,0.500,3,3\n"
+            "40.0,1.000,40.0,1.000,4,4\n"
+            "50.0,2.000,50.0,2.000,5,5\n"
+            "60.0,4.000,60.0,4.000,6,6\n"
+            "70.0,8.000,70.0,8.000,7,7\n"
+            "80.0,16.00,80.0,16.00,8,8\n",
+            encoding="utf-8",
+        )
+        r6 = screen_paper.scan_file(p6)
+        out.append(("SYN_SUPP_CLEAN_MONOTONE_GRID", "negative", None, r6["detectors"]))
+
+    return out
+
+
 def run_self_test() -> dict:
-    """Built-in synthetic JATS XML benchmark (10 positive cases covering all 8 non-Carlisle detector categories + 4 clean controls)."""
+    """Built-in synthetic JATS XML + supplementary spreadsheet benchmark (14 positive + 6 clean controls)."""
     cases = [
         (
             "SYN_CI_OUTSIDE", "positive", "CI_OUTSIDE",
@@ -253,6 +434,19 @@ def run_self_test() -> dict:
             tn += int(clean)
             fp += int(not clean)
             details.append({"id": cid, "expected": "CLEAN", "got": dets, "pass": clean})
+
+    for cid, label, expected_det, dets in _run_supplement_self_tests():
+        if label == "positive":
+            hit = expected_det in dets
+            tp += int(hit)
+            fn += int(not hit)
+            details.append({"id": cid, "expected": expected_det, "got": dets, "pass": hit})
+        else:
+            clean = len(dets) == 0
+            tn += int(clean)
+            fp += int(not clean)
+            details.append({"id": cid, "expected": "CLEAN", "got": dets, "pass": clean})
+
     prec = tp / (tp + fp) if (tp + fp) else 0.0
     rec = tp / (tp + fn) if (tp + fn) else 0.0
     f1 = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
