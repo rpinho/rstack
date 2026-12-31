@@ -594,6 +594,12 @@ DASHBOARD_HTML = r"""<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#FAF7F2" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Telemetry" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
   <title>Harness Telemetry</title>
   <style>
     :root {
@@ -1312,11 +1318,93 @@ DASHBOARD_HTML = r"""<!doctype html>
           txt.textContent = base + " (" + countdown + "s)";
         }
       }, 1000);
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("/sw.js").catch(() => {});
+      }
     })();
   </script>
 </body>
 </html>
 """
+
+
+def _build_pwa_icon_png(size: int) -> bytes:
+    """Render a crisp Warm Editorial PWA icon PNG in pure Python stdlib."""
+    import struct
+    import zlib
+
+    bg = (28, 25, 23, 255)      # #1C1917 espresso frame
+    cream = (250, 247, 242, 255) # #FAF7F2 warm editorial paper
+    amber = (180, 83, 9, 255)    # #B45309 accent
+    green = (21, 128, 61, 255)   # #15803D live dot
+    ink = (28, 25, 23, 255)
+
+    pad = size // 10
+    radius = size // 6
+    rows = []
+    # Three rising telemetry bars + live green pulse dot
+    bar_specs = [
+        (0.24, 0.36, 0.56, 0.76, ink),
+        (0.44, 0.56, 0.42, 0.76, ink),
+        (0.64, 0.76, 0.26, 0.76, amber),
+    ]
+    dot_cx, dot_cy, dot_r2 = 0.29 * size, 0.30 * size, (0.075 * size) ** 2
+
+    for y in range(size):
+        row = bytearray([0])  # filter type 0
+        for x in range(size):
+            # Inner rounded cream card
+            in_card = pad <= x < size - pad and pad <= y < size - pad
+            if in_card:
+                dx = max(pad + radius - x, 0, x - (size - pad - radius - 1))
+                dy = max(pad + radius - y, 0, y - (size - pad - radius - 1))
+                if dx * dx + dy * dy > radius * radius:
+                    in_card = False
+            px = cream if in_card else bg
+            if in_card:
+                if (x - dot_cx) ** 2 + (y - dot_cy) ** 2 <= dot_r2:
+                    px = green
+                else:
+                    fx, fy = x / size, y / size
+                    for x0, x1, y0, y1, col in bar_specs:
+                        if x0 <= fx <= x1 and y0 <= fy <= y1:
+                            px = col
+                            break
+            row.extend(px)
+        rows.append(bytes(row))
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    idat = zlib.compress(b"".join(rows), 9)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+
+
+PWA_ICON_192 = _build_pwa_icon_png(192)
+PWA_ICON_512 = _build_pwa_icon_png(512)
+PWA_MANIFEST = json.dumps(
+    {
+        "name": "Harness Telemetry",
+        "short_name": "Telemetry",
+        "description": "Live autonomous research harness telemetry dashboard",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#FAF7F2",
+        "theme_color": "#FAF7F2",
+        "icons": [
+            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+        ],
+    },
+    indent=2,
+).encode("utf-8")
+PWA_SW_JS = (
+    b"self.addEventListener('install', (e) => { self.skipWaiting(); });\n"
+    b"self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });\n"
+    b"self.addEventListener('fetch', (e) => { e.respondWith(fetch(e.request)); });\n"
+)
 
 
 class TelemetryHandler(BaseHTTPRequestHandler):
@@ -1352,6 +1440,38 @@ class TelemetryHandler(BaseHTTPRequestHandler):
                 HTTPStatus.OK,
                 "application/json; charset=utf-8",
                 body,
+                head_only=head_only,
+            )
+            return
+        if path == "/manifest.webmanifest":
+            self._send_bytes(
+                HTTPStatus.OK,
+                "application/manifest+json; charset=utf-8",
+                PWA_MANIFEST,
+                head_only=head_only,
+            )
+            return
+        if path == "/sw.js":
+            self._send_bytes(
+                HTTPStatus.OK,
+                "application/javascript; charset=utf-8",
+                PWA_SW_JS,
+                head_only=head_only,
+            )
+            return
+        if path == "/icon-192.png":
+            self._send_bytes(
+                HTTPStatus.OK,
+                "image/png",
+                PWA_ICON_192,
+                head_only=head_only,
+            )
+            return
+        if path == "/icon-512.png":
+            self._send_bytes(
+                HTTPStatus.OK,
+                "image/png",
+                PWA_ICON_512,
                 head_only=head_only,
             )
             return
