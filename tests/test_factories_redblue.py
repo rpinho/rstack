@@ -42,6 +42,8 @@ math_eval = _load_mod("math_eval", "skills/math-proof-factory/scripts/eval_facto
 outreach_eval = _load_mod("outreach_eval", "skills/outreach-factory/scripts/eval_factory.py")
 screen_paper = _load_mod("screen_paper", "skills/literature-audit-factory/scripts/screen_paper.py")
 lit_eval = _load_mod("lit_eval", "skills/literature-audit-factory/scripts/eval_recall_precision.py")
+prng_fp = _load_mod("prng_fingerprint", "skills/literature-audit-factory/scripts/prng_fingerprint.py")
+ooxml_for = _load_mod("ooxml_forensics", "skills/literature-audit-factory/scripts/ooxml_forensics.py")
 
 
 class TestFactoryCoreRedBlue(unittest.TestCase):
@@ -298,6 +300,113 @@ class TestLiteratureRedBlue(unittest.TestCase):
             r0 = screen_paper.scan_file(p0, enable_carlisle=True)
             r1 = screen_paper.scan_file(p1, enable_carlisle=True)
             self.assertEqual(r0["detectors"], r1["detectors"])
+
+    def test_prng_fingerprint_affine_invariance_and_zero_fp(self):
+        import random
+        import numpy as np
+
+        idx = prng_fp.get_default_index()
+        # Positive: Python random.Random(12345).random() under y = 4.2*x - 11.5
+        rng = random.Random(12345)
+        py_vals = [4.2 * rng.random() - 11.5 for _ in range(14)]
+        hit = idx.match_series(py_vals)
+        self.assertIsNotNone(hit)
+        self.assertEqual(hit["generator"], "py_random_uniform")
+        self.assertEqual(hit["seed"], 12345)
+        self.assertGreater(hit["r_squared"], 0.999999)
+
+        # Positive: NumPy MT19937 RandomState(42).randn() under y = 2.5*x + 100.0
+        mt_vals = (2.5 * np.random.RandomState(42).randn(16) + 100.0).tolist()
+        hit_mt = idx.match_series(mt_vals)
+        self.assertIsNotNone(hit_mt)
+        self.assertEqual(hit_mt["generator"], "np_mt19937_normal")
+        self.assertEqual(hit_mt["seed"], 42)
+        self.assertGreater(hit_mt["r_squared"], 0.999999)
+
+        # Positive: NumPy PCG64 default_rng(9999).random() under y = 10.0*x + 5.0
+        pcg_vals = (10.0 * np.random.default_rng(9999).random(12) + 5.0).tolist()
+        hit_pcg = idx.match_series(pcg_vals)
+        self.assertIsNotNone(hit_pcg)
+        self.assertEqual(hit_pcg["generator"], "np_pcg64_uniform")
+        self.assertEqual(hit_pcg["seed"], 9999)
+        self.assertGreater(hit_pcg["r_squared"], 0.999999)
+
+        # Positive with exact tie handling (rounded to 3 decimals causing a tie)
+        pcg_tied = [round(v, 4) for v in pcg_vals]
+        self.assertIsNotNone(idx.match_series(pcg_tied))
+
+        # Negative: short series (< 10), constant series, and non-indexed unseeded series
+        self.assertIsNone(idx.match_series(py_vals[:9]))
+        self.assertIsNone(idx.match_series([1.0] * 15))
+        rng_clean = random.Random(77777777)
+        self.assertIsNone(idx.match_series([rng_clean.gauss(50.0, 10.0) for _ in range(20)]))
+
+    def test_ooxml_forensics_negative_and_positive_edge_cases(self):
+        import zipfile
+
+        ns_m = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        ns_r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        ns_p = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+        with tempfile.TemporaryDirectory() as td:
+            # 1. Hidden sheet with numeric table (>= 6 numeric cells) MUST flag
+            p_hid = Path(td) / "hidden_table.xlsx"
+            rows = "".join(f'<row r="{i}"><c r="A{i}"><v>{i * 1.37}</v></c></row>' for i in range(1, 9))
+            with zipfile.ZipFile(p_hid, "w") as zf:
+                zf.writestr(
+                    "xl/workbook.xml",
+                    f'<workbook xmlns="{ns_m}" xmlns:r="{ns_r}"><sheets>'
+                    f'<sheet name="Main" sheetId="1" r:id="rId1"/>'
+                    f'<sheet name="HiddenData" sheetId="2" state="hidden" r:id="rId2"/>'
+                    f'</sheets></workbook>',
+                )
+                zf.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    f'<Relationships xmlns="{ns_p}">'
+                    f'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+                    f'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>'
+                    f'</Relationships>',
+                )
+                zf.writestr("xl/worksheets/sheet1.xml", f'<worksheet xmlns="{ns_m}"><sheetData/></worksheet>')
+                zf.writestr("xl/worksheets/sheet2.xml", f'<worksheet xmlns="{ns_m}"><sheetData>{rows}</sheetData></worksheet>')
+            flags = ooxml_for.scan_xlsx_forensics(p_hid)
+            self.assertEqual([f["detector"] for f in flags], ["OOXML_HIDDEN_SHEET"])
+
+            # 2. Non-volatile formula like GRAND(A1) or SUM(A1:A10) must NOT trigger OOXML_VOLATILE_FORMULA
+            p_clean_f = Path(td) / "clean_formula.xlsx"
+            with zipfile.ZipFile(p_clean_f, "w") as zf:
+                zf.writestr(
+                    "xl/workbook.xml",
+                    f'<workbook xmlns="{ns_m}" xmlns:r="{ns_r}"><sheets><sheet name="S1" sheetId="1" r:id="rId1"/></sheets></workbook>',
+                )
+                zf.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    f'<Relationships xmlns="{ns_p}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+                )
+                zf.writestr(
+                    "xl/worksheets/sheet1.xml",
+                    f'<worksheet xmlns="{ns_m}"><sheetData>'
+                    f'<row r="1"><c r="A1"><f>SUM(B1:B10)</f><v>10</v></c></row>'
+                    f'<row r="2"><c r="A2"><f>GRAND(B1)</f><v>5</v></c></row>'
+                    f'</sheetData></worksheet>',
+                )
+            self.assertEqual(ooxml_for.scan_xlsx_forensics(p_clean_f), [])
+
+            # 3. Reverse-order (descending) clean calcChain must NOT false-trigger
+            p_desc_cc = Path(td) / "desc_calcchain.xlsx"
+            desc_cc = "".join(f'<c r="B{r}"' + (' i="1"' if r == 15 else "") + "/>" for r in range(15, 1, -1))
+            with zipfile.ZipFile(p_desc_cc, "w") as zf:
+                zf.writestr(
+                    "xl/workbook.xml",
+                    f'<workbook xmlns="{ns_m}" xmlns:r="{ns_r}"><sheets><sheet name="S1" sheetId="1" r:id="rId1"/></sheets></workbook>',
+                )
+                zf.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    f'<Relationships xmlns="{ns_p}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+                )
+                zf.writestr("xl/worksheets/sheet1.xml", f'<worksheet xmlns="{ns_m}"><sheetData/></worksheet>')
+                zf.writestr("xl/calcChain.xml", f'<calcChain xmlns="{ns_m}">{desc_cc}</calcChain>')
+            self.assertEqual(ooxml_for.scan_xlsx_forensics(p_desc_cc), [])
 
 
 class TestAllSkillFrontmattersAndCLI(unittest.TestCase):

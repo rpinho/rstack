@@ -15,6 +15,13 @@ Detectors:
                                 requires checking for legitimate shared controls).
   3. SUPP_FIXED_OFFSET_BLOCK    Two non-monotone measurement columns differing by a
                                 nonzero constant additive offset across >=85% of rows.
+  4. SUPP_SHUFFLED_OR_TRANSPOSED_BLOCK
+                                Order-independent multiset fingerprint matching for
+                                shuffled columns/rows and transposed col-vs-row copies.
+  5. SUPP_PRNG_SEED_MATCH       Affine-invariant rank-permutation PRNG seed fingerprint
+                                (Python random / NumPy MT19937 / PCG64, R^2 > 0.999999).
+  6. OOXML_VOLATILE_FORMULA / OOXML_HIDDEN_SHEET / OOXML_STYLE_FRACTURE / OOXML_CALCCHAIN_ANOMALY
+                                Pure-stdlib OOXML (.xlsx) XML tampering & provenance checks.
 
 False-positive guards:
   - Informative-value filter (skips zeros, small integers, calendar years, low-sig constants).
@@ -1113,9 +1120,14 @@ def _dedupe_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Deduplicate overlapping/duplicate findings, prioritizing SUPP_DIGIT_SWAP_BLOCK."""
     priority = {
         "SUPP_DIGIT_SWAP_BLOCK": 0,
-        "SUPP_SHUFFLED_OR_TRANSPOSED_BLOCK": 1,
-        "SUPP_FIXED_OFFSET_BLOCK": 2,
-        "SUPP_EXACT_DUPLICATE_BLOCK": 3,
+        "SUPP_PRNG_SEED_MATCH": 1,
+        "OOXML_VOLATILE_FORMULA": 1,
+        "OOXML_HIDDEN_SHEET": 1,
+        "OOXML_STYLE_FRACTURE": 2,
+        "OOXML_CALCCHAIN_ANOMALY": 2,
+        "SUPP_SHUFFLED_OR_TRANSPOSED_BLOCK": 3,
+        "SUPP_FIXED_OFFSET_BLOCK": 4,
+        "SUPP_EXACT_DUPLICATE_BLOCK": 5,
     }
     ordered = sorted(
         findings,
@@ -1123,12 +1135,21 @@ def _dedupe_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     )
     kept: list[dict[str, Any]] = []
     seen_pairs: set[tuple[str, str]] = set()
+    seen_single: set[tuple[str, str, str, str]] = set()
     for f in ordered:
-        key = (f.get("range_a", ""), f.get("range_b", ""))
-        rev = (f.get("range_b", ""), f.get("range_a", ""))
-        if key in seen_pairs or rev in seen_pairs:
-            continue
-        seen_pairs.add(key)
+        ra = f.get("range_a", "")
+        rb = f.get("range_b", "")
+        if ra and rb:
+            key = (ra, rb)
+            rev = (rb, ra)
+            if key in seen_pairs or rev in seen_pairs:
+                continue
+            seen_pairs.add(key)
+        else:
+            skey = (f["detector"], f.get("sheet", ""), ra, f.get("column", ""))
+            if skey in seen_single:
+                continue
+            seen_single.add(skey)
         kept.append(f)
     return kept
 
@@ -1219,6 +1240,32 @@ def scan_sheets(sheets: list[tuple[str, list[list[str]]]], paper_id: str) -> lis
     # 3. Order-independent numerical fingerprinting (shuffled rows/cols & transposed blocks)
     all_flags.extend(_scan_order_independent_fingerprints(parsed_sheets))
 
+    # 4. Affine-invariant PRNG seed fingerprinting on numeric columns (len >= 10)
+    script_dir = str(Path(__file__).resolve().parent)
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
+    import prng_fingerprint  # noqa: E402
+
+    for sname, num_grid, headers in parsed_sheets:
+        nrows = len(num_grid)
+        ncols = len(num_grid[0]) if nrows else 0
+        prng_cols: list[tuple[str, str, list[float]]] = []
+        for c in range(ncols):
+            if _is_metadata_col(headers[c]):
+                continue
+            coords: list[int] = []
+            vals: list[float] = []
+            for r in range(nrows):
+                cell = num_grid[r][c]
+                if cell is not None:
+                    coords.append(r)
+                    vals.append(cell.val)
+            if len(vals) >= prng_fingerprint.MIN_SERIES_LEN and not _is_monotone_sequence(vals):
+                rstr = format_range(sname, coords[0], c, coords[-1], c)
+                prng_cols.append((rstr, headers[c], vals))
+        if prng_cols:
+            all_flags.extend(prng_fingerprint.scan_numeric_columns(sname, prng_cols, paper_id=paper_id))
+
     deduped = _dedupe_findings(all_flags)
     for f in deduped:
         f["paper_id"] = paper_id
@@ -1240,6 +1287,15 @@ def scan_supplement_file(path: Path) -> dict[str, Any]:
     try:
         sheets = load_spreadsheet(path)
         flags = scan_sheets(sheets, paper_id)
+        if path.name.lower().endswith(".xlsx"):
+            script_dir = str(Path(__file__).resolve().parent)
+            if script_dir not in sys.path:
+                sys.path.insert(0, script_dir)
+            import ooxml_forensics  # noqa: E402
+
+            ooxml_flags = ooxml_forensics.scan_xlsx_forensics(path, paper_id=paper_id)
+            if ooxml_flags:
+                flags = _dedupe_findings(flags + ooxml_flags)
     except Exception as exc:
         return {
             "paper_id": paper_id,

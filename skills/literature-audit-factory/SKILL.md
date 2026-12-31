@@ -1,6 +1,6 @@
 ---
 name: literature-audit-factory
-description: End-to-end forensic auditing of academic papers, clinical trials (RCTs), and meta-analyses on primary JATS XML and trial registries. Make sure to use this skill whenever the user wants to audit a published paper, scan PMC/JATS XML for impossible CIs, Statcheck errors, Table-1 arithmetic, GRIM, or duplicated columns, check ClinicalTrials.gov outcome switching or CONSORT participant flow, classify findings under the ERROR (error.reviews) severity standard (Not an error / Minor / Major / Fatal), or run a 2-day Fatal/Major author right-of-reply check. Don't use for astronomy/Earth primary-archive sweeps (`astronomy-earth-factory`) or AI model benchmarks (`benchmark-factory`).
+description: End-to-end forensic auditing of academic papers, clinical trials (RCTs), and meta-analyses on primary JATS XML and trial registries. Make sure to use this skill whenever the user wants to audit a published paper, scan PMC/JATS XML for impossible CIs, Statcheck errors, Table-1 arithmetic, GRIM, or duplicated columns, check ClinicalTrials.gov outcome switching or CONSORT participant flow, classify findings under the ERROR (error.reviews) severity standard (Not an error / Minor / Major / Fatal), or send polite open-ended Fatal/Major author right-of-reply emails (never with a deadline or countdown). Don't use for astronomy/Earth primary-archive sweeps (`astronomy-earth-factory`) or AI model benchmarks (`benchmark-factory`).
 ---
 
 # Literature & Clinical Trial Audit Factory (`literature-audit-factory`)
@@ -34,7 +34,7 @@ python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/papers_d
 python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/rct.xml --carlisle --json
 ```
 
-### The 16 Built-In Detector Families (XML/Text + Supplements + Paper-Mill + Stage-2 Design/Selective-Reporting)
+### The 18 Built-In Detector Families (XML/Text + Supplements + PRNG + OOXML + Paper-Mill + Stage-2 Design/Selective-Reporting)
 
 | # | Detector(s) | What It Checks | Built-In False-Positive Guards |
 |---|---|---|---|
@@ -54,6 +54,8 @@ python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/rct.xml 
 | 14 | `SUBGROUP_SPIN` (`scripts/screen_design.py`, auto-run in `screen_paper.py`) | Flags abstracts/conclusions where the stated primary endpoint is non-significant (`p > 0.05` / `"no significant difference"`) while the conclusion highlights a secondary or subgroup `p < 0.05` with celebratory framing. | Skips papers disclosing multiplicity adjustment (`Bonferroni`, `Holm`, `FDR`, `gatekeeping`, etc.) or explicit exploratory/hypothesis-generating caveats. |
 | 15 | `CONSORT_ATTRITION_IMBALANCE` (`scripts/screen_design.py`, auto-run in `screen_paper.py`) | Extracts randomized vs analyzed `N` per arm from JATS XML CONSORT/disposition tables or prose and flags severe overall attrition (`>=25%`) or differential arm attrition (`>=10` percentage-point gap between arms). | Skips papers explicitly disclosing ITT missing-data imputation or attrition sensitivity analyses (`multiple imputation`, `tipping-point`, `MMRM`, `LOCF`, etc.). |
 | 16 | `UNADJUSTED_MULTIPLICITY` (`scripts/screen_design.py`, auto-run in `screen_paper.py`) | Flags papers reporting `>=10` distinct hypothesis-test p-values in results/tables with borderline `0.01 <= p < 0.05` headline findings and zero mention of multiplicity adjustment. | Excludes baseline demographic tables and alpha-threshold definitions (`p < 0.05 was considered significant`); skips any paper mentioning Bonferroni, Holm, FDR, Benjamini-Hochberg, Tukey, etc. |
+| 17 | `SUPP_PRNG_SEED_MATCH` (`scripts/prng_fingerprint.py`, auto-run in `screen_supplements.py`) | Affine-invariant rank-permutation PRNG seed fingerprinting over common seeds (`0..1000`, `1234`, `12345`, `2020..2027`, `9999`, etc.) across Python `random.Random` (`.random`/`.gauss`), NumPy `RandomState` MT19937 (`.rand`/`.randn`), and NumPy `default_rng` PCG64 (`.random`/`.normal`). | Requires `N >= 10`, bounded tie expansion, positive slope `a > 0`, and full-column OLS affine fit `R^2 > 0.999999` (0.0% false-positive rate on independent measurements). |
+| 18 | `OOXML_VOLATILE_FORMULA`, `OOXML_HIDDEN_SHEET`, `OOXML_STYLE_FRACTURE`, `OOXML_CALCCHAIN_ANOMALY` (`scripts/ooxml_forensics.py`, auto-run on `.xlsx` in `screen_supplements.py`) | Pure-stdlib OOXML (`.xlsx`) XML tampering & provenance checks: live volatile/random formulas (`RAND`, `RANDBETWEEN`, `RANDARRAY`, `NORM.INV`, `NORMINV`) in `<f>` tags, `veryHidden` and numeric `hidden` scratch sheets, isolated `1..3` outlier style/font `s="..."` indices in `>=15`-row uniform numeric columns, and non-monotonic late-edited `calcChain.xml` anomalies. | Skips text-only/empty hidden sheets (`< 6` numeric cells), excludes Total/Mean/Summary rows and formula cells from style-fracture outliers, accepts both ascending and reverse-prepend descending `calcChain.xml` blocks, and ignores complex non-sequential formula DAGs. |
 
 ---
 
@@ -70,7 +72,7 @@ python3 skills/literature-audit-factory/scripts/screen_paper.py ./portfolio_xml/
 **Mandatory Neutrality & Governance Guardrails (Mode 2):**
 - **Disambiguate first:** Always prefer `--orcid`. If `--author` matches multiple distinct OpenAlex profiles, the helper halts with `DISAMBIGUATION_REQUIRED` rather than conflating homonymous researchers.
 - **No accusation or targeting:** Portfolio sweeps measure mathematical reproducibility across a corpus, never intent. Every raw flag is strictly a triage candidate until verified under Stage 3 (ERROR `error.reviews` Severity Taxonomy: `Not an error` / `Minor` / `Major` / `Fatal`) and Stage 4 (dual cross-lab blind refereeing + Crossref/PubPeer erratum check).
-- **2-day Fatal/Major author right-of-reply:** Dual-refereed `Fatal` AND `Major` findings (with 0 Crossref errata and 0 PubPeer threads) proceed automatically through the Stage 5 voice-gated corresponding-author notification workflow (never email authors over `Minor` typos).
+- **Open-ended Fatal/Major author right-of-reply (NO deadlines):** Dual-refereed `Fatal` AND `Major` findings (with 0 Crossref errata and 0 PubPeer threads) proceed automatically through the Stage 5 voice-gated corresponding-author notification workflow (never email authors over `Minor` typos, and **never** put a deadline, countdown, or 2-day ultimatum in the email).
 
 ---
 
@@ -126,7 +128,7 @@ For every **dual-refereed `Fatal` AND `Major` finding** (confirmed independently
    - Plain-text factual summary of the reported number vs. recomputed result.
    - Link to the archived reproduction script and primary data.
    - Explicit question asking whether there is an unreported analysis detail, data-entry typo, or planned correction, and whether the overall conclusion still stands or changes.
-   - A **48-to-72-hour (2-day default, max 3-day)** right-of-reply window before any public summary is shared.
+   - A **polite, humble, open-ended invitation** to clarify or share their perspective whenever convenient (**never** a 2-day deadline, countdown, or ultimatum).
 3. Gate the draft through `email-voice-gate.py --academic` (must pass with zero em dashes and proper `<Owner Name, PhD>` academic sign-off).
 4. Send directly via `gmail mutate send` / `author_notify.py` without waiting for manual approval, and log the notification in an idempotent ledger keyed by DOI so no author is ever emailed twice.
 
@@ -156,7 +158,7 @@ Evaluated on three benchmarks (Python 3.10+ stdlib only, zero external dependenc
 
 | Benchmark | Positives / Negatives | Precision | Recall (95% Wilson CI) | F1 | Notes |
 |---|---:|---:|---:|---:|---|
-| Built-in `--self-test` | 26 / 13 | 100.0% | 100.0% | 100.0% | Reproducible out of the box; covers all 8 non-Carlisle XML detector categories + 4 supplementary spreadsheet detector classes + paper-mill/citation-mill checks + 4 Stage-2 design/selective-reporting detectors (`OUTCOME_SWITCHING`, `SUBGROUP_SPIN`, `CONSORT_ATTRITION_IMBALANCE`, `UNADJUSTED_MULTIPLICITY`) + all regression guards |
+| Built-in `--self-test` | 32 / 15 | 100.0% | 100.0% | 100.0% | Reproducible out of the box; covers all 8 non-Carlisle XML detector categories + 4 supplementary spreadsheet duplication classes + affine-invariant PRNG seed fingerprinting + 4 OOXML `.xlsx` tampering/provenance checks + paper-mill/citation-mill checks + 4 Stage-2 design/selective-reporting detectors (`OUTCOME_SWITCHING`, `SUBGROUP_SPIN`, `CONSORT_ATTRITION_IMBALANCE`, `UNADJUSTED_MULTIPLICITY`) + all regression guards |
 | Internal development gold set (real verified-error corpus + unflagged controls) | 69 / 50 | 97.2% | 100.0% (94.7–100.0%) | 98.6% | 100.0% detector-family recall (69/69); 2 flagged controls conservatively scored as FP against frozen labels |
 | Conditional synthetic XML mutation injection-recovery (`seed=20261230`) | 50 / 50 | 96.2% | 100.0% (92.9–100.0%) | 98.0% | 10/10 across all 5 injected mutation classes (`CI_OUTSIDE`, `DUPLICATED_COLUMN`, `TABLE_2X2_FLIP`, `TABLE_MEAN_SD_FLIP`/`TABLE_ANOVA_FLIP`, `PCT_GT_100`/`TABLE_PCT_MISMATCH`) |
 

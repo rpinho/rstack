@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 import tempfile
@@ -62,6 +63,11 @@ DETECTOR_FAMILY = {
     "SUPP_EXACT_DUPLICATE_BLOCK": "SUPP_DUPLICATION",
     "SUPP_FIXED_OFFSET_BLOCK": "SUPP_DUPLICATION",
     "SUPP_SHUFFLED_OR_TRANSPOSED_BLOCK": "SUPP_DUPLICATION",
+    "SUPP_PRNG_SEED_MATCH": "SUPP_PRNG",
+    "OOXML_VOLATILE_FORMULA": "OOXML_FORENSICS",
+    "OOXML_HIDDEN_SHEET": "OOXML_FORENSICS",
+    "OOXML_STYLE_FRACTURE": "OOXML_FORENSICS",
+    "OOXML_CALCCHAIN_ANOMALY": "OOXML_FORENSICS",
     "TORTURED_PHRASE": "PAPERMILL",
     "CITATION_RING_CLIQUE": "CITATION_MILL",
     "BURSTY_SELF_CITATION": "CITATION_MILL",
@@ -405,6 +411,190 @@ def _run_supplement_self_tests() -> list[tuple[str, str, str | None, list[str]]]
         ])
         r8 = screen_paper.scan_file(p8)
         out.append(("SYN_SUPP_XLSX_TRANSPOSED", "positive", "SUPP_SHUFFLED_OR_TRANSPOSED_BLOCK", r8["detectors"]))
+
+        # 9. Positive: Affine-transformed Python random.Random(42).gauss() column
+        import random as _rnd
+
+        rng42 = _rnd.Random(42)
+        prng_vals_py = [round(3.7 * rng42.gauss(0.0, 1.0) + 52.4, 6) for _ in range(15)]
+        p9 = tdir / "prng_py_gauss.csv"
+        p9.write_text(
+            "Sample,Biomarker\n" + "\n".join(f"S{i+1},{v}" for i, v in enumerate(prng_vals_py)) + "\n",
+            encoding="utf-8",
+        )
+        r9 = screen_paper.scan_file(p9)
+        out.append(("SYN_SUPP_PRNG_PY_GAUSS", "positive", "SUPP_PRNG_SEED_MATCH", r9["detectors"]))
+
+        # 10. Positive: Affine-transformed NumPy PCG64(2026).normal() (or py random(2026) fallback)
+        try:
+            import numpy as _np_st
+
+            raw_np = _np_st.random.default_rng(2026).normal(0.0, 1.0, 16).tolist()
+        except ImportError:
+            rng2026 = _rnd.Random(2026)
+            raw_np = [rng2026.random() for _ in range(16)]
+        prng_vals_np = [round(1.85 * x + 12.1, 6) for x in raw_np]
+        p10 = tdir / "prng_np_pcg64.csv"
+        p10.write_text(
+            "Sample,Score\n" + "\n".join(f"P{i+1},{v}" for i, v in enumerate(prng_vals_np)) + "\n",
+            encoding="utf-8",
+        )
+        r10 = screen_paper.scan_file(p10)
+        out.append(("SYN_SUPP_PRNG_NP_PCG64", "positive", "SUPP_PRNG_SEED_MATCH", r10["detectors"]))
+
+        # 11. Clean negative: Realistic non-PRNG numeric column (seed outside bank + nonlinear transform)
+        rng_ext = _rnd.Random(987654321)
+        clean_vals = [round(10.0 + 2.5 * math.sin(i * 0.7) + 0.4 * rng_ext.gauss(0.0, 1.0), 4) for i in range(18)]
+        p11 = tdir / "prng_clean.csv"
+        p11.write_text(
+            "Sample,Biomarker\n" + "\n".join(f"C{i+1},{v}" for i, v in enumerate(clean_vals)) + "\n",
+            encoding="utf-8",
+        )
+        r11 = screen_paper.scan_file(p11)
+        out.append(("SYN_SUPP_PRNG_CLEAN", "negative", None, r11["detectors"]))
+
+        # 12. Positive: OOXML live volatile/random formula in worksheet XML
+        ns_m = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        ns_r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        ns_p = "http://schemas.openxmlformats.org/package/2006/relationships"
+        p12 = tdir / "ooxml_volatile.xlsx"
+        with zipfile.ZipFile(p12, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(
+                "xl/workbook.xml",
+                f'<?xml version="1.0"?><workbook xmlns="{ns_m}" xmlns:r="{ns_r}">'
+                f'<sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>',
+            )
+            zf.writestr(
+                "xl/_rels/workbook.xml.rels",
+                f'<?xml version="1.0"?><Relationships xmlns="{ns_p}">'
+                f'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+            )
+            zf.writestr(
+                "xl/worksheets/sheet1.xml",
+                f'<?xml version="1.0"?><worksheet xmlns="{ns_m}"><sheetData>'
+                f'<row r="1"><c r="A1" t="inlineStr"><is><t>Val</t></is></c></row>'
+                f'<row r="2"><c r="A2"><f>NORM.INV(RAND(),10,2)</f><v>11.42</v></c></row>'
+                f'<row r="3"><c r="A3"><f>RANDBETWEEN(1,100)</f><v>47</v></c></row>'
+                f'</sheetData></worksheet>',
+            )
+        r12 = screen_paper.scan_file(p12)
+        out.append(("SYN_OOXML_VOLATILE_FORMULA", "positive", "OOXML_VOLATILE_FORMULA", r12["detectors"]))
+
+        # 13. Positive: OOXML veryHidden scratch sheet
+        p13 = tdir / "ooxml_veryhidden.xlsx"
+        with zipfile.ZipFile(p13, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(
+                "xl/workbook.xml",
+                f'<?xml version="1.0"?><workbook xmlns="{ns_m}" xmlns:r="{ns_r}"><sheets>'
+                f'<sheet name="Main" sheetId="1" r:id="rId1"/>'
+                f'<sheet name="Scratch" sheetId="2" state="veryHidden" r:id="rId2"/>'
+                f'</sheets></workbook>',
+            )
+            zf.writestr(
+                "xl/_rels/workbook.xml.rels",
+                f'<?xml version="1.0"?><Relationships xmlns="{ns_p}">'
+                f'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+                f'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>'
+                f'</Relationships>',
+            )
+            zf.writestr("xl/worksheets/sheet1.xml", f'<?xml version="1.0"?><worksheet xmlns="{ns_m}"><sheetData/></worksheet>')
+            zf.writestr("xl/worksheets/sheet2.xml", f'<?xml version="1.0"?><worksheet xmlns="{ns_m}"><sheetData><row r="1"><c r="A1"><v>42.5</v></c></row></sheetData></worksheet>')
+        r13 = screen_paper.scan_file(p13)
+        out.append(("SYN_OOXML_VERY_HIDDEN_SHEET", "positive", "OOXML_HIDDEN_SHEET", r13["detectors"]))
+
+        # 14. Positive: OOXML silent style fracture (2 outlier s="5" cells in 22-row numeric col)
+        p14 = tdir / "ooxml_style_fracture.xlsx"
+        rows_xml_14 = ['<row r="1"><c r="A1" t="inlineStr"><is><t>Patient</t></is></c><c r="B1" t="inlineStr"><is><t>Score</t></is></c></row>']
+        for ri in range(2, 24):
+            s_idx = "5" if ri in (9, 17) else "1"
+            val = round(14.0 + 3.1 * math.sin(ri * 1.3), 4)
+            rows_xml_14.append(
+                f'<row r="{ri}"><c r="A{ri}" t="inlineStr"><is><t>P{ri}</t></is></c>'
+                f'<c r="B{ri}" s="{s_idx}"><v>{val}</v></c></row>'
+            )
+        with zipfile.ZipFile(p14, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(
+                "xl/workbook.xml",
+                f'<?xml version="1.0"?><workbook xmlns="{ns_m}" xmlns:r="{ns_r}">'
+                f'<sheets><sheet name="Cohort" sheetId="1" r:id="rId1"/></sheets></workbook>',
+            )
+            zf.writestr(
+                "xl/_rels/workbook.xml.rels",
+                f'<?xml version="1.0"?><Relationships xmlns="{ns_p}">'
+                f'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+            )
+            zf.writestr(
+                "xl/worksheets/sheet1.xml",
+                f'<?xml version="1.0"?><worksheet xmlns="{ns_m}"><sheetData>{"".join(rows_xml_14)}</sheetData></worksheet>',
+            )
+        r14 = screen_paper.scan_file(p14)
+        out.append(("SYN_OOXML_STYLE_FRACTURE", "positive", "OOXML_STYLE_FRACTURE", r14["detectors"]))
+
+        # 15. Positive: OOXML non-monotonic calcChain anomaly (B6 late-appended at end of B2..B15)
+        p15 = tdir / "ooxml_calcchain.xlsx"
+        chain_rows = [2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 6]
+        cc_elems = "".join(
+            f'<c r="B{r}"' + (' i="1"' if idx == 0 else "") + "/>"
+            for idx, r in enumerate(chain_rows)
+        )
+        with zipfile.ZipFile(p15, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(
+                "xl/workbook.xml",
+                f'<?xml version="1.0"?><workbook xmlns="{ns_m}" xmlns:r="{ns_r}">'
+                f'<sheets><sheet name="Calc" sheetId="1" r:id="rId1"/></sheets></workbook>',
+            )
+            zf.writestr(
+                "xl/_rels/workbook.xml.rels",
+                f'<?xml version="1.0"?><Relationships xmlns="{ns_p}">'
+                f'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+            )
+            zf.writestr("xl/worksheets/sheet1.xml", f'<?xml version="1.0"?><worksheet xmlns="{ns_m}"><sheetData/></worksheet>')
+            zf.writestr("xl/calcChain.xml", f'<?xml version="1.0"?><calcChain xmlns="{ns_m}">{cc_elems}</calcChain>')
+        r15 = screen_paper.scan_file(p15)
+        out.append(("SYN_OOXML_CALCCHAIN_ANOMALY", "positive", "OOXML_CALCCHAIN_ANOMALY", r15["detectors"]))
+
+        # 16. Clean negative: Well-formed OOXML workbook with SUM formula, bold Total row, monotonic calcChain, text-only hidden Notes
+        p16 = tdir / "ooxml_clean.xlsx"
+        rows_xml_16 = ['<row r="1"><c r="A1" t="inlineStr"><is><t>Patient</t></is></c><c r="B1" t="inlineStr"><is><t>Score</t></is></c></row>']
+        for ri in range(2, 22):
+            val = round(21.0 + 4.3 * math.cos(ri * 1.1), 4)
+            rows_xml_16.append(
+                f'<row r="{ri}"><c r="A{ri}" t="inlineStr"><is><t>P{ri}</t></is></c>'
+                f'<c r="B{ri}" s="1"><v>{val}</v></c></row>'
+            )
+        rows_xml_16.append(
+            '<row r="22"><c r="A22" t="inlineStr"><is><t>Total</t></is></c>'
+            '<c r="B22" s="2"><f>SUM(B2:B21)</f><v>420.0</v></c></row>'
+        )
+        clean_cc = "".join(f'<c r="C{r}"' + (' i="1"' if r == 2 else "") + "/>" for r in range(2, 16))
+        with zipfile.ZipFile(p16, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(
+                "xl/workbook.xml",
+                f'<?xml version="1.0"?><workbook xmlns="{ns_m}" xmlns:r="{ns_r}"><sheets>'
+                f'<sheet name="Data" sheetId="1" r:id="rId1"/>'
+                f'<sheet name="Notes" sheetId="2" state="hidden" r:id="rId2"/>'
+                f'</sheets></workbook>',
+            )
+            zf.writestr(
+                "xl/_rels/workbook.xml.rels",
+                f'<?xml version="1.0"?><Relationships xmlns="{ns_p}">'
+                f'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+                f'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>'
+                f'</Relationships>',
+            )
+            zf.writestr(
+                "xl/worksheets/sheet1.xml",
+                f'<?xml version="1.0"?><worksheet xmlns="{ns_m}"><sheetData>{"".join(rows_xml_16)}</sheetData></worksheet>',
+            )
+            zf.writestr(
+                "xl/worksheets/sheet2.xml",
+                f'<?xml version="1.0"?><worksheet xmlns="{ns_m}"><sheetData>'
+                f'<row r="1"><c r="A1" t="inlineStr"><is><t>Internal formatting notes only</t></is></c></row>'
+                f'</sheetData></worksheet>',
+            )
+            zf.writestr("xl/calcChain.xml", f'<?xml version="1.0"?><calcChain xmlns="{ns_m}">{clean_cc}</calcChain>')
+        r16 = screen_paper.scan_file(p16)
+        out.append(("SYN_OOXML_CLEAN_WORKBOOK", "negative", None, r16["detectors"]))
 
     return out
 
