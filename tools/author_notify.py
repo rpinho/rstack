@@ -3,8 +3,8 @@
 
 Enforces Ricardo's standing scientific-integrity policy (Poteto's hierarchy: code > prose):
   - ONLY triggers for verified Fatal conclusion reversals (ERROR error.reviews standard -> COPE Expression of Concern or Retraction; never wastes authors' time on Minor/Major errors).
-  - Sends a neutral, collegial, measured email signed `Ricardo Pinho, PhD` via bare `gmail mutate send`,
-    giving corresponding authors 2 days (48h, max 3 days) to explain or issue a correction before public X release.
+  - Sends a neutral, collegial, humble email signed `Ricardo Pinho, PhD` via bare `gmail mutate send`,
+    with a polite, flexible 2-day right-of-reply notice (explicitly offering to wait whenever an author asks for more time).
   - Idempotent ledger at `~/.local/state/author-notify/sent.jsonl` prevents double-emailing the same DOI.
   - Automatically stamps `author_notified_at` in `state/publish_backlog.json` and runs `rstate.py sync`.
 
@@ -63,7 +63,7 @@ def _compose_body(greeting: str, paper_title: str, journal: str, doi: str, summa
         "",
         f"Because this affects a primary reported finding, I wanted to share the exact recomputation with you first so you have an opportunity to clarify whether there is an unreported analysis detail, data-entry typo, or planned correction, and to confirm whether the overall conclusion of the paper still stands or changes. The full reproducible script and archived XML are available at {zenodo_url}.",
         "",
-        f"I plan to share a brief public summary of our audit in {wait_days} days and would be glad to include any clarification or correction note you provide.",
+        f"I plan to share a brief, neutral technical note in {wait_days} days. If you have any clarification or need more time to check your files, just let me know and I will be glad to wait and include your response in full.",
         "",
         "Best regards,",
         "Ricardo Pinho, PhD",
@@ -102,7 +102,8 @@ def main() -> int:
     ap.add_argument("--journal", required=True, help="Journal name")
     ap.add_argument("--summary-file", required=True, help="Path to plain-text factual summary of the Fatal discrepancy")
     ap.add_argument("--zenodo-url", required=True, help="Archived Zenodo DOI URL")
-    ap.add_argument("--wait-days", type=int, default=2, help="Right-of-reply window in days (default: 2, max: 3)")
+    ap.add_argument("--wait-days", type=int, default=2, help="Polite flexible right-of-reply window in days (default: 2)")
+    ap.add_argument("--from-email", default="", help="Optional verified Gmail send-as alias (defaults to SCIENCE_AUDIT_FROM_EMAIL or ~/.config/rstack/audit_from_email)")
     ap.add_argument("--dry-run", action="store_true", help="Print email without sending")
     args = ap.parse_args()
 
@@ -128,7 +129,14 @@ def main() -> int:
         body_path = tf.name
 
     try:
+        from_email = args.from_email.strip() or os.environ.get("SCIENCE_AUDIT_FROM_EMAIL", "").strip()
+        if not from_email:
+            cfg = Path.home() / ".config" / "rstack" / "audit_from_email"
+            if cfg.exists():
+                from_email = cfg.read_text(encoding="utf-8").strip()
         cmd = ["gmail", "mutate", "send", "--to", ",".join(recipients), "--subject", subject, "--body-file", body_path]
+        if from_email:
+            cmd.extend(["--from", from_email])
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
         if proc.returncode != 0:
             print(f"ERROR sending email to {recipients}: {proc.stderr or proc.stdout}", file=sys.stderr)
