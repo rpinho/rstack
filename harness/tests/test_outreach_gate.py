@@ -177,7 +177,7 @@ def test_academic_phd_signature_cli_to_flag_fails_without_phd(tmp_path):
     draft = tmp_path / 'email_no_phd.txt'
     draft.write_text('Hi Prof. Fedele,\n\nQuick question on wave crests.\n\nBest,\nRicardo\n')
     run = subprocess.run(
-        [sys.executable, str(GATE), '--to', 'fedele@gatech.edu', str(draft)],
+        [sys.executable, str(GATE), '--to', 'researcher@example.edu', str(draft)],
         text=True, capture_output=True, timeout=10,
     )
     assert run.returncode == 1
@@ -188,7 +188,7 @@ def test_academic_phd_signature_cli_to_flag_passes_with_phd(tmp_path):
     draft = tmp_path / 'email_with_phd.txt'
     draft.write_text('Hi Prof. Fedele,\n\nQuick question on wave crests.\n\nBest,\nRicardo Pinho, PhD\n')
     run = subprocess.run(
-        [sys.executable, str(GATE), '--to', 'fedele@gatech.edu', str(draft)],
+        [sys.executable, str(GATE), '--to', 'researcher@example.edu', str(draft)],
         text=True, capture_output=True, timeout=10,
     )
     assert run.returncode == 0
@@ -197,13 +197,13 @@ def test_academic_phd_signature_cli_to_flag_passes_with_phd(tmp_path):
 
 def test_academic_phd_signature_auto_inspects_to_header(tmp_path):
     bad = tmp_path / 'header_no_phd.txt'
-    bad.write_text('To: Francesco Fedele <fedele@gatech.edu>\nSubject: Wave crests\n\nBest,\nRicardo\n')
+    bad.write_text('To: Francesco Fedele <researcher@example.edu>\nSubject: Wave crests\n\nBest,\nRicardo\n')
     r_bad = subprocess.run([sys.executable, str(GATE), str(bad)], text=True, capture_output=True, timeout=10)
     assert r_bad.returncode == 1
     assert 'PHD_SIGNATURE_MISSING' in (r_bad.stderr + r_bad.stdout)
 
     good = tmp_path / 'header_with_phd.txt'
-    good.write_text('To: Francesco Fedele <fedele@gatech.edu>\nSubject: Wave crests\n\nBest,\nRicardo Pinho, PhD\n')
+    good.write_text('To: Francesco Fedele <researcher@example.edu>\nSubject: Wave crests\n\nBest,\nRicardo Pinho, PhD\n')
     r_good = subprocess.run([sys.executable, str(GATE), str(good)], text=True, capture_output=True, timeout=10)
     assert r_good.returncode == 0
 
@@ -241,6 +241,6 @@ def test_academic_domain_detector_covers_all_institutions(addr):
 
 def test_hook_mode_denies_academic_email_missing_phd_signature(ledger):
     root, _, _, _ = ledger
-    result = pipe(root, 'Which landmark would you measure?\n\nBest,\nRicardo\n', 'warn', to='fedele@gatech.edu')
+    result = pipe(root, 'Which landmark would you measure?\n\nBest,\nRicardo\n', 'warn', to='researcher@example.edu')
     assert result['hookSpecificOutput']['permissionDecision'] == 'deny'
     assert 'PHD_SIGNATURE_MISSING' in result['hookSpecificOutput']['permissionDecisionReason']
