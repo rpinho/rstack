@@ -51,6 +51,23 @@ python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/rct.xml 
 
 ---
 
+## Mode 2: Author / ORCID Publication Portfolio Sweep (`scripts/fetch_author_portfolio.py`)
+
+To screen an author's open-access publication portfolio reproducibly without homonym conflation, fetch a deduplicated manifest via OpenAlex and Europe PMC (pure Python 3.10+ stdlib), optionally download open-access JATS XML, and run Stage 1 across the directory:
+
+```bash
+python3 skills/literature-audit-factory/scripts/fetch_author_portfolio.py --orcid 0000-0002-1825-0097 --limit 25 --json
+python3 skills/literature-audit-factory/scripts/fetch_author_portfolio.py --author "Jane Doe" --institution "Stanford" --download-xml ./portfolio_xml/
+python3 skills/literature-audit-factory/scripts/screen_paper.py ./portfolio_xml/ --json > portfolio_flags.json
+```
+
+**Mandatory Neutrality & Governance Guardrails (Mode 2):**
+- **Disambiguate first:** Always prefer `--orcid`. If `--author` matches multiple distinct OpenAlex profiles, the helper halts with `DISAMBIGUATION_REQUIRED` rather than conflating homonymous researchers.
+- **No accusation or targeting:** Portfolio sweeps measure mathematical reproducibility across a corpus, never intent. Every raw flag is strictly a triage candidate until verified under Stage 3 (`Level-0`..`Level-3` Conclusion-Impact Taxonomy) and Stage 4 (dual cross-lab blind refereeing + Crossref/PubPeer erratum check).
+- **2-day Level-3 author right-of-reply:** Only verified `Level-3` conclusion reversals proceed to Stage 5 corresponding-author notification (explicit owner approval required; never email authors over `Level-1` typos).
+
+---
+
 ## Stage 2: Protocol, Registry, CONSORT & Replication-Archive Checks
 
 For high-impact clinical trials or papers with deposited data, run three orthogonal checks beyond XML arithmetic:
