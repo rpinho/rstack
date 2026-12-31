@@ -32,11 +32,17 @@ Rules:
                        unless --allow-long-caption is passed.
   TIKTOK_RAW_URL       (--mode tiktok) TikTok captions must contain 0 raw URLs or
                        bare github.com / *.github.io links.
+  POWERPOINT_STAT_DUMP (--mode reply-bench) Benchmark/model-launch cold replies
+                       must have <= 240 non-URL chars and must not pack >= 4
+                       numeric/stat tokens without a concrete funny/provocative
+                       benchmark hook.
+  DRY_OPENER           (--mode reply-bench) Reject dry academic openers on
+                       benchmark/model-launch cold replies.
   PII_LEAK             Zero real personal/third-party emails, formatted personal
                        phone numbers, or local filesystem paths in public drafts.
 
 Usage:
-  python3 tools/editorial_lint.py [--mode general|post1|audit|reply|ig|tiktok] [--json] FILE...
+  python3 tools/editorial_lint.py [--mode general|post1|audit|reply|reply-bench|ig|tiktok] [--json] FILE...
   python3 tools/editorial_lint.py --mode post1 --text "Draft copy..."
   cat draft.txt | python3 tools/editorial_lint.py --mode audit -
 """
@@ -156,6 +162,59 @@ TIKTOK_RAW_URL_RE = re.compile(
     r"(?:https?://\S+|(?<![/@A-Za-z0-9.-])\b(?:www\.[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:/\S*)?|"
     r"github\.com(?:/\S*)?|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.github\.io(?:/\S*)?))",
     re.I,
+)
+
+# 7b. Benchmark / model-launch cold reply rules (--mode reply-bench)
+REPLY_BENCH_MAX_NON_URL_CHARS = 240
+REPLY_BENCH_MAX_STATS_WITHOUT_HOOK = 4
+REPLY_BENCH_STAT_TOKEN_RE = re.compile(
+    r"(?:"
+    r"\b(?:r|rho|tau|r2|r\^2|p)\s*[<>=]\s*-?\d*\.?\d+\b"
+    r"|\b\d+-(?:model|test|task|item|question|eval|benchmark|prompt|lab)s?\b"
+    r"|\b\d+(?:\.\d+)?%"
+    r"|#\d+\b"
+    r"|\b\d+(?:st|nd|rd|th)\b"
+    r"|\b\d+\.\d+\b"
+    r"|\b\d+\s+(?:models?|tests?|tasks?|pts?|points?|benchmarks?|evals?)\b"
+    r")",
+    re.I,
+)
+REPLY_BENCH_HOOK_RE = re.compile(
+    r"(?:"
+    r"\bcoital[\s-]?bench\b"
+    r"|\bown[\s-]?goals?\b"
+    r"|\b0[\s-]22\b"
+    r"|\bfireworks?\b"
+    r"|\bpop[\s-]?its?\b"
+    r"|\bcouch(?:es)?\b"
+    r"|\bbarbells?\b"
+    r"|\bsciatic(?:a)?\b"
+    r"|\b13\s*(?:ft|feet)\b"
+    r"|\btreadmills?\b"
+    r"|\bgoose\b|\bgeese\b"
+    r"|\bpark(?:ing|ed|s)?\s+the\s+bus\b"
+    r")",
+    re.I,
+)
+REPLY_BENCH_DRY_OPENER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "index correlation opener",
+        re.compile(r"^(?:@\w+\s+)*your\s+(?:[A-Za-z0-9-]+\s+){0,3}index\s+correlates\b", re.I),
+    ),
+    (
+        "across-N-models opener",
+        re.compile(
+            r"^(?:@\w+\s+)*across\s+\d+\+?\s+models?\s+on\s+\d+\+?\s+(?:[A-Za-z0-9-]+\s+){0,2}(?:tests?|tasks?|benchmarks?|evals?)\b",
+            re.I,
+        ),
+    ),
+    (
+        "independent-N-model benchmark opener",
+        re.compile(
+            r"^(?:@\w+\s+)*(?:our|my)\s+independent\s+\d+(?:\+?\s+|-)?models?\s+(?:[A-Za-z0-9-]+\s+){0,2}(?:benchmark|eval|study|test)\b",
+            re.I,
+        ),
+    ),
 )
 
 # 8. PII & local path leaks
@@ -430,6 +489,54 @@ def lint_text(
                 )
             )
 
+    # 7c. POWERPOINT_STAT_DUMP & DRY_OPENER (--mode reply-bench): document-level checks
+    if mode == "reply-bench":
+        non_url_text = re.sub(r"\s+", " ", URL_SPAN.sub("", norm)).strip()
+        if len(non_url_text) > REPLY_BENCH_MAX_NON_URL_CHARS:
+            violations.append(
+                Violation(
+                    source=source,
+                    line=1,
+                    rule="POWERPOINT_STAT_DUMP",
+                    message=(
+                        f"Benchmark cold reply has {len(non_url_text)} non-URL chars "
+                        f"(max {REPLY_BENCH_MAX_NON_URL_CHARS}). Cut the PowerPoint wall and keep it punchy."
+                    ),
+                    snippet=_snippet(non_url_text),
+                )
+            )
+        stat_tokens = [m.group(0) for m in REPLY_BENCH_STAT_TOKEN_RE.finditer(non_url_text)]
+        has_hook = bool(REPLY_BENCH_HOOK_RE.search(non_url_text))
+        if len(stat_tokens) >= REPLY_BENCH_MAX_STATS_WITHOUT_HOOK and not has_hook:
+            violations.append(
+                Violation(
+                    source=source,
+                    line=1,
+                    rule="POWERPOINT_STAT_DUMP",
+                    message=(
+                        f"Benchmark cold reply packs {len(stat_tokens)} numeric/stat tokens "
+                        f"({', '.join(stat_tokens[:5])}) without a concrete funny/provocative benchmark hook "
+                        "(e.g. Coital-Bench, 0-22, fireworks, Pop-Its, 13 ft)."
+                    ),
+                    snippet=_snippet(non_url_text),
+                )
+            )
+        for label, pat in REPLY_BENCH_DRY_OPENER_PATTERNS:
+            if pat.search(non_url_text):
+                violations.append(
+                    Violation(
+                        source=source,
+                        line=1,
+                        rule="DRY_OPENER",
+                        message=(
+                            f"Benchmark cold reply uses a dry academic opener ({label}). "
+                            "Lead with wit and a concrete benchmark hook instead."
+                        ),
+                        snippet=_snippet(non_url_text),
+                    )
+                )
+                break
+
     # 4. AUDIT_CLAIM_REALITY (--mode audit): document-level check
     if mode == "audit":
         stats_hits: list[tuple[int, str, str]] = []
@@ -518,7 +625,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--mode",
-        choices=("general", "post1", "audit", "reply", "ig", "tiktok"),
+        choices=("general", "post1", "audit", "reply", "reply-bench", "ig", "tiktok"),
         default="general",
         help="Editorial mode (default: general).",
     )

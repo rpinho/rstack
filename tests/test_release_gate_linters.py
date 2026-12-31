@@ -254,6 +254,52 @@ class TestEditorialLint:
             v = editorial_lint.lint_text(bad, mode="tiktok")
             assert any(x.rule == "TIKTOK_RAW_URL" for x in v), bad
 
+    def test_reply_bench_rejects_dry_stat_dump_and_passes_funny_hook(self):
+        old_dry_draft = (
+            "Your Intelligence Index correlates at r = 0.97 with my 63-model, 20-test "
+            "real-world benchmark (where Grok 4.7 sat 16th at 57.3 behind Opus 5.6, "
+            "GPT-6.3 Astra, and Gemini 4 Neon)..."
+        )
+        v_old = editorial_lint.lint_text(old_dry_draft, mode="reply-bench")
+        old_rules = {v.rule for v in v_old}
+        assert "POWERPOINT_STAT_DUMP" in old_rules
+        assert "DRY_OPENER" in old_rules
+
+        new_funny_reply = (
+            "Impressive Artificial Analysis score, but can Grok 5 finally crack the top 10 "
+            "on Coital-Bench and stop going 0-22 in 5v5 AI soccer? Grok 4.7 also fired 200g "
+            "fireworks 13 ft from a 5-year-old. Testing Grok 5 the second the API opens: "
+            "https://x.com/rpinho_sci/status/2138705095722209591"
+        )
+        assert editorial_lint.lint_text(new_funny_reply, mode="reply-bench") == []
+
+        # Also check >240 non-URL chars fails POWERPOINT_STAT_DUMP even with a hook
+        too_long = "Can Grok 5 finally crack Coital-Bench? " + ("word " * 50) + "https://x.com/rpinho_sci/status/1"
+        v_long = editorial_lint.lint_text(too_long, mode="reply-bench")
+        assert any(v.rule == "POWERPOINT_STAT_DUMP" for v in v_long)
+
+        # Also check other dry academic openers
+        for dry in [
+            "Across 63 models on 20 real-world tests, this release lands in the middle.",
+            "Our independent 63-model benchmark puts this model behind the frontier.",
+        ]:
+            v_dry = editorial_lint.lint_text(dry, mode="reply-bench")
+            assert any(v.rule == "DRY_OPENER" for v in v_dry), dry
+
+        # CLI check for --mode reply-bench
+        proc_fail = subprocess.run(
+            [sys.executable, str(TOOLS_DIR / "editorial_lint.py"), "--mode", "reply-bench", "--text", old_dry_draft],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_fail.returncode == 1
+        proc_ok = subprocess.run(
+            [sys.executable, str(TOOLS_DIR / "editorial_lint.py"), "--mode", "reply-bench", "--text", new_funny_reply],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_ok.returncode == 0
+
 
 # ===========================================================================
 # 1b. zernio_publish.py tests
