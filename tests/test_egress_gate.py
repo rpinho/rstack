@@ -234,6 +234,7 @@ def test_builtin_pii_negative_controls_have_zero_false_positives(conf, tmp_path)
         'Placeholder: alice' + '@' + 'example.edu, bob' + '@' + 'example.com, carol' + '@' + 'example.org\n'
         'GitHub: noreply' + '@' + 'github.com and 12345+user' + '@' + 'users.noreply.github.com\n'
         'Git SSH: git' + '@' + 'github.com:org/repo.git\n'
+        'Python matmul: res = B@np.linalg.lstsq(A, b) and -B@np.linalg.pinv\n'
         'Asset: icon' + '@' + '2x.png and systemd foo' + '@' + 'bar.service\n'
         'ORCID: 0009-0006-2744-2599\n'
         'DOI: 10.5281/zenodo.18472910 and https://doi.org/10.1038/s41586-026-01234-5\n'

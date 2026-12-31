@@ -357,16 +357,23 @@ def hits_in(text, pats, path=None):
 
 
 def is_allowed_email(text, m):
-    """True for placeholder, noreply, RFC-2606, SSH-remote, or non-email filename/URL matches."""
+    """True for placeholder, noreply, RFC-2606, SSH-remote, Python matmul, or non-email matches."""
     em = m.group(1) if m.lastindex else m.group(0)
     if m.start() > 0 and text[m.start() - 1] in '/:@':
         return True
+    after = text[m.end():m.end() + 1]
+    if after in ('(', '['):
+        return True                                # Python matmul: B@np.linalg.lstsq(...), x@obj.method(...)
     before = text[max(0, m.start() - 24):m.start()]
     if '://' in before and not re.search(r'\s', before.rsplit('://', 1)[-1]):
         return True
     local, _, domain = em.rpartition('@')
     local_l, dom_l = local.lower(), domain.lower()
-    if local_l == 'git' and m.end() < len(text) and text[m.end()] == ':':
+    if local_l.startswith(('-', '.')) or dom_l.startswith(('np.', 'cp.', 'sp.', 'jnp.', 'torch.', 'jax.', 'scipy.')):
+        return True                                # Python matmul: -B@np.linalg.pinv, .T@L.astype
+    if dom_l.endswith('.bsky.social'):
+        return True                                # Bluesky handle glued to preceding word
+    if local_l == 'git' and after == ':':
         return True
     if '..' in dom_l or dom_l.startswith(('.', '-')) or dom_l.endswith(('.', '-')):
         return True
