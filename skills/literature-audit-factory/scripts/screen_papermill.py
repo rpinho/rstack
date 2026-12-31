@@ -138,13 +138,16 @@ def _find_reciprocal_cliques(
     min_density: float = 0.65,
     min_reciprocal_ratio: float = 0.50,
     min_mutual_edges: int = 4,
+    excluded_edges: set[tuple[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Find dense reciprocal citation cliques among authors/groups."""
+    """Find dense reciprocal citation cliques among authors/groups, excluding co-author consortium edges."""
+    excl = excluded_edges or set()
     # Build undirected mutual-edge graph: edge (u, v) exists if u cites v AND v cites u
+    # and (u, v) is not an excluded co-author consortium edge.
     mutual_neighbors: dict[str, set[str]] = defaultdict(set)
     for u, targets in adj_weights.items():
         for v, w in targets.items():
-            if u != v and w > 0 and adj_weights.get(v, {}).get(u, 0) > 0:
+            if u != v and w > 0 and (u, v) not in excl and (v, u) not in excl and adj_weights.get(v, {}).get(u, 0) > 0:
                 mutual_neighbors[u].add(v)
                 mutual_neighbors[v].add(u)
 
@@ -180,7 +183,7 @@ def _find_reciprocal_cliques(
 
         for u in comp:
             for v in comp:
-                if u == v:
+                if u == v or (u, v) in excl or (v, u) in excl:
                     continue
                 w_uv = adj_weights.get(u, {}).get(v, 0)
                 if w_uv > 0:
@@ -245,6 +248,18 @@ def scan_citation_graph(papers: list[dict[str, Any]], paper_id: str = "corpus") 
 
     flags: list[dict[str, Any]] = []
 
+    # Build co-author consortium edge set across all corpus papers so legitimate
+    # multi-author collaborations citing each other's work are excluded from citation rings.
+    coauthor_edges: set[tuple[str, str]] = set()
+    for authors in paper_authors.values():
+        if len(authors) < 2:
+            continue
+        sorted_a = sorted(authors)
+        for i in range(len(sorted_a)):
+            for j in range(i + 1, len(sorted_a)):
+                coauthor_edges.add((sorted_a[i], sorted_a[j]))
+                coauthor_edges.add((sorted_a[j], sorted_a[i]))
+
     # 1. Build directed author citation graph & self-citation timelines
     adj_weights: dict[str, Counter[str]] = defaultdict(Counter)
     author_total_cites: Counter[str] = Counter()
@@ -268,11 +283,11 @@ def scan_citation_graph(papers: list[dict[str, Any]], paper_id: str = "corpus") 
                     if yr > 0:
                         author_self_years[ca].append(yr)
                 for ta in cited_authors:
-                    if ca != ta:
+                    if ca != ta and (ca, ta) not in coauthor_edges:
                         adj_weights[ca][ta] += 1
 
-    # 1a. Reciprocal citation clique density
-    for f in _find_reciprocal_cliques(adj_weights):
+    # 1a. Reciprocal citation clique density (excluding co-author consortium edges)
+    for f in _find_reciprocal_cliques(adj_weights, excluded_edges=coauthor_edges):
         f["paper_id"] = paper_id
         flags.append(f)
 

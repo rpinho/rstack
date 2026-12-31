@@ -87,12 +87,24 @@ def _split_sentences(text: str) -> list[str]:
 
 
 def _extract_xml_sections(root: ET.Element) -> dict[str, str]:
-    """Extract abstract, conclusion/discussion, results, and full body text from JATS XML."""
+    """Extract title, front metadata, abstract, discussion, conclusion, results, and full body text from JATS XML."""
+    title_elem = root.find(".//article-title")
+    title_text = _txt(title_elem) if title_elem is not None else ""
+
     abstract_parts = [_txt(a) for a in root.findall(".//abstract")]
     abstract_text = " ".join(p for p in abstract_parts if p)
 
+    # Registration/front metadata: <front>, <notes>, <fn-group>, <custom-meta-group>
+    reg_meta_parts: list[str] = []
+    for tag in (".//front", ".//notes", ".//fn-group", ".//custom-meta-group"):
+        for el in root.findall(tag):
+            t = _txt(el)
+            if t:
+                reg_meta_parts.append(t)
+
     conclusion_parts: list[str] = []
     results_parts: list[str] = []
+    discussion_parts: list[str] = []
     body_parts: list[str] = []
 
     for sec in root.findall(".//body//sec"):
@@ -100,6 +112,10 @@ def _extract_xml_sections(root: ET.Element) -> dict[str, str]:
         sec_txt = _txt(sec)
         if not sec_txt:
             continue
+        if re.search(r"\b(?:trial\s+registration|clinical\s+trial\s+registration|registration)\b", title_txt):
+            reg_meta_parts.append(sec_txt)
+        if re.search(r"\b(?:discussion|comment|limitations?|introduction|background)\b", title_txt):
+            discussion_parts.append(sec_txt)
         if re.search(r"\b(?:conclusion|conclusions|summary|interpretation)\b", title_txt):
             conclusion_parts.append(sec_txt)
         if re.search(r"\b(?:result|results|finding|findings|outcome|outcomes|efficacy|safety)\b", title_txt):
@@ -115,9 +131,12 @@ def _extract_xml_sections(root: ET.Element) -> dict[str, str]:
     if body_elem is not None:
         body_parts.append(_txt(body_elem))
 
-    full_text = _norm(" ".join(p for p in [abstract_text, *body_parts] if p))
+    full_text = _norm(" ".join(p for p in [title_text, abstract_text, *body_parts] if p))
     return {
+        "title": _norm(title_text),
+        "reg_meta": _norm(" ".join(reg_meta_parts)),
         "abstract": _norm(abstract_text),
+        "discussion": _norm(" ".join(discussion_parts)),
         "conclusion": _norm(" ".join(conclusion_parts)),
         "results": _norm(" ".join(results_parts)),
         "body": _norm(" ".join(body_parts)),
@@ -127,9 +146,20 @@ def _extract_xml_sections(root: ET.Element) -> dict[str, str]:
 
 def _extract_text_sections(text: str) -> dict[str, str]:
     """Heuristic section extractor for plain-text / Markdown papers."""
+    raw_lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    title_text = ""
+    if raw_lines:
+        first_ln = re.sub(r"^(?:#+\s*|title\s*:\s*)", "", raw_lines[0], flags=re.I).strip()
+        if 3 <= len(first_ln) <= 240 and not re.match(r"^(?:abstract|introduction|methods|results|discussion)\b", first_ln, re.I):
+            title_text = _norm(first_ln)
+
     clean = _norm(text)
     abs_m = re.search(
         r"(?i)\babstract\b[:\s]+(.*?)(?=\b(?:introduction|background|methods|materials\s+and\s+methods)\b|$)",
+        clean,
+    )
+    disc_m = re.search(
+        r"(?i)\bdiscussion\b[:\s]+(.*?)(?=\b(?:conclusions?|references|acknowledg|funding|conflict|trial\s+registration)\b|$)",
         clean,
     )
     conc_m = re.search(
@@ -137,7 +167,10 @@ def _extract_text_sections(text: str) -> dict[str, str]:
         clean,
     )
     return {
+        "title": title_text,
+        "reg_meta": "",
         "abstract": abs_m.group(1).strip() if abs_m else "",
+        "discussion": disc_m.group(1).strip() if disc_m else "",
         "conclusion": conc_m.group(1).strip() if conc_m else "",
         "results": clean,
         "body": clean,
@@ -193,11 +226,118 @@ def fetch_ctgov_study(nct_id: str, timeout: int = 15) -> dict[str, Any]:
         return json.loads(resp.read().decode("utf-8"))
 
 
+_TRIAL_REG_PHRASE_RE = re.compile(
+    r"(?:trial\s+registration|clinical\s*trials?\.gov\s+(?:identifier|number|id|registration|registry)?|"
+    r"registered\s+(?:at|with|in|under)\s+clinical\s*trials?\.gov|"
+    r"registration\s+(?:number|id))[:\s,#()\-]{0,35}(NCT\d{8})\b",
+    re.IGNORECASE,
+)
+
+_TITLE_STOPWORDS = _OUTCOME_STOPWORDS | frozenset({
+    "randomized", "randomised", "controlled", "trial", "clinical", "double", "blind",
+    "placebo", "multicenter", "multicentre", "phase", "open", "label", "prospective",
+    "retrospective", "cohort", "efficacy", "safety", "effect", "effects", "versus",
+})
+
+
+def _title_tokens(title: str) -> set[str]:
+    raw_toks = re.findall(r"[a-z0-9]+", _norm(title).lower())
+    toks = {t for t in raw_toks if len(t) >= 3 and t not in _TITLE_STOPWORDS and not t.isdigit()}
+    if not toks:
+        toks = {t for t in raw_toks if len(t) >= 2 and not t.isdigit()}
+    return toks
+
+
+def title_token_overlap(paper_title: str, ctgov_titles: list[str]) -> float:
+    """Compute max Jaccard token overlap between paper title and CT.gov brief/official titles."""
+    p_toks = _title_tokens(paper_title)
+    if not p_toks:
+        return 0.0
+    best = 0.0
+    for ct in ctgov_titles:
+        c_toks = _title_tokens(ct)
+        if not c_toks:
+            continue
+        inter = len(p_toks & c_toks)
+        union = len(p_toks | c_toks)
+        if union > 0:
+            best = max(best, inter / union)
+    return best
+
+
+def _extract_priority_ncts(sections: dict[str, str], full_text: str) -> list[str]:
+    """Return NCT IDs appearing in abstract, front/trial-registration metadata, or explicit registration phrases."""
+    priority: list[str] = []
+    for blob in (sections.get("abstract", ""), sections.get("reg_meta", "")):
+        for nid in extract_nct_ids(blob):
+            if nid not in priority:
+                priority.append(nid)
+    for m in _TRIAL_REG_PHRASE_RE.finditer(full_text or ""):
+        nid = m.group(1).upper()
+        if nid not in priority:
+            priority.append(nid)
+    return priority
+
+
+def filter_own_trial_ncts(
+    nct_ids: list[str],
+    sections: dict[str, str],
+    full_text: str,
+    ctgov_titles_by_nct: dict[str, list[str]] | None = None,
+    min_title_overlap: float = 0.25,
+) -> list[str]:
+    """Keep own-trial NCTs (abstract/registration metadata or title overlap >= 0.25); skip Discussion comparators."""
+    if not nct_ids:
+        return []
+    priority_ncts = set(_extract_priority_ncts(sections, full_text))
+    discussion_ncts = set(extract_nct_ids(sections.get("discussion", "")))
+    paper_title = sections.get("title", "")
+    titles_map = ctgov_titles_by_nct or {}
+
+    kept: list[str] = []
+    for nid in nct_ids:
+        ct_titles = titles_map.get(nid) or []
+        has_title_check = bool(paper_title and ct_titles)
+        overlap = title_token_overlap(paper_title, ct_titles) if has_title_check else 0.0
+
+        # 1. Explicitly prioritized: abstract or trial-registration metadata
+        if nid in priority_ncts:
+            kept.append(nid)
+            continue
+
+        # 2. Strong title-to-CT.gov token overlap confirms own trial even if cited in body/Discussion
+        if has_title_check and overlap >= min_title_overlap:
+            kept.append(nid)
+            continue
+
+        # 3. Discussion/background-only NCT without abstract/registration anchor or title overlap -> skip comparator
+        if nid in discussion_ncts:
+            continue
+
+        # 4. If abstract/registration metadata already identified own trial NCT(s), skip extra body NCTs
+        if priority_ncts:
+            continue
+
+        # 5. Fallback for minimal body-only snippets: reject only if titles exist and fail overlap threshold
+        if has_title_check and overlap < min_title_overlap:
+            continue
+
+        kept.append(nid)
+    return kept
+
+
 def _parse_ctgov_record(raw: dict[str, Any], nct_id: str) -> dict[str, Any]:
     """Normalize either a raw ClinicalTrials.gov v2 JSON or simplified offline fixture."""
     proto = raw.get("protocolSection") if isinstance(raw.get("protocolSection"), dict) else raw
+    ident_mod = proto.get("identificationModule") if isinstance(proto.get("identificationModule"), dict) else proto
     outcomes_mod = proto.get("outcomesModule") if isinstance(proto.get("outcomesModule"), dict) else proto
     design_mod = proto.get("designModule") if isinstance(proto.get("designModule"), dict) else proto
+
+    titles: list[str] = []
+    for key in ("briefTitle", "officialTitle", "brief_title", "official_title", "title"):
+        t = str(ident_mod.get(key) or proto.get(key) or "").strip()
+        if t and t not in titles:
+            titles.append(t)
 
     def _extract_measures(items: Any) -> list[str]:
         out: list[str] = []
@@ -239,6 +379,7 @@ def _parse_ctgov_record(raw: dict[str, Any], nct_id: str) -> dict[str, Any]:
 
     return {
         "nct_id": nct_id,
+        "titles": titles,
         "primary_outcomes": primaries,
         "secondary_outcomes": secondaries,
         "enrollment": enroll_val,
@@ -333,6 +474,8 @@ def scan_outcome_switching(
     ctgov_live: bool = False,
     ctgov_fixtures: dict[str, Any] | None = None,
     root: ET.Element | None = None,
+    own_trial_only: bool = True,
+    min_title_overlap: float = 0.25,
 ) -> list[dict[str, Any]]:
     """Compare registered ClinicalTrials.gov primary/secondary outcomes & N against paper text."""
     if not ctgov_live and not ctgov_fixtures:
@@ -360,6 +503,39 @@ def scan_outcome_switching(
                 if isinstance(v, dict):
                     fixture_map[str(k).upper()] = v
 
+    # Fetch/parse records first for candidate NCTs (skipping obvious Discussion-only comparators
+    # when live API is used and no paper title exists to confirm ownership)
+    priority_ncts = set(_extract_priority_ncts(sections, full_text))
+    discussion_ncts = set(extract_nct_ids(sections.get("discussion", "")))
+    parsed_records: dict[str, dict[str, Any]] = {}
+    titles_by_nct: dict[str, list[str]] = {}
+    for nct_id in nct_ids:
+        raw_rec: dict[str, Any] | None = fixture_map.get(nct_id)
+        if raw_rec is None and ctgov_live:
+            if own_trial_only and nct_id in discussion_ncts and nct_id not in priority_ncts and not sections.get("title"):
+                continue
+            try:
+                raw_rec = fetch_ctgov_study(nct_id)
+            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
+                continue
+        if not raw_rec:
+            continue
+        rec = _parse_ctgov_record(raw_rec, nct_id)
+        parsed_records[nct_id] = rec
+        if rec.get("titles"):
+            titles_by_nct[nct_id] = rec["titles"]
+
+    if own_trial_only:
+        candidate_ncts = filter_own_trial_ncts(
+            list(parsed_records.keys()),
+            sections,
+            full_text,
+            ctgov_titles_by_nct=titles_by_nct,
+            min_title_overlap=min_title_overlap,
+        )
+    else:
+        candidate_ncts = list(parsed_records.keys())
+
     # Split into primary-declared vs secondary-declared sentences
     compare_text = " ".join(p for p in [sections["abstract"], sections["results"], sections["body"]] if p) or full_text
     sentences = _split_sentences(compare_text)
@@ -369,17 +545,8 @@ def scan_outcome_switching(
     secondary_blob = " ".join(secondary_sents)
 
     flags: list[dict[str, Any]] = []
-    for nct_id in nct_ids:
-        raw_rec: dict[str, Any] | None = fixture_map.get(nct_id)
-        if raw_rec is None and ctgov_live:
-            try:
-                raw_rec = fetch_ctgov_study(nct_id)
-            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
-                continue
-        if not raw_rec:
-            continue
-
-        rec = _parse_ctgov_record(raw_rec, nct_id)
+    for nct_id in candidate_ncts:
+        rec = parsed_records[nct_id]
         primaries = rec["primary_outcomes"]
         secondaries = rec["secondary_outcomes"]
         reg_n = rec["enrollment"]
@@ -949,6 +1116,7 @@ def scan_design_xml(
     *,
     ctgov_live: bool = False,
     ctgov_fixtures: dict[str, Any] | None = None,
+    own_trial_only: bool = True,
 ) -> list[dict[str, Any]]:
     """Run all 4 Stage-2 design/selective-reporting detectors on a JATS XML Element."""
     _strip_namespaces(root)
@@ -957,7 +1125,12 @@ def scan_design_xml(
     flags: list[dict[str, Any]] = []
     flags.extend(
         scan_outcome_switching(
-            full_text, paper_id, ctgov_live=ctgov_live, ctgov_fixtures=ctgov_fixtures, root=root
+            full_text,
+            paper_id,
+            ctgov_live=ctgov_live,
+            ctgov_fixtures=ctgov_fixtures,
+            root=root,
+            own_trial_only=own_trial_only,
         )
     )
     flags.extend(scan_subgroup_spin(full_text, paper_id, root=root))
@@ -972,12 +1145,18 @@ def scan_design_text(
     *,
     ctgov_live: bool = False,
     ctgov_fixtures: dict[str, Any] | None = None,
+    own_trial_only: bool = True,
 ) -> list[dict[str, Any]]:
     """Run all 4 Stage-2 design/selective-reporting detectors on plain text / Markdown."""
     flags: list[dict[str, Any]] = []
     flags.extend(
         scan_outcome_switching(
-            text, paper_id, ctgov_live=ctgov_live, ctgov_fixtures=ctgov_fixtures, root=None
+            text,
+            paper_id,
+            ctgov_live=ctgov_live,
+            ctgov_fixtures=ctgov_fixtures,
+            root=None,
+            own_trial_only=own_trial_only,
         )
     )
     flags.extend(scan_subgroup_spin(text, paper_id, root=None))
@@ -986,15 +1165,174 @@ def scan_design_text(
     return flags
 
 
+def run_self_test() -> dict[str, Any]:
+    """Run built-in synthetic self-tests (precision/recall must be 100%/100%)."""
+    fixtures = {
+        "NCT01234567": {
+            "protocolSection": {
+                "identificationModule": {
+                    "nctId": "NCT01234567",
+                    "briefTitle": "CardioShield Trial in Acute Heart Failure",
+                },
+                "designModule": {"enrollmentInfo": {"count": 400, "type": "ESTIMATED"}},
+                "outcomesModule": {
+                    "primaryOutcomes": [{"measure": "30-day all-cause mortality"}],
+                    "secondaryOutcomes": [{"measure": "6-minute walk distance"}],
+                },
+            }
+        },
+        "NCT09999999": {
+            "protocolSection": {
+                "identificationModule": {
+                    "nctId": "NCT09999999",
+                    "briefTitle": "Inhaled Bronchodilator Study in Pediatric Asthma",
+                },
+                "designModule": {"enrollmentInfo": {"count": 800, "type": "ESTIMATED"}},
+                "outcomesModule": {
+                    "primaryOutcomes": [{"measure": "Forced expiratory volume in 1 second"}],
+                    "secondaryOutcomes": [{"measure": "Asthma exacerbation rate"}],
+                },
+            }
+        },
+    }
+
+    cases: list[tuple[str, str, str | None, list[dict[str, Any]]]] = []
+
+    # 1. Positive: OUTCOME_SWITCHING (own trial in abstract)
+    xml_os = ET.fromstring(
+        b"<article><front><article-meta><title-group><article-title>CardioShield in Acute Heart Failure</article-title></title-group>"
+        b"<abstract><p>In randomized trial NCT01234567, 390 patients were randomized. "
+        b"The primary endpoint was 6-minute walk distance at 12 weeks (p = 0.02).</p></abstract></article-meta></front></article>"
+    )
+    cases.append(("POS_OUTCOME_SWITCHING", "positive", "OUTCOME_SWITCHING", scan_design_xml(xml_os, "POS_OS", ctgov_fixtures=fixtures)))
+
+    # 2. Positive: OUTCOME_SWITCHING (own trial matched via title-to-CT.gov token overlap >= 0.25)
+    xml_title_match = ET.fromstring(
+        b"<article><front><article-meta><title-group><article-title>CardioShield Trial in Acute Heart Failure Outcomes</article-title></title-group>"
+        b"<abstract><p>We randomized 380 patients in a double-blind study. The primary endpoint was 6-minute walk distance (p = 0.03).</p></abstract>"
+        b"</article-meta></front><body><sec><title>Discussion</title><p>Protocol details are archived under NCT01234567.</p></sec></body></article>"
+    )
+    cases.append(("POS_OWN_TRIAL_TITLE_OVERLAP", "positive", "OUTCOME_SWITCHING", scan_design_xml(xml_title_match, "POS_TITLE", ctgov_fixtures=fixtures)))
+
+    # 3. Clean negative: Comparator NCT cited only in Discussion (skipped by own-trial filter!)
+    xml_comp_disc = ET.fromstring(
+        b"<article><front><article-meta><title-group><article-title>CardioShield Trial in Acute Heart Failure</article-title></title-group>"
+        b"<abstract><p>In randomized trial NCT01234567, 390 patients were randomized. "
+        b"The primary endpoint was 30-day all-cause mortality (p = 0.01). Secondary outcomes included 6-minute walk distance.</p></abstract>"
+        b"</article-meta></front><body><sec><title>Discussion</title>"
+        b"<p>Unlike prior pediatric asthma trial NCT09999999, our heart failure cohort enrolled older adults.</p></sec></body></article>"
+    )
+    cases.append(("NEG_COMPARATOR_IN_DISCUSSION", "negative", None, scan_design_xml(xml_comp_disc, "NEG_COMP", ctgov_fixtures=fixtures)))
+
+    # 4. Clean negative: Comparator NCT only in Discussion when paper itself has no NCT in abstract
+    xml_comp_only = ET.fromstring(
+        b"<article><front><article-meta><title-group><article-title>Observational Registry of Heart Failure Biomarkers</article-title></title-group>"
+        b"<abstract><p>We measured natriuretic peptides in 200 hospitalized heart failure patients.</p></abstract>"
+        b"</article-meta></front><body><sec><title>Discussion</title>"
+        b"<p>Our findings contrast with asthma trial NCT09999999.</p></sec></body></article>"
+    )
+    cases.append(("NEG_COMPARATOR_ONLY_DISCUSSION", "negative", None, scan_design_xml(xml_comp_only, "NEG_COMP_ONLY", ctgov_fixtures=fixtures)))
+
+    # 5. Positive: SUBGROUP_SPIN
+    xml_spin = ET.fromstring(
+        b"<article><abstract><p>The primary outcome of 30-day mortality showed no significant difference between arms (p = 0.42). "
+        b"In the subgroup of patients aged over 65 years, treatment significantly reduced events (p = 0.03). "
+        b"Conclusion: Drug X provides a significant clinical benefit for older patients.</p></abstract></article>"
+    )
+    cases.append(("POS_SUBGROUP_SPIN", "positive", "SUBGROUP_SPIN", scan_design_xml(xml_spin, "POS_SPIN")))
+
+    # 6. Clean negative: SUBGROUP_SPIN exploratory guard
+    xml_spin_ok = ET.fromstring(
+        b"<article><abstract><p>The primary outcome of 30-day mortality showed no significant difference (p = 0.48). "
+        b"A nominal difference in the older subgroup (p = 0.03) is exploratory only and hypothesis-generating.</p></abstract></article>"
+    )
+    cases.append(("NEG_SUBGROUP_GUARD", "negative", None, scan_design_xml(xml_spin_ok, "NEG_SPIN")))
+
+    # 7. Positive: CONSORT_ATTRITION_IMBALANCE
+    xml_attr = ET.fromstring(
+        b"<article><body><table-wrap><label>Table 1</label><caption><p>CONSORT Flow</p></caption>"
+        b"<table><thead><tr><th>Stage</th><th>Drug</th><th>Placebo</th></tr></thead><tbody>"
+        b"<tr><td>Randomized</td><td>100</td><td>100</td></tr>"
+        b"<tr><td>Analyzed</td><td>70</td><td>95</td></tr>"
+        b"</tbody></table></table-wrap></body></article>"
+    )
+    cases.append(("POS_CONSORT_ATTRITION", "positive", "CONSORT_ATTRITION_IMBALANCE", scan_design_xml(xml_attr, "POS_ATTR")))
+
+    # 8. Positive: UNADJUSTED_MULTIPLICITY
+    p_rows = "".join(
+        f"<tr><td>E{i}</td><td>{pv}</td></tr>"
+        for i, pv in enumerate(["0.61", "0.44", "0.28", "0.73", "0.19", "0.52", "0.85", "0.33", "0.11", "0.034", "0.041"], 1)
+    )
+    xml_mult = ET.fromstring(
+        (
+            "<article><body><table-wrap><label>Table 2</label><caption><p>Outcomes</p></caption>"
+            f"<table><thead><tr><th>Endpoint</th><th>P value</th></tr></thead><tbody>{p_rows}</tbody></table>"
+            "</table-wrap></body></article>"
+        ).encode("utf-8")
+    )
+    cases.append(("POS_MULTIPLICITY", "positive", "UNADJUSTED_MULTIPLICITY", scan_design_xml(xml_mult, "POS_MULT")))
+
+    tp = fp = fn = tn = 0
+    details: list[dict[str, Any]] = []
+    for name, label, expected_det, flgs in cases:
+        dets = sorted({f["detector"] for f in flgs})
+        if label == "positive":
+            ok = expected_det in dets
+            if ok:
+                tp += 1
+            else:
+                fn += 1
+        else:
+            ok = len(dets) == 0
+            if ok:
+                tn += 1
+            else:
+                fp += 1
+        details.append({"case": name, "label": label, "expected": expected_det, "detected": dets, "pass": ok})
+
+    precision = tp / (tp + fp) if (tp + fp) else 1.0
+    recall = tp / (tp + fn) if (tp + fn) else 1.0
+    return {
+        "status": "PASS" if (fp == 0 and fn == 0) else "FAIL",
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "tn": tn,
+        "precision": round(precision, 4),
+        "recall": round(recall, 4),
+        "cases": details,
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description="Stage-2 design, endpoint-switching & selective-reporting scanner (pure stdlib)."
     )
-    ap.add_argument("target", help="Path to a paper (.xml, .xml.gz, .nxml, .txt, .md)")
+    ap.add_argument("target", nargs="?", help="Path to a paper (.xml, .xml.gz, .nxml, .txt, .md)")
     ap.add_argument("--ctgov", action="store_true", help="Opt-in live ClinicalTrials.gov v2 API comparison")
     ap.add_argument("--ctgov-fixture", help="Path to offline ClinicalTrials.gov JSON fixture")
+    ap.add_argument("--no-own-trial-filter", action="store_true", help="Disable own-trial NCT filter (check all NCTs including Discussion comparators)")
+    ap.add_argument("--self-test", action="store_true", help="Run built-in synthetic self-test suite")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
     args = ap.parse_args()
+
+    if args.self_test:
+        res = run_self_test()
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            print(
+                f"screen_design --self-test: {res['status']} "
+                f"(TP={res['tp']} FP={res['fp']} FN={res['fn']} TN={res['tn']} "
+                f"precision={res['precision']*100:.1f}% recall={res['recall']*100:.1f}%)"
+            )
+            for c in res["cases"]:
+                mark = "PASS" if c["pass"] else "FAIL"
+                print(f"  [{mark}] {c['case']}: detected={c['detected']}")
+        return 0 if res["status"] == "PASS" else 1
+
+    if not args.target:
+        ap.error("Provide a file path or --self-test")
 
     path = Path(args.target)
     if not path.is_file():
@@ -1005,15 +1343,20 @@ def main() -> int:
     if args.ctgov_fixture:
         fixtures = json.loads(Path(args.ctgov_fixture).read_text(encoding="utf-8"))
 
+    own_trial_only = not args.no_own_trial_filter
     low = path.name.lower()
     paper_id = path.stem
     if low.endswith((".xml.gz", ".nxml.gz", ".xml", ".nxml")):
         raw = gzip.decompress(path.read_bytes()) if low.endswith(".gz") else path.read_bytes()
         root = ET.fromstring(raw)
-        flags = scan_design_xml(root, paper_id, ctgov_live=args.ctgov, ctgov_fixtures=fixtures)
+        flags = scan_design_xml(
+            root, paper_id, ctgov_live=args.ctgov, ctgov_fixtures=fixtures, own_trial_only=own_trial_only
+        )
     else:
         text = path.read_text(encoding="utf-8", errors="replace")
-        flags = scan_design_text(text, paper_id, ctgov_live=args.ctgov, ctgov_fixtures=fixtures)
+        flags = scan_design_text(
+            text, paper_id, ctgov_live=args.ctgov, ctgov_fixtures=fixtures, own_trial_only=own_trial_only
+        )
 
     payload = {
         "paper_id": paper_id,

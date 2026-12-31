@@ -44,6 +44,7 @@ import io
 import json
 import math
 import re
+import struct
 import sys
 import zipfile
 from collections import Counter, defaultdict
@@ -404,6 +405,120 @@ def classify_pair(a: NumCell | None, b: NumCell | None) -> tuple[str, str] | Non
 
 
 # ---------------------------------------------------------------------------
+# IEEE-754 float32 precision & ADC quantization-grid forensics (pure stdlib)
+# ---------------------------------------------------------------------------
+
+def _float32_roundtrip(val: float) -> tuple[float, int]:
+    """Pack/unpack val as little-endian IEEE-754 float32 and return (f32_val, uint32_bits)."""
+    try:
+        packed = struct.pack("<f", val)
+    except OverflowError:
+        return val, 0
+    f32_val = struct.unpack("<f", packed)[0]
+    bits = struct.unpack("<I", packed)[0]
+    return f32_val, bits
+
+
+def check_float32_pair(val_a: float, val_b: float) -> dict[str, Any]:
+    """Check whether two flagged values are IEEE-754 float32-equivalent or <=1 ULP apart."""
+    f32_a, bits_a = _float32_roundtrip(val_a)
+    f32_b, bits_b = _float32_roundtrip(val_b)
+    same_sign = (val_a >= 0.0 and val_b >= 0.0) or (val_a < 0.0 and val_b < 0.0)
+    ulp_distance = abs(bits_a - bits_b) if same_sign else None
+    exact_f32_match = (bits_a == bits_b)
+    within_1_ulp = (ulp_distance is not None and ulp_distance <= 1)
+    return {
+        "val_a_f32": f32_a,
+        "val_b_f32": f32_b,
+        "exact_f32_match": exact_f32_match,
+        "ulp_distance_f32": ulp_distance,
+        "within_1_ulp_f32": within_1_ulp,
+    }
+
+
+def check_adc_quantization_grid(
+    values: list[float],
+    *,
+    constant_delta: float | None = None,
+    rel_tol: float = 0.02,
+) -> dict[str, Any]:
+    """Test whether numeric values lie on a uniform ADC / instrument quantization grid."""
+    uniq = sorted({round(v, 10) for v in values if math.isfinite(v)})
+    if len(uniq) < 5:
+        return {
+            "is_quantized_grid": False,
+            "estimated_step": None,
+            "grid_fit_fraction": 0.0,
+            "n_unique": len(uniq),
+            "delta_is_grid_multiple": None,
+        }
+
+    diffs = [uniq[i + 1] - uniq[i] for i in range(len(uniq) - 1)]
+    pos_diffs = [d for d in diffs if d > 1e-11]
+    if not pos_diffs:
+        return {
+            "is_quantized_grid": False,
+            "estimated_step": None,
+            "grid_fit_fraction": 0.0,
+            "n_unique": len(uniq),
+            "delta_is_grid_multiple": None,
+        }
+
+    min_step = min(pos_diffs)
+    rounded_small = Counter(round(d, 8) for d in sorted(pos_diffs)[: max(3, len(pos_diffs) // 2)])
+    modal_step = rounded_small.most_common(1)[0][0]
+    candidates = [s for s in (min_step, modal_step) if s > 1e-11]
+
+    best_step = min_step
+    best_fit = 0.0
+    for step in candidates:
+        hits = 0
+        for d in pos_diffs:
+            ratio = d / step
+            if abs(ratio - round(ratio)) <= rel_tol:
+                hits += 1
+        fit = hits / len(pos_diffs)
+        if fit > best_fit:
+            best_fit = fit
+            best_step = step
+
+    is_grid = best_fit >= 0.90
+    delta_mult: bool | None = None
+    if constant_delta is not None and best_step > 1e-11:
+        dr = abs(constant_delta) / best_step
+        delta_mult = abs(dr - round(dr)) <= rel_tol
+
+    return {
+        "is_quantized_grid": is_grid,
+        "estimated_step": round(best_step, 10),
+        "grid_fit_fraction": round(best_fit, 4),
+        "n_unique": len(uniq),
+        "delta_is_grid_multiple": delta_mult,
+    }
+
+
+def forensic_precision_check(
+    val_pairs: list[tuple[float, float]],
+    *,
+    series_values: list[float] | None = None,
+    constant_delta: float | None = None,
+) -> dict[str, Any]:
+    """Run IEEE-754 float32 round-trip + ADC quantization-grid diagnostics on flagged cells."""
+    f32_checks = [check_float32_pair(a, b) for a, b in val_pairs[:10]]
+    n_f32_artifact = sum(1 for c in f32_checks if c["within_1_ulp_f32"])
+    adc = check_adc_quantization_grid(
+        series_values if series_values is not None else [a for a, _ in val_pairs],
+        constant_delta=constant_delta,
+    )
+    return {
+        "float32_checked_pairs": len(f32_checks),
+        "float32_within_1_ulp_pairs": n_f32_artifact,
+        "all_pairs_float32_artifact": bool(f32_checks) and n_f32_artifact == len(f32_checks),
+        "adc_quantization": adc,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Statistical calibration & structural false-positive guards
 # ---------------------------------------------------------------------------
 
@@ -663,6 +778,11 @@ def _find_blocks_at_displacement(
                 }
                 for r, c, ca, cb, op in qualifying_edits[:5]
             ]
+            block_series = [v for vs in col_vals.values() for v in vs]
+            precision_diag = forensic_precision_check(
+                [(ca.val, cb.val) for _, _, ca, cb, _ in qualifying_edits],
+                series_values=block_series,
+            )
             findings.append({
                 "detector": "SUPP_DIGIT_SWAP_BLOCK",
                 "severity": "high",
@@ -678,6 +798,7 @@ def _find_blocks_at_displacement(
                 "p_fisher": round(p_fisher, 12),
                 "p_bonferroni": round(p_adj, 12),
                 "edit_examples": examples,
+                "precision_forensics": precision_diag,
                 "quote": (
                     f"{range_a} vs {range_b}: {n_exact}/{comparable} exact + "
                     f"{len(qualifying_edits)} digit edit(s) "
@@ -783,6 +904,11 @@ def _scan_fixed_offset_columns(
                 for r, ca, cb in pairs
                 if abs((cb.val - ca.val) - modal_delta) > 1e-5
             ]
+            precision_diag = forensic_precision_check(
+                [(ca.val, cb.val) for _, ca, cb in pairs[:10]],
+                series_values=vals1,
+                constant_delta=modal_delta,
+            )
             findings.append({
                 "detector": "SUPP_FIXED_OFFSET_BLOCK",
                 "severity": "suspicious",
@@ -795,6 +921,7 @@ def _scan_fixed_offset_columns(
                 "exception_rows": exceptions[:5],
                 "p_fisher": round(p_fisher, 12),
                 "p_bonferroni": round(p_adj, 12),
+                "precision_forensics": precision_diag,
                 "quote": (
                     f"{range_b} = {range_a} + {modal_delta:g} on {modal_count}/{len(pairs)} rows "
                     f"(p_adj={p_adj:.2e})"
