@@ -824,11 +824,21 @@ def scan_prose_text(text: str, paper_id: str, stats: Counter, para_idx: int = 0)
     return flags
 
 
-def scan_xml(root: ET.Element, paper_id: str, enable_carlisle: bool = False, stats: Counter | None = None) -> list[dict[str, Any]]:
+def scan_xml(
+    root: ET.Element,
+    paper_id: str,
+    enable_carlisle: bool = False,
+    stats: Counter | None = None,
+    enable_ctgov: bool = False,
+    ctgov_fixtures: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     _strip_namespaces(root)
     if stats is None:
         stats = Counter()
     flags: list[dict[str, Any]] = []
+    _script_dir = str(Path(__file__).resolve().parent)
+    if _script_dir not in sys.path:
+        sys.path.insert(0, _script_dir)
 
     # 1. Prose CI & inline 2x2 checks (preserve prose even when <p> embeds a <table-wrap>)
     for pi, p in enumerate(root.findall(".//abstract//p") + root.findall(".//body//p")):
@@ -1131,6 +1141,14 @@ def scan_xml(root: ET.Element, paper_id: str, enable_carlisle: bool = False, sta
                 if p_comb < 1e-4 or p_comb > 1.0 - 1e-4:
                     add("CARLISLE_BASELINE", n_vars=len(deduped), stouffer_z=round(stouffer_z, 3), p_combined=p_comb)
 
+    # 4. Stage-2 Design, Endpoint-Switching & Selective-Reporting detectors
+    import screen_design
+    flags.extend(
+        screen_design.scan_design_xml(
+            root, paper_id, ctgov_live=enable_ctgov, ctgov_fixtures=ctgov_fixtures
+        )
+    )
+
     return flags
 
 
@@ -1148,10 +1166,18 @@ def _paper_id_from_path(path: Path) -> str:
     return path.stem
 
 
-def scan_file(path: Path, enable_carlisle: bool = False) -> dict[str, Any]:
+def scan_file(
+    path: Path,
+    enable_carlisle: bool = False,
+    enable_ctgov: bool = False,
+    ctgov_fixtures: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     paper_id = _paper_id_from_path(path)
     low_name = path.name.lower()
     stats: Counter = Counter()
+    _script_dir = str(Path(__file__).resolve().parent)
+    if _script_dir not in sys.path:
+        sys.path.insert(0, _script_dir)
     if low_name.endswith(SUPPORTED_SUPP_EXTS):
         import screen_supplements
         return screen_supplements.scan_supplement_file(path)
@@ -1170,13 +1196,26 @@ def scan_file(path: Path, enable_carlisle: bool = False) -> dict[str, Any]:
         if low_name.endswith(SUPPORTED_XML_EXTS):
             raw = gzip.decompress(path.read_bytes()) if low_name.endswith(".gz") else path.read_bytes()
             root = ET.fromstring(raw)
-            flags = scan_xml(root, paper_id, enable_carlisle=enable_carlisle, stats=stats)
+            flags = scan_xml(
+                root,
+                paper_id,
+                enable_carlisle=enable_carlisle,
+                stats=stats,
+                enable_ctgov=enable_ctgov,
+                ctgov_fixtures=ctgov_fixtures,
+            )
         else:
             text = path.read_text(encoding="utf-8", errors="replace")
             flags = scan_prose_text(text, paper_id, stats, para_idx=0)
             flags.extend(scan_statcheck(norm(text), paper_id, stats))
             import screen_papermill
             flags.extend(screen_papermill.scan_tortured_phrases(text, paper_id))
+            import screen_design
+            flags.extend(
+                screen_design.scan_design_text(
+                    text, paper_id, ctgov_live=enable_ctgov, ctgov_fixtures=ctgov_fixtures
+                )
+            )
     except Exception as exc:
         return {
             "paper_id": paper_id,
@@ -1203,8 +1242,12 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Deterministic statistical & numerical integrity scanner for academic papers.")
     ap.add_argument("target", help="Path to a paper/supplement (.xml, .xml.gz, .nxml, .txt, .md, .xlsx, .csv, .tsv) or directory")
     ap.add_argument("--carlisle", action="store_true", help="Enable exploratory Carlisle-Stouffer baseline check on Table 1")
+    ap.add_argument("--ctgov", action="store_true", help="Enable live ClinicalTrials.gov v2 API outcome-switching comparison")
+    ap.add_argument("--ctgov-fixture", help="Optional path to offline ClinicalTrials.gov JSON fixture")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
     args = ap.parse_args()
+
+    ctgov_fixtures = json.loads(Path(args.ctgov_fixture).read_text(encoding="utf-8")) if args.ctgov_fixture else None
 
     target = Path(args.target)
     if target.is_dir():
@@ -1218,7 +1261,10 @@ def main() -> int:
         print(f"ERROR: target not found: {target}", file=sys.stderr)
         return 2
 
-    results = [scan_file(f, enable_carlisle=args.carlisle) for f in files]
+    results = [
+        scan_file(f, enable_carlisle=args.carlisle, enable_ctgov=args.ctgov, ctgov_fixtures=ctgov_fixtures)
+        for f in files
+    ]
     if args.json:
         print(json.dumps(results if target.is_dir() else (results[0] if results else {}), indent=2))
     else:

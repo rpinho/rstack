@@ -34,6 +34,7 @@ from xml.etree import ElementTree as ET
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
+import screen_design  # noqa: E402
 import screen_paper  # noqa: E402
 import screen_papermill  # noqa: E402
 import screen_supplements  # noqa: E402
@@ -65,6 +66,10 @@ DETECTOR_FAMILY = {
     "CITATION_RING_CLIQUE": "CITATION_MILL",
     "BURSTY_SELF_CITATION": "CITATION_MILL",
     "RECYCLED_REFERENCE_LIST": "CITATION_MILL",
+    "OUTCOME_SWITCHING": "DESIGN_REPORTING",
+    "SUBGROUP_SPIN": "DESIGN_REPORTING",
+    "CONSORT_ATTRITION_IMBALANCE": "DESIGN_REPORTING",
+    "UNADJUSTED_MULTIPLICITY": "DESIGN_REPORTING",
 }
 
 
@@ -89,6 +94,8 @@ def infer_expected_family(expected_errors: list[str]) -> set[str]:
         fams.add("DUPLICATION")
     if re.search(r"\bcarlisle(?:_baseline)?\b", blob):
         fams.add("CARLISLE")
+    if re.search(r"\b(?:outcome_switching|subgroup_spin|consort_attrition|attrition|multiplicity|design_reporting)\b", blob):
+        fams.add("DESIGN_REPORTING")
     return fams
 
 
@@ -469,6 +476,161 @@ def _run_papermill_self_tests() -> list[tuple[str, str, str | None, list[str]]]:
     return out
 
 
+def _run_design_self_tests() -> list[tuple[str, str, str | None, list[str]]]:
+    """Synthetic Stage-2 design, endpoint-switching & selective-reporting tests (6 positive + 5 clean controls)."""
+    out: list[tuple[str, str, str | None, list[str]]] = []
+
+    ctgov_fixture = {
+        "NCT01234567": {
+            "protocolSection": {
+                "identificationModule": {"nctId": "NCT01234567"},
+                "designModule": {"enrollmentInfo": {"count": 400, "type": "ESTIMATED"}},
+                "outcomesModule": {
+                    "primaryOutcomes": [
+                        {"measure": "30-day all-cause mortality", "timeFrame": "30 days"}
+                    ],
+                    "secondaryOutcomes": [
+                        {"measure": "6-minute walk distance", "timeFrame": "12 weeks"}
+                    ],
+                },
+            }
+        }
+    }
+
+    # 1. Positive: OUTCOME_SWITCHING (unreported/demoted primary + promoted secondary)
+    os_xml = ET.fromstring(
+        b"<article><abstract><p>In randomized trial NCT01234567, 390 patients were randomized. "
+        b"The primary endpoint was 6-minute walk distance at 12 weeks, which improved significantly (p = 0.02). "
+        b"Secondary outcomes included hospital readmission.</p></abstract></article>"
+    )
+    os_dets = sorted({
+        f["detector"]
+        for f in screen_paper.scan_xml(os_xml, "SYN_OUTCOME_SWITCH", ctgov_fixtures=ctgov_fixture)
+    })
+    out.append(("SYN_OUTCOME_SWITCHING_ENDPOINT", "positive", "OUTCOME_SWITCHING", os_dets))
+
+    # 2. Positive: OUTCOME_SWITCHING (>=25% sample-size shortfall: 240 vs 400 = 40% shortfall)
+    sf_xml = ET.fromstring(
+        b"<article><abstract><p>In randomized trial NCT01234567, 240 patients were randomized to drug or placebo. "
+        b"The primary endpoint was 30-day all-cause mortality, which did not differ (p = 0.31).</p></abstract></article>"
+    )
+    sf_dets = sorted({
+        f["detector"]
+        for f in screen_paper.scan_xml(sf_xml, "SYN_SHORTFALL", ctgov_fixtures=ctgov_fixture)
+    })
+    out.append(("SYN_OUTCOME_SWITCHING_SHORTFALL", "positive", "OUTCOME_SWITCHING", sf_dets))
+
+    # 3. Clean negative: OUTCOME_SWITCHING (registered primary matches + enrollment 380/400 = 5% shortfall)
+    ok_os_xml = ET.fromstring(
+        b"<article><abstract><p>In randomized trial NCT01234567, 380 patients were randomized. "
+        b"The primary endpoint was 30-day all-cause mortality (p = 0.01). "
+        b"Secondary outcomes included 6-minute walk distance.</p></abstract></article>"
+    )
+    ok_os_dets = sorted({
+        f["detector"]
+        for f in screen_paper.scan_xml(ok_os_xml, "SYN_CLEAN_OUTCOME", ctgov_fixtures=ctgov_fixture)
+    })
+    out.append(("SYN_CLEAN_OUTCOME_MATCH", "negative", None, ok_os_dets))
+
+    # 4. Positive: SUBGROUP_SPIN (non-sig primary + celebratory unadjusted subgroup p < 0.05)
+    spin_xml = ET.fromstring(
+        b"<article><abstract><p>The primary outcome of 30-day mortality showed no significant difference between arms (p = 0.42). "
+        b"However, in the subgroup of patients aged over 65 years, treatment significantly reduced events (p = 0.03). "
+        b"Conclusion: Drug X provides a significant clinical benefit for older patients.</p></abstract></article>"
+    )
+    spin_dets = sorted({f["detector"] for f in screen_paper.scan_xml(spin_xml, "SYN_SUBGROUP_SPIN")})
+    out.append(("SYN_SUBGROUP_SPIN", "positive", "SUBGROUP_SPIN", spin_dets))
+
+    # 5. Clean negative: SUBGROUP_SPIN guard (explicit exploratory/hypothesis-generating caveat)
+    clean_spin_xml = ET.fromstring(
+        b"<article><abstract><p>The primary outcome of 30-day mortality showed no significant difference between arms (p = 0.48). "
+        b"A nominal difference in the older subgroup (p = 0.03) is exploratory only and hypothesis-generating, "
+        b"not adjusted for multiplicity.</p></abstract></article>"
+    )
+    clean_spin_dets = sorted({f["detector"] for f in screen_paper.scan_xml(clean_spin_xml, "SYN_CLEAN_SUBGROUP_GUARD")})
+    out.append(("SYN_CLEAN_SUBGROUP_GUARD", "negative", None, clean_spin_dets))
+
+    # 6. Positive: CONSORT_ATTRITION_IMBALANCE (severe overall attrition 32% >= 25% without ITT/sensitivity)
+    ov_attr_xml = ET.fromstring(
+        b"<article><body><table-wrap><label>Table 1</label><caption><p>Participant Flow</p></caption>"
+        b"<table><thead><tr><th>Stage</th><th>Drug</th><th>Placebo</th></tr></thead><tbody>"
+        b"<tr><td>Randomized</td><td>100</td><td>100</td></tr>"
+        b"<tr><td>Analyzed</td><td>68</td><td>68</td></tr>"
+        b"</tbody></table></table-wrap></body></article>"
+    )
+    ov_attr_dets = sorted({f["detector"] for f in screen_paper.scan_xml(ov_attr_xml, "SYN_ATTR_OVERALL")})
+    out.append(("SYN_CONSORT_ATTRITION_OVERALL", "positive", "CONSORT_ATTRITION_IMBALANCE", ov_attr_dets))
+
+    # 7. Positive: CONSORT_ATTRITION_IMBALANCE (differential arm attrition 28% vs 5% = 23pp >= 10pp)
+    diff_attr_xml = ET.fromstring(
+        b"<article><body><table-wrap><label>Table 1</label><caption><p>CONSORT Flow</p></caption>"
+        b"<table><thead><tr><th>Disposition</th><th>Intervention</th><th>Control</th></tr></thead><tbody>"
+        b"<tr><td>Randomized</td><td>100</td><td>100</td></tr>"
+        b"<tr><td>Included in primary analysis</td><td>72</td><td>95</td></tr>"
+        b"</tbody></table></table-wrap></body></article>"
+    )
+    diff_attr_dets = sorted({f["detector"] for f in screen_paper.scan_xml(diff_attr_xml, "SYN_ATTR_DIFF")})
+    out.append(("SYN_CONSORT_ATTRITION_DIFF", "positive", "CONSORT_ATTRITION_IMBALANCE", diff_attr_dets))
+
+    # 8. Clean negative: CONSORT_ATTRITION_IMBALANCE (low balanced attrition: 5% vs 4%)
+    clean_attr_xml = ET.fromstring(
+        b"<article><body><table-wrap><label>Table 1</label><caption><p>CONSORT Flow</p></caption>"
+        b"<table><thead><tr><th>Disposition</th><th>Intervention</th><th>Control</th></tr></thead><tbody>"
+        b"<tr><td>Randomized</td><td>100</td><td>100</td></tr>"
+        b"<tr><td>Analyzed</td><td>95</td><td>96</td></tr>"
+        b"</tbody></table></table-wrap></body></article>"
+    )
+    clean_attr_dets = sorted({f["detector"] for f in screen_paper.scan_xml(clean_attr_xml, "SYN_CLEAN_ATTR_BAL")})
+    out.append(("SYN_CLEAN_CONSORT_BALANCED", "negative", None, clean_attr_dets))
+
+    # 9. Clean negative: CONSORT_ATTRITION_IMBALANCE guard (multiple imputation + sensitivity analysis disclosed)
+    itt_attr_xml = ET.fromstring(
+        b"<article><body><p>Missing outcomes were handled using multiple imputation and a tipping-point "
+        b"sensitivity analysis for attrition confirmed the primary result.</p>"
+        b"<table-wrap><label>Table 1</label><caption><p>CONSORT Flow</p></caption>"
+        b"<table><thead><tr><th>Disposition</th><th>Drug</th><th>Placebo</th></tr></thead><tbody>"
+        b"<tr><td>Randomized</td><td>100</td><td>100</td></tr>"
+        b"<tr><td>Completed follow-up</td><td>70</td><td>92</td></tr>"
+        b"</tbody></table></table-wrap></body></article>"
+    )
+    itt_attr_dets = sorted({f["detector"] for f in screen_paper.scan_xml(itt_attr_xml, "SYN_CLEAN_ATTR_ITT")})
+    out.append(("SYN_CLEAN_CONSORT_ITT_GUARD", "negative", None, itt_attr_dets))
+
+    # 10. Positive: UNADJUSTED_MULTIPLICITY (>=10 distinct p-values, borderline 0.01<=p<0.05, zero adjustment)
+    mult_rows = "".join(
+        f"<tr><td>Endpoint {i}</td><td>{pv}</td></tr>"
+        for i, pv in enumerate(
+            ["0.61", "0.44", "0.28", "0.73", "0.19", "0.52", "0.85", "0.33", "0.11", "0.034", "0.041", "0.67"],
+            start=1,
+        )
+    )
+    mult_xml = ET.fromstring(
+        (
+            "<article><body><p>We evaluated 12 clinical endpoints across the cohort.</p>"
+            "<table-wrap><label>Table 2</label><caption><p>Efficacy Outcomes</p></caption>"
+            "<table><thead><tr><th>Endpoint</th><th>P value</th></tr></thead>"
+            f"<tbody>{mult_rows}</tbody></table></table-wrap></body></article>"
+        ).encode("utf-8")
+    )
+    mult_dets = sorted({f["detector"] for f in screen_paper.scan_xml(mult_xml, "SYN_MULTIPLICITY")})
+    out.append(("SYN_UNADJUSTED_MULTIPLICITY", "positive", "UNADJUSTED_MULTIPLICITY", mult_dets))
+
+    # 11. Clean negative: UNADJUSTED_MULTIPLICITY guard (Benjamini-Hochberg FDR adjustment disclosed)
+    clean_mult_xml = ET.fromstring(
+        (
+            "<article><body><p>We evaluated 12 clinical endpoints and applied Benjamini-Hochberg FDR "
+            "adjustment for multiple testing.</p>"
+            "<table-wrap><label>Table 2</label><caption><p>Efficacy Outcomes</p></caption>"
+            "<table><thead><tr><th>Endpoint</th><th>P value</th></tr></thead>"
+            f"<tbody>{mult_rows}</tbody></table></table-wrap></body></article>"
+        ).encode("utf-8")
+    )
+    clean_mult_dets = sorted({f["detector"] for f in screen_paper.scan_xml(clean_mult_xml, "SYN_CLEAN_MULT_FDR")})
+    out.append(("SYN_CLEAN_MULTIPLICITY_FDR", "negative", None, clean_mult_dets))
+
+    return out
+
+
 def run_self_test() -> dict:
     """Built-in synthetic JATS XML + supplementary spreadsheet + paper-mill benchmark (20 positive + 8 clean controls)."""
     cases = [
@@ -546,7 +708,7 @@ def run_self_test() -> dict:
             fp += int(not clean)
             details.append({"id": cid, "expected": "CLEAN", "got": dets, "pass": clean})
 
-    for cid, label, expected_det, dets in _run_supplement_self_tests() + _run_papermill_self_tests():
+    for cid, label, expected_det, dets in _run_supplement_self_tests() + _run_papermill_self_tests() + _run_design_self_tests():
         if label == "positive":
             hit = expected_det in dets
             tp += int(hit)

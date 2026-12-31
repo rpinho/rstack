@@ -19,12 +19,14 @@ Every rule in this workflow is distilled from empirical audits of open-access bi
 
 ---
 
-## Stage 1: Deterministic Multi-Detector Screening (`scripts/screen_paper.py`, `scripts/screen_supplements.py`, `scripts/screen_papermill.py`)
+## Stage 1: Deterministic Multi-Detector Screening (`scripts/screen_paper.py`, `scripts/screen_supplements.py`, `scripts/screen_papermill.py`, `scripts/screen_design.py`)
 
 Run the unified scanner on a single paper (`.xml`, `.xml.gz`, `.txt`, `.md`), supplementary spreadsheet (`.xlsx`, `.csv`, `.tsv`), or a directory of files:
 
 ```bash
 python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/paper.xml
+python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/rct.xml --ctgov --json
+python3 skills/literature-audit-factory/scripts/screen_design.py path/to/rct.xml --ctgov-fixture ctgov.json --json
 python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/supplement.xlsx --json
 python3 skills/literature-audit-factory/scripts/screen_supplements.py path/to/supplements_dir/ --json
 python3 skills/literature-audit-factory/scripts/screen_papermill.py path/to/citation_corpus.json --citation-graph --json
@@ -32,7 +34,7 @@ python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/papers_d
 python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/rct.xml --carlisle --json
 ```
 
-### The 12 Built-In Detector Families (XML/Text + Supplementary Spreadsheets + Paper-Mill/Citation-Mill)
+### The 16 Built-In Detector Families (XML/Text + Supplements + Paper-Mill + Stage-2 Design/Selective-Reporting)
 
 | # | Detector(s) | What It Checks | Built-In False-Positive Guards |
 |---|---|---|---|
@@ -48,6 +50,10 @@ python3 skills/literature-audit-factory/scripts/screen_paper.py path/to/rct.xml 
 | 10 | `SUPP_DIGIT_SWAP_BLOCK`, `SUPP_EXACT_DUPLICATE_BLOCK`, `SUPP_FIXED_OFFSET_BLOCK`, `SUPP_SHUFFLED_OR_TRANSPOSED_BLOCK` (`scripts/screen_supplements.py`, auto-dispatched for `.xlsx`/`.csv`/`.tsv`) | Pure-Python stdlib (`zipfile` + `xml.etree.ElementTree` + `csv`) supplementary spreadsheet scanner for within-sheet and cross-sheet near-duplicate rectangular blocks with single-digit edits (substitutions, transpositions, indels), exact copied blocks, constant additive-offset column copies, and **order-independent numerical fingerprinting** (multiset / sorted rounded-value signatures catching shuffled-row or transposed col-vs-row copies). Clean-room MIT implementation inspired by forensic metascience spreadsheet-block screening concepts highlighted by The Metascience Observatory. | Informative-value filter (skips zeros, small ints, years, low-sig constants); monotone arithmetic/geometric progression guard; rounding/truncation guard; metadata/axis header guard; misaligned-row empirical Fisher's exact test with Bonferroni search-space adjustment. |
 | 11 | `TORTURED_PHRASE` (`scripts/screen_papermill.py`, auto-run in `screen_paper.py`) | Deterministic paper-mill synonym-substitution detector (Cabanac, Labbe & Magazinov 2021) catching classic tortured phrases (`bosom peril`, `counterfeit consciousness`, `colossal information`, `profound neural`, `arbitrary woodland`, `flag to commotion`, `mean squared blunder`, etc.). | Meta-research context guard skips papers explicitly studying tortured phrases / paper mills. |
 | 12 | `CITATION_RING_CLIQUE`, `BURSTY_SELF_CITATION`, `RECYCLED_REFERENCE_LIST` (`scripts/screen_papermill.py`, offline JSON or opt-in OpenAlex/Crossref API) | Citation-mill graph & reference-list screener computing reciprocal citation clique density (`>=3` nodes, density `>=0.65`, reciprocal `>=0.50`), bursty self-citation ratio (`>=40%`, `>=8` self-cites, `>=70%` in `<=2` years), and recycled reference-list Jaccard overlap (`>=0.60` across `>=15`-ref papers). | Excludes same-author pairs from `RECYCLED_REFERENCE_LIST` so legitimate follow-up studies by the same lab are never false-flagged. |
+| 13 | `OUTCOME_SWITCHING` (`scripts/screen_design.py`, auto-wired; opt-in `--ctgov` live API or `--ctgov-fixture` offline JSON) | Extracts NCT IDs (`NCT\d{8}`) from JATS XML / text and compares ClinicalTrials.gov v2 registered primary/secondary outcomes and target enrollment against the paper's abstract/results primary endpoint, flagging unreported primaries, demoted primaries, promoted secondaries, and `>=25%` sample-size shortfalls. | Opt-in network (`--ctgov`) so default scans stay 100% offline/deterministic; skips secondary measures that substantially overlap a registered primary. |
+| 14 | `SUBGROUP_SPIN` (`scripts/screen_design.py`, auto-run in `screen_paper.py`) | Flags abstracts/conclusions where the stated primary endpoint is non-significant (`p > 0.05` / `"no significant difference"`) while the conclusion highlights a secondary or subgroup `p < 0.05` with celebratory framing. | Skips papers disclosing multiplicity adjustment (`Bonferroni`, `Holm`, `FDR`, `gatekeeping`, etc.) or explicit exploratory/hypothesis-generating caveats. |
+| 15 | `CONSORT_ATTRITION_IMBALANCE` (`scripts/screen_design.py`, auto-run in `screen_paper.py`) | Extracts randomized vs analyzed `N` per arm from JATS XML CONSORT/disposition tables or prose and flags severe overall attrition (`>=25%`) or differential arm attrition (`>=10` percentage-point gap between arms). | Skips papers explicitly disclosing ITT missing-data imputation or attrition sensitivity analyses (`multiple imputation`, `tipping-point`, `MMRM`, `LOCF`, etc.). |
+| 16 | `UNADJUSTED_MULTIPLICITY` (`scripts/screen_design.py`, auto-run in `screen_paper.py`) | Flags papers reporting `>=10` distinct hypothesis-test p-values in results/tables with borderline `0.01 <= p < 0.05` headline findings and zero mention of multiplicity adjustment. | Excludes baseline demographic tables and alpha-threshold definitions (`p < 0.05 was considered significant`); skips any paper mentioning Bonferroni, Holm, FDR, Benjamini-Hochberg, Tukey, etc. |
 
 ---
 
@@ -68,16 +74,15 @@ python3 skills/literature-audit-factory/scripts/screen_paper.py ./portfolio_xml/
 
 ---
 
-## Stage 2: Protocol, Registry, CONSORT & Replication-Archive Checks
+## Stage 2: Automated & Manual Protocol, Registry, CONSORT & Replication-Archive Checks (`scripts/screen_design.py`)
 
-For high-impact clinical trials or papers with deposited data, run three orthogonal checks beyond XML arithmetic:
+Beyond XML arithmetic, Stage 2 combines automated pure-stdlib screening (`scripts/screen_design.py`, auto-wired into `screen_paper.py`) with manual replication-archive verification:
 
-1. **ClinicalTrials.gov v2 API Registry Comparison (`https://clinicaltrials.gov/api/v2/studies/<NCT_ID>`):**
-   - Compare registered primary outcome(s) and timeframe against the published primary endpoint.
-   - Check pre-specified enrollment vs. published randomized `N` and completion status (ghost trials: completed `>= 24` months ago with zero results posted or published).
-2. **CONSORT Participant Flow & Attrition Arithmetic:**
-   - Reconcile `Assessed -> Excluded -> Randomized -> Allocated -> Lost to Follow-Up -> Analyzed` per arm.
-   - Check whether an ITT claim silently dropped randomized participants and whether restoring dropouts flips the primary outcome.
+1. **ClinicalTrials.gov v2 API Registry Comparison (`OUTCOME_SWITCHING`, `--ctgov` or `--ctgov-fixture`):**
+   - Automatically extracts `NCT\d{8}` IDs, compares registered primary/secondary outcomes against published abstract/results primary endpoints (unreported primaries, demoted primaries, promoted secondaries), and flags `>= 25%` enrollment shortfalls. Also manually check completion status for ghost trials (completed `>= 24` months ago with zero results posted or published).
+2. **CONSORT Participant Flow, Attrition & Spin (`CONSORT_ATTRITION_IMBALANCE`, `SUBGROUP_SPIN`, `UNADJUSTED_MULTIPLICITY`):**
+   - Automatically flags severe overall attrition (`>= 25%`) or differential arm attrition (`>= 10pp`) without ITT/sensitivity disclosure, non-significant primary endpoints spun via unadjusted subgroup/secondary `p < 0.05` conclusions, and `>= 10` unadjusted hypothesis-test p-values with borderline `0.01 <= p < 0.05` findings.
+   - Manually reconcile `Assessed -> Excluded -> Randomized -> Allocated -> Lost to Follow-Up -> Analyzed` per arm and test whether restoring dropouts flips the primary outcome.
 3. **Replication Archive & Source-Data Checks (`.xlsx`, `.csv`, `.dta`, `.log`, `.tex`):**
    - Scan all numeric columns (`n >= 30`, `>= 12` unique values) for exact or affine duplicates (`y = a*x + b` with residual `<= 1e-7 * ptp(y)`).
    - Check printed summary tables for feasibility (`min <= mean <= max`, `sd >= 0`, `n >= 0`) and cross-check printed table stats against raw deposited vectors.
@@ -148,7 +153,7 @@ Evaluated on three benchmarks (Python 3.10+ stdlib only, zero external dependenc
 
 | Benchmark | Positives / Negatives | Precision | Recall (95% Wilson CI) | F1 | Notes |
 |---|---:|---:|---:|---:|---|
-| Built-in `--self-test` | 20 / 8 | 100.0% | 100.0% | 100.0% | Reproducible out of the box; covers all 8 non-Carlisle XML detector categories + 4 supplementary spreadsheet detector classes (within/cross-sheet digit-swap, exact block, fixed-offset, shuffled/transposed order-independent fingerprints) + paper-mill tortured phrases + citation-mill graph checks + SEM/scientific-notation/namespaced-XML/monotone-grid/meta-research/same-author regression guards |
+| Built-in `--self-test` | 26 / 13 | 100.0% | 100.0% | 100.0% | Reproducible out of the box; covers all 8 non-Carlisle XML detector categories + 4 supplementary spreadsheet detector classes + paper-mill/citation-mill checks + 4 Stage-2 design/selective-reporting detectors (`OUTCOME_SWITCHING`, `SUBGROUP_SPIN`, `CONSORT_ATTRITION_IMBALANCE`, `UNADJUSTED_MULTIPLICITY`) + all regression guards |
 | Internal development gold set (real verified-error corpus + unflagged controls) | 69 / 50 | 97.2% | 100.0% (94.7–100.0%) | 98.6% | 100.0% detector-family recall (69/69); 2 flagged controls conservatively scored as FP against frozen labels |
 | Conditional synthetic XML mutation injection-recovery (`seed=20261230`) | 50 / 50 | 96.2% | 100.0% (92.9–100.0%) | 98.0% | 10/10 across all 5 injected mutation classes (`CI_OUTSIDE`, `DUPLICATED_COLUMN`, `TABLE_2X2_FLIP`, `TABLE_MEAN_SD_FLIP`/`TABLE_ANOVA_FLIP`, `PCT_GT_100`/`TABLE_PCT_MISMATCH`) |
 
