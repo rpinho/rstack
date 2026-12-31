@@ -109,3 +109,11 @@ def test_discovery_auto_materials() -> None:
     assert lbl == "lead"
     assert len(ext["materials"]) == 1
     assert ext["materials"][0]["doi"] == "10.1098/rsos.250826"
+
+
+def test_split_author_rejects_isolated_initials() -> None:
+    # Broken JATS string with odd comma parts must return [] so it falls back to LLM
+    assert pw._split_author_segment("Perez , M. C. , & Neves , R. I. Sondak , V. K.") == []
+    # Clean paired authors still work
+    assert pw._split_author_segment("Kim , H. E. , Shim , H. J.") == ["Kim, H. E", "Shim, H. J"]
+

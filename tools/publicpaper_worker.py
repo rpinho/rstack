@@ -707,7 +707,7 @@ def _authors_match(printed_authors: list[str], record_authors: list[str]) -> boo
                 break
         if found:
             matched += 1
-    return matched >= max(1, math.ceil(0.6 * len(clean_printed)))
+    return matched == len(clean_printed)
 
 
 def _http_get_json(url: str, timeout: int = 10) -> dict[str, Any] | None:
@@ -837,9 +837,6 @@ def verify_reference(ext: dict[str, Any], item_text: str = "") -> tuple[str, dic
                 break
 
     if not records:
-        # Per join.txt: lookup miss with no printed DOI or PMID is not_applicable, not a flag
-        if not doi and not has_pmid:
-            return "not_applicable", {"resolved": False, "no_doi_or_pmid": True}
         return "reference_unresolved", {"resolved": False}
 
     if any(r["retracted"] for r in records):
@@ -964,6 +961,9 @@ def _split_author_segment(raw_authors: str) -> list[str]:
             return []
         if _fold_text(p) in ("et al", "et al.", "and", "&"):
             continue
+        # Reject isolated initials (e.g. "H. E." or "M.") caused by broken comma-pairing
+        if re.fullmatch(r"(?:[A-Z]\.?\s*){1,4}", p):
+            return []
         if not re.search(r"[A-Za-z]", p):
             return []
         clean.append(p)
