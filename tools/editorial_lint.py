@@ -24,11 +24,19 @@ Rules:
                        harness plumbing or stats jargon (CLI-wrapper, rerun fixed,
                        weight shakes, Bonferroni, Wilcoxon, p_bonf, z-score,
                        null exclusion, "full code and DOI on GitHub", etc.).
+  POST1_QUESTION_OPENER (--mode post1) Reject rhetorical-question Post 1 openers
+                       ("Which AI...?", "Can AI...?", "What if...?", or any first
+                       sentence ending in '?') unless --allow-question is passed.
+  IG_HASHTAG_LIMIT     (--mode ig) Instagram Reels captions must have <= 5 hashtags.
+  IG_CAPTION_LENGTH    (--mode ig) Instagram Reels captions must be <= 400 chars
+                       unless --allow-long-caption is passed.
+  TIKTOK_RAW_URL       (--mode tiktok) TikTok captions must contain 0 raw URLs or
+                       bare github.com / *.github.io links.
   PII_LEAK             Zero real personal/third-party emails, formatted personal
                        phone numbers, or local filesystem paths in public drafts.
 
 Usage:
-  python3 tools/editorial_lint.py [--mode general|post1|audit|reply] [--json] FILE...
+  python3 tools/editorial_lint.py [--mode general|post1|audit|reply|ig|tiktok] [--json] FILE...
   python3 tools/editorial_lint.py --mode post1 --text "Draft copy..."
   cat draft.txt | python3 tools/editorial_lint.py --mode audit -
 """
@@ -132,7 +140,25 @@ POST1_BANNED_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("chi-square jargon", re.compile(r"\bchi-?square\b", re.I)),
 )
 
-# 6. PII & local path leaks
+# 6. Post 1 rhetorical-question opener (--mode post1)
+FIRST_SENTENCE_END_RE = re.compile(r"(?:\.(?!\d)|[!?])(?=\s|$|[\"'”’)\]])")
+RHETORICAL_QUESTION_LEAD_RE = re.compile(
+    r"^(?:which|can|could|would|should|what\s+if|why\s+do|why\s+does|how\s+does|how\s+do|"
+    r"is\s+ai|are\s+ai|does\s+ai|do\s+ai|will\s+ai)\b",
+    re.I,
+)
+
+# 7. Instagram Reels & TikTok caption rules (--mode ig / --mode tiktok)
+HASHTAG_RE = re.compile(r"(?<![A-Za-z0-9_])#[A-Za-z][A-Za-z0-9_]*")
+IG_MAX_HASHTAGS = 5
+IG_MAX_CAPTION_CHARS = 400
+TIKTOK_RAW_URL_RE = re.compile(
+    r"(?:https?://\S+|(?<![/@A-Za-z0-9.-])\b(?:www\.[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:/\S*)?|"
+    r"github\.com(?:/\S*)?|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.github\.io(?:/\S*)?))",
+    re.I,
+)
+
+# 8. PII & local path leaks
 EMAIL_RE = re.compile(r"\b([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
 ALLOWED_EMAIL_DOMAINS = {
     "example.com",
@@ -167,7 +193,27 @@ def _snippet(line: str, max_len: int = 100) -> str:
     return clean[: max_len - 3] + "..."
 
 
-def lint_text(text: str, *, mode: str = "general", source: str = "<text>") -> list[Violation]:
+def _extract_first_sentence(lines: list[str]) -> tuple[int, str] | None:
+    """Return (1-based line number, first sentence text) from the first non-empty line."""
+    for idx, raw_line in enumerate(lines, start=1):
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        m = FIRST_SENTENCE_END_RE.search(stripped)
+        if m:
+            return idx, stripped[: m.end()].strip()
+        return idx, stripped
+    return None
+
+
+def lint_text(
+    text: str,
+    *,
+    mode: str = "general",
+    source: str = "<text>",
+    allow_question: bool = False,
+    allow_long_caption: bool = False,
+) -> list[Violation]:
     """Run deterministic Stage 1 editorial checks on text."""
     norm = _normalize(text)
     lines = norm.splitlines() or [""]
@@ -207,48 +253,49 @@ def lint_text(text: str, *, mode: str = "general", source: str = "<text>") -> li
                     )
                 )
 
-        # 2. ACCIDENTAL_AUTOLINK
-        flagged_autolink_on_line = False
-        for m in EXPLICIT_TRAP_DOMAINS.finditer(line_no_urls):
-            violations.append(
-                Violation(
-                    source=source,
-                    line=idx,
-                    rule="ACCIDENTAL_AUTOLINK",
-                    message=f"Accidental X auto-link domain '{m.group(0)}'. Use plain English (e.g. 'trial registry', 'ERROR taxonomy').",
-                    snippet=snip,
-                )
-            )
-            flagged_autolink_on_line = True
-
-        if not flagged_autolink_on_line:
-            for m in BARE_TRAP_TLD.finditer(line_no_urls):
+        # 2. ACCIDENTAL_AUTOLINK (X-specific; skip in ig/tiktok caption modes)
+        if mode not in ("ig", "tiktok"):
+            flagged_autolink_on_line = False
+            for m in EXPLICIT_TRAP_DOMAINS.finditer(line_no_urls):
                 violations.append(
                     Violation(
                         source=source,
                         line=idx,
                         rule="ACCIDENTAL_AUTOLINK",
-                        message=f"Bare domain '{m.group(0)}' will auto-link on X and hijack preview cards. Use plain English or a full URL.",
+                        message=f"Accidental X auto-link domain '{m.group(0)}'. Use plain English (e.g. 'trial registry', 'ERROR taxonomy').",
                         snippet=snip,
                     )
                 )
                 flagged_autolink_on_line = True
-                break
 
-        if not flagged_autolink_on_line and first_url_pos is not None:
-            for m in BARE_ANY_DOMAIN.finditer(line_no_urls):
-                abs_pos = char_offset + m.start()
-                if abs_pos < first_url_pos:
+            if not flagged_autolink_on_line:
+                for m in BARE_TRAP_TLD.finditer(line_no_urls):
                     violations.append(
                         Violation(
                             source=source,
                             line=idx,
                             rule="ACCIDENTAL_AUTOLINK",
-                            message=f"Bare domain '{m.group(0)}' appears before the target URL and will hijack X's preview card.",
+                            message=f"Bare domain '{m.group(0)}' will auto-link on X and hijack preview cards. Use plain English or a full URL.",
                             snippet=snip,
                         )
                     )
+                    flagged_autolink_on_line = True
                     break
+
+            if not flagged_autolink_on_line and first_url_pos is not None:
+                for m in BARE_ANY_DOMAIN.finditer(line_no_urls):
+                    abs_pos = char_offset + m.start()
+                    if abs_pos < first_url_pos:
+                        violations.append(
+                            Violation(
+                                source=source,
+                                line=idx,
+                                rule="ACCIDENTAL_AUTOLINK",
+                                message=f"Bare domain '{m.group(0)}' appears before the target URL and will hijack X's preview card.",
+                                snippet=snip,
+                            )
+                        )
+                        break
 
         # 3. BARE_GENERIC_REPO
         for m in BARE_GENERIC_REPO_RE.finditer(raw_line):
@@ -276,7 +323,20 @@ def lint_text(text: str, *, mode: str = "general", source: str = "<text>") -> li
                         )
                     )
 
-        # 6. PII_LEAK
+        # 7. TIKTOK_RAW_URL (--mode tiktok)
+        if mode == "tiktok":
+            for m in TIKTOK_RAW_URL_RE.finditer(raw_line):
+                violations.append(
+                    Violation(
+                        source=source,
+                        line=idx,
+                        rule="TIKTOK_RAW_URL",
+                        message=f"TikTok caption contains raw URL or bare link ('{m.group(0)}'). Strip all URLs from TikTok captions.",
+                        snippet=snip,
+                    )
+                )
+
+        # 8. PII_LEAK
         for m in EMAIL_RE.finditer(raw_line):
             domain = m.group(2).lower()
             if domain not in ALLOWED_EMAIL_DOMAINS:
@@ -317,6 +377,59 @@ def lint_text(text: str, *, mode: str = "general", source: str = "<text>") -> li
 
         char_offset += len(raw_line) + 1
 
+    # 5b. POST1_QUESTION_OPENER (--mode post1): document-level opener check
+    if mode == "post1" and not allow_question:
+        first_sent_info = _extract_first_sentence(lines)
+        if first_sent_info is not None:
+            first_line, first_sent = first_sent_info
+            trimmed = first_sent.rstrip("\"'”’)] ")
+            if trimmed.endswith("?") or (
+                RHETORICAL_QUESTION_LEAD_RE.search(trimmed) and "?" in first_sent
+            ):
+                violations.append(
+                    Violation(
+                        source=source,
+                        line=first_line,
+                        rule="POST1_QUESTION_OPENER",
+                        message=(
+                            "Post 1 opens with a rhetorical question instead of a declarative finding-first opener "
+                            "(e.g. 'I tested...'). Rewrite declaratively or pass --allow-question."
+                        ),
+                        snippet=_snippet(first_sent),
+                    )
+                )
+
+    # 7b. IG_HASHTAG_LIMIT & IG_CAPTION_LENGTH (--mode ig): document-level checks
+    if mode == "ig":
+        hashtags = HASHTAG_RE.findall(norm)
+        if len(hashtags) > IG_MAX_HASHTAGS:
+            violations.append(
+                Violation(
+                    source=source,
+                    line=1,
+                    rule="IG_HASHTAG_LIMIT",
+                    message=(
+                        f"Instagram Reels caption has {len(hashtags)} hashtags (max {IG_MAX_HASHTAGS}; "
+                        ">5 hashtags causes 0.51x reach drag)."
+                    ),
+                    snippet=_snippet(" ".join(hashtags)),
+                )
+            )
+        caption_len = len(norm.strip())
+        if not allow_long_caption and caption_len > IG_MAX_CAPTION_CHARS:
+            violations.append(
+                Violation(
+                    source=source,
+                    line=1,
+                    rule="IG_CAPTION_LENGTH",
+                    message=(
+                        f"Instagram Reels caption is {caption_len} chars (max {IG_MAX_CAPTION_CHARS}; "
+                        ">400 chars hurts reach, p=0.026). Shorten or pass --allow-long-caption."
+                    ),
+                    snippet=_snippet(norm.strip()),
+                )
+            )
+
     # 4. AUDIT_CLAIM_REALITY (--mode audit): document-level check
     if mode == "audit":
         stats_hits: list[tuple[int, str, str]] = []
@@ -351,19 +464,41 @@ def lint_text(text: str, *, mode: str = "general", source: str = "<text>") -> li
     return violations
 
 
-def lint_files(paths: Iterable[str], *, mode: str = "general") -> tuple[list[Violation], int]:
+def lint_files(
+    paths: Iterable[str],
+    *,
+    mode: str = "general",
+    allow_question: bool = False,
+    allow_long_caption: bool = False,
+) -> tuple[list[Violation], int]:
     all_violations: list[Violation] = []
     for raw_path in paths:
         if raw_path == "-":
             text = sys.stdin.read()
-            all_violations.extend(lint_text(text, mode=mode, source="<stdin>"))
+            all_violations.extend(
+                lint_text(
+                    text,
+                    mode=mode,
+                    source="<stdin>",
+                    allow_question=allow_question,
+                    allow_long_caption=allow_long_caption,
+                )
+            )
         else:
             p = Path(raw_path)
             if not p.is_file():
                 print(f"ERROR: file not found: {raw_path}", file=sys.stderr)
                 return all_violations, 2
             text = p.read_text(encoding="utf-8", errors="replace")
-            all_violations.extend(lint_text(text, mode=mode, source=str(p)))
+            all_violations.extend(
+                lint_text(
+                    text,
+                    mode=mode,
+                    source=str(p),
+                    allow_question=allow_question,
+                    allow_long_caption=allow_long_caption,
+                )
+            )
     return all_violations, (1 if all_violations else 0)
 
 
@@ -383,9 +518,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--mode",
-        choices=("general", "post1", "audit", "reply"),
+        choices=("general", "post1", "audit", "reply", "ig", "tiktok"),
         default="general",
         help="Editorial mode (default: general).",
+    )
+    parser.add_argument(
+        "--allow-question",
+        action="store_true",
+        help="Allow rhetorical-question Post 1 openers in --mode post1.",
+    )
+    parser.add_argument(
+        "--allow-long-caption",
+        action="store_true",
+        help="Allow >400-char Instagram Reels captions in --mode ig.",
     )
     parser.add_argument(
         "--json",
@@ -396,10 +541,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.text is not None:
-        violations = lint_text(args.text, mode=args.mode, source="<text>")
+        violations = lint_text(
+            args.text,
+            mode=args.mode,
+            source="<text>",
+            allow_question=args.allow_question,
+            allow_long_caption=args.allow_long_caption,
+        )
         exit_code = 1 if violations else 0
     elif args.files:
-        violations, exit_code = lint_files(args.files, mode=args.mode)
+        violations, exit_code = lint_files(
+            args.files,
+            mode=args.mode,
+            allow_question=args.allow_question,
+            allow_long_caption=args.allow_long_caption,
+        )
     else:
         parser.print_help(sys.stderr)
         return 2

@@ -21,6 +21,7 @@ sys.path.insert(0, str(TOOLS_DIR))
 
 import editorial_lint  # noqa: E402
 import visual_lint  # noqa: E402
+import zernio_publish  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -188,6 +189,275 @@ class TestEditorialLint:
         assert data["status"] == "FAIL"
         rules = {v["rule"] for v in data["violations"]}
         assert {"EM_DASH", "ACCIDENTAL_AUTOLINK", "POST1_PLAIN_ENGLISH"} <= rules
+
+    def test_post1_question_opener_rejected_unless_allowed(self):
+        question_openers = [
+            "Which AI writes the best gym split? We tested 12 models.",
+            "Can AI beat human coaches on spine safety?",
+            "What if your training plan is backwards?",
+            "Do frontier models actually know biomechanics?",
+        ]
+        for text in question_openers:
+            violations = editorial_lint.lint_text(text, mode="post1")
+            assert any(v.rule == "POST1_QUESTION_OPENER" for v in violations), text
+            allowed = editorial_lint.lint_text(text, mode="post1", allow_question=True)
+            assert not any(v.rule == "POST1_QUESTION_OPENER" for v in allowed), text
+
+        # Declarative opener with decimals and a later question must pass
+        declarative = "I tested 12 frontier models at 3.5x load. Which one won?"
+        assert editorial_lint.lint_text(declarative, mode="post1") == []
+
+        # CLI --allow-question flag
+        proc_fail = subprocess.run(
+            [sys.executable, str(TOOLS_DIR / "editorial_lint.py"), "--mode", "post1", "--text", "Which AI won?"],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_fail.returncode == 1
+        proc_ok = subprocess.run(
+            [
+                sys.executable,
+                str(TOOLS_DIR / "editorial_lint.py"),
+                "--mode",
+                "post1",
+                "--allow-question",
+                "--text",
+                "Which AI won?",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_ok.returncode == 0
+
+    def test_ig_mode_hashtag_and_length_gates(self):
+        ok_caption = "I tested 12 AI models on real gym plans. #ai #science #fitness #benchmark #data"
+        assert editorial_lint.lint_text(ok_caption, mode="ig") == []
+
+        too_many_tags = "Tested 12 models. #ai #science #fitness #benchmark #data #gym"
+        v_tags = editorial_lint.lint_text(too_many_tags, mode="ig")
+        assert any(v.rule == "IG_HASHTAG_LIMIT" for v in v_tags)
+
+        long_caption = "A" * 405 + " #ai #science"
+        v_len = editorial_lint.lint_text(long_caption, mode="ig")
+        assert any(v.rule == "IG_CAPTION_LENGTH" for v in v_len)
+        assert editorial_lint.lint_text(long_caption, mode="ig", allow_long_caption=True) == []
+
+    def test_tiktok_mode_blocks_raw_urls(self):
+        clean = "I tested 12 frontier AI models on real clinical spine physics. Full code in bio."
+        assert editorial_lint.lint_text(clean, mode="tiktok") == []
+
+        for bad in [
+            "Read the full study at https://rpinho.github.io/gym-bench today.",
+            "Code on github.com/rpinho/science/gym-bench for anyone curious.",
+            "Interactive leaderboard: rpinho.github.io/gym-bench",
+        ]:
+            v = editorial_lint.lint_text(bad, mode="tiktok")
+            assert any(x.rule == "TIKTOK_RAW_URL" for x in v), bad
+
+
+# ===========================================================================
+# 1b. zernio_publish.py tests
+# ===========================================================================
+
+
+class TestZernioPublishGuards:
+    def test_tiktok_is_aigc_defaults_false_and_strips_raw_urls(self):
+        caption = (
+            "I tested 12 AI models on real physics.\n"
+            "Full study: https://rpinho.github.io/gym-bench\n"
+            "Code: github.com/rpinho/science/tree/main/gym"
+        )
+        jobs = zernio_publish.build_jobs(
+            platforms=["ig_reel", "tiktok"],
+            caption=caption,
+            reel_url="https://media.zernio.com/dry-run/clip.mp4",
+            tiktok_url="https://media.zernio.com/dry-run/clip.mp4",
+            ig_account="ig_test",
+            tiktok_account="tt_test",
+        )
+        by_name = dict(jobs)
+        tt_payload = by_name["tiktok"]
+        assert tt_payload["platforms"][0]["platformSpecificData"]["tiktokSettings"]["is_aigc"] is False
+        assert "https://" not in tt_payload["content"]
+        assert "github.com" not in tt_payload["content"]
+        assert "github.io" not in tt_payload["content"]
+        assert "I tested 12 AI models on real physics." in tt_payload["content"]
+        # IG Reel keeps the original caption intact
+        assert "github.com/rpinho/science" in by_name["instagram_reel"]["content"]
+
+        # Explicit is_aigc=True sets true
+        jobs_aigc = zernio_publish.build_jobs(
+            platforms=["tiktok"],
+            caption="Photorealistic AI scene.",
+            reel_url="https://media.zernio.com/dry-run/clip.mp4",
+            tiktok_url="https://media.zernio.com/dry-run/clip.mp4",
+            ig_account="ig_test",
+            tiktok_account="tt_test",
+            is_aigc=True,
+        )
+        assert jobs_aigc[0][1]["platforms"][0]["platformSpecificData"]["tiktokSettings"]["is_aigc"] is True
+
+    def test_ig_caption_validation_and_spacing_guards(self):
+        # IG hashtags <= 5 and length <= 400
+        assert zernio_publish.validate_ig_caption("Short caption #a #b #c #d #e") == []
+        err_tags = zernio_publish.validate_ig_caption("Too many #a #b #c #d #e #f")
+        assert any("IG_HASHTAG_LIMIT" in e for e in err_tags)
+        err_len = zernio_publish.validate_ig_caption("x" * 401)
+        assert any("IG_CAPTION_LENGTH" in e for e in err_len)
+        assert zernio_publish.validate_ig_caption("x" * 401, allow_long_caption=True) == []
+
+        # Spacing guards: 15m TikTok, 180m IG Reel
+        now = 1_800_000_000.0
+        history = {
+            "tiktok": now - 10 * 60,   # 10m ago (<15m -> blocked)
+            "ig_reel": now - 90 * 60,  # 90m ago (<180m -> blocked)
+        }
+        errs = zernio_publish.check_spacing_guard(["tiktok", "ig_reel"], history, now=now)
+        assert len(errs) == 2
+        assert any("tiktok" in e for e in errs)
+        assert any("ig_reel" in e for e in errs)
+
+        # Force overrides spacing guards
+        assert zernio_publish.check_spacing_guard(["tiktok", "ig_reel"], history, now=now, force=True) == []
+
+        # Past thresholds passes
+        old_history = {
+            "tiktok": now - 20 * 60,
+            "ig_reel": now - 185 * 60,
+        }
+        assert zernio_publish.check_spacing_guard(["tiktok", "ig_reel"], old_history, now=now) == []
+
+    def test_zernio_cli_dry_run_flags_and_guards(self, tmp_path: Path):
+        # Dummy file (not a real mp4; inspect_video_ffprobe returns None on invalid bytes)
+        dummy_video = tmp_path / "clip.mp4"
+        dummy_video.write_bytes(b"not-a-real-mp4")
+        env_file = tmp_path / "zernio.env"
+        env_file.write_text(
+            "ZERNIO_API_KEY=test_dummy_key\nZERNIO_IG_ACCOUNT_ID=ig_123\nZERNIO_TIKTOK_ACCOUNT_ID=tt_456\n",
+            encoding="utf-8",
+        )
+        state_file = tmp_path / "history.json"
+
+        # 1. Default dry-run: is_aigc=False and TikTok URLs stripped
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(TOOLS_DIR / "zernio_publish.py"),
+                "--video",
+                str(dummy_video),
+                "--env-file",
+                str(env_file),
+                "--state-file",
+                str(state_file),
+                "--platforms",
+                "tiktok",
+                "--caption",
+                "I tested 12 models. https://rpinho.github.io/demo",
+                "--dry-run",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc.returncode == 0, proc.stderr
+        payload = json.loads(proc.stdout)["jobs"][0]["payload"]
+        assert payload["platforms"][0]["platformSpecificData"]["tiktokSettings"]["is_aigc"] is False
+        assert "https://" not in payload["content"]
+
+        # 2. Explicit --aigc sets is_aigc=True
+        proc_aigc = subprocess.run(
+            [
+                sys.executable,
+                str(TOOLS_DIR / "zernio_publish.py"),
+                "--video",
+                str(dummy_video),
+                "--env-file",
+                str(env_file),
+                "--state-file",
+                str(state_file),
+                "--platforms",
+                "tiktok",
+                "--caption",
+                "Photorealistic AI scene.",
+                "--aigc",
+                "--dry-run",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_aigc.returncode == 0, proc_aigc.stderr
+        payload_aigc = json.loads(proc_aigc.stdout)["jobs"][0]["payload"]
+        assert payload_aigc["platforms"][0]["platformSpecificData"]["tiktokSettings"]["is_aigc"] is True
+
+        # 3. IG > 5 hashtags fails hard
+        proc_ig_fail = subprocess.run(
+            [
+                sys.executable,
+                str(TOOLS_DIR / "zernio_publish.py"),
+                "--video",
+                str(dummy_video),
+                "--env-file",
+                str(env_file),
+                "--state-file",
+                str(state_file),
+                "--platforms",
+                "ig_reel",
+                "--caption",
+                "Test #a #b #c #d #e #f",
+                "--dry-run",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_ig_fail.returncode == 1
+        assert "IG_HASHTAG_LIMIT" in proc_ig_fail.stderr
+
+        # 4. Spacing guard blocks recent TikTok post unless --force is passed
+        import time
+
+        state_file.write_text(json.dumps({"tiktok": time.time() - 120}), encoding="utf-8")
+        proc_spaced = subprocess.run(
+            [
+                sys.executable,
+                str(TOOLS_DIR / "zernio_publish.py"),
+                "--video",
+                str(dummy_video),
+                "--env-file",
+                str(env_file),
+                "--state-file",
+                str(state_file),
+                "--platforms",
+                "tiktok",
+                "--caption",
+                "Fresh science clip.",
+                "--dry-run",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_spaced.returncode == 1
+        assert "SPACING_GUARD" in proc_spaced.stderr
+
+        proc_forced = subprocess.run(
+            [
+                sys.executable,
+                str(TOOLS_DIR / "zernio_publish.py"),
+                "--video",
+                str(dummy_video),
+                "--env-file",
+                str(env_file),
+                "--state-file",
+                str(state_file),
+                "--platforms",
+                "tiktok",
+                "--caption",
+                "Fresh science clip.",
+                "--force",
+                "--dry-run",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_forced.returncode == 0, proc_forced.stderr
 
 
 # ===========================================================================

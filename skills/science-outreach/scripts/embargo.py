@@ -8,6 +8,8 @@ A topic may have several lines. Matching is case-insensitive. Text that matches 
 unless that topic is passed with --allow-embargo TOPIC, which the owner's explicit green light alone
 justifies. No file means no embargo; a file that cannot be read or parsed blocks everything.
 """
+from __future__ import annotations
+
 import os
 import re
 

@@ -10,7 +10,10 @@ Usage:
       [--dry-run]
 """
 
+from __future__ import annotations
+
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 import re
@@ -26,10 +29,181 @@ import embargo  # noqa: E402
 
 DEFAULT_ENV_FILE = "~/.config/instagram/zernio.env"
 DEFAULT_API_BASE = "https://zernio.com/api/v1"
+DEFAULT_STATE_FILE = "~/.local/state/rstack/zernio_publish_history.json"
 # Account IDs come from --ig-account/--tiktok-account or ZERNIO_IG_ACCOUNT_ID/ZERNIO_TIKTOK_ACCOUNT_ID in the env file.
 DEFAULT_IG_ACCOUNT = ""
 DEFAULT_TIKTOK_ACCOUNT = ""
 VALID_PLATFORMS = ("ig_reel", "ig_story", "tiktok")
+
+# Empirical platform GTM guardrails
+TIKTOK_MIN_SPACING_MIN = 15
+IG_REEL_MIN_SPACING_MIN = 180
+IG_MAX_HASHTAGS = 5
+IG_MAX_CAPTION_CHARS = 400
+
+HASHTAG_RE = re.compile(r"(?<![A-Za-z0-9_])#[A-Za-z][A-Za-z0-9_]*")
+TIKTOK_RAW_URL_RE = re.compile(
+    r"(?:https?://[^\s)\]>\"']+|(?<![/@A-Za-z0-9.-])\b(?:www\.[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:/[^\s)\]>\"']*)?|"
+    r"github\.com(?:/[^\s)\]>\"']*)?|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.github\.io(?:/[^\s)\]>\"']*)?))",
+    re.I,
+)
+
+
+def strip_tiktok_urls(caption: str) -> tuple[str, list[str]]:
+    """Strip raw https://, www., github.com, and *.github.io URLs from TikTok captions."""
+    stripped: list[str] = []
+
+    def _repl(match: re.Match[str]) -> str:
+        stripped.append(match.group(0))
+        return ""
+
+    cleaned_lines: list[str] = []
+    for raw_line in (caption or "").splitlines():
+        without_urls = TIKTOK_RAW_URL_RE.sub(_repl, raw_line)
+        collapsed = re.sub(r"[ \t]{2,}", " ", without_urls).strip()
+        # Drop lines that were solely a link label once the URL was stripped
+        if raw_line.strip() and not collapsed:
+            continue
+        if stripped and re.fullmatch(r"(?:code|link|links|repo|data|source|code\s*&\s*data|full\s+code)[:\-\s]*", collapsed, re.I):
+            continue
+        cleaned_lines.append(collapsed)
+
+    # Collapse 3+ consecutive blank lines to at most 1 blank line
+    final_lines: list[str] = []
+    blank_run = 0
+    for line in cleaned_lines:
+        if not line:
+            blank_run += 1
+            if blank_run <= 1 and final_lines:
+                final_lines.append("")
+        else:
+            blank_run = 0
+            final_lines.append(line)
+    while final_lines and not final_lines[-1]:
+        final_lines.pop()
+
+    return "\n".join(final_lines).strip(), stripped
+
+
+def validate_ig_caption(
+    caption: str,
+    *,
+    allow_long_caption: bool = False,
+) -> list[str]:
+    """Validate Instagram Reels caption against empirical hashtag (<=5) and length (<=400) limits."""
+    errors: list[str] = []
+    hashtags = HASHTAG_RE.findall(caption or "")
+    if len(hashtags) > IG_MAX_HASHTAGS:
+        errors.append(
+            f"IG_HASHTAG_LIMIT: Instagram Reels caption has {len(hashtags)} hashtags "
+            f"(max {IG_MAX_HASHTAGS}; >5 hashtags causes 0.51x reach drag)."
+        )
+    caption_len = len((caption or "").strip())
+    if not allow_long_caption and caption_len > IG_MAX_CAPTION_CHARS:
+        errors.append(
+            f"IG_CAPTION_LENGTH: Instagram Reels caption is {caption_len} chars "
+            f"(max {IG_MAX_CAPTION_CHARS}; >400 chars hurts reach, p=0.026). "
+            "Shorten or pass --allow-long-caption."
+        )
+    return errors
+
+
+def _parse_iso_ts(value: str | None) -> float | None:
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except ValueError:
+        return None
+
+
+def load_publish_history(state_file: str) -> dict[str, float]:
+    path = os.path.expanduser(state_file)
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return {}
+        out: dict[str, float] = {}
+        for k, v in data.items():
+            if isinstance(v, (int, float)):
+                out[str(k)] = float(v)
+        return out
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def save_publish_history(state_file: str, history: dict[str, float]) -> None:
+    path = os.path.expanduser(state_file)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(history, f, indent=2, sort_keys=True)
+
+
+def fetch_remote_last_published(base: str, api_key: str) -> dict[str, float]:
+    """Query recent published Zernio posts to get latest publish timestamps per platform."""
+    status, resp = api_request(base, api_key, "GET", "/posts?limit=20&status=published")
+    if status != 200 or not isinstance(resp, dict):
+        return {}
+    posts = resp.get("posts", resp.get("data", []))
+    if not isinstance(posts, list):
+        return {}
+    latest: dict[str, float] = {}
+    for post in posts:
+        if not isinstance(post, dict):
+            continue
+        post_ts = _parse_iso_ts(post.get("publishedAt") or post.get("createdAt"))
+        for p in post.get("platforms") or []:
+            if not isinstance(p, dict):
+                continue
+            plat = (p.get("platform") or "").lower()
+            pdata = p.get("platformSpecificData") or {}
+            ctype = (pdata.get("contentType") or "").lower()
+            ts = _parse_iso_ts(p.get("publishedAt")) or post_ts
+            if ts is None:
+                continue
+            if plat == "tiktok":
+                latest["tiktok"] = max(latest.get("tiktok", 0.0), ts)
+            elif plat == "instagram" and ctype != "story":
+                latest["ig_reel"] = max(latest.get("ig_reel", 0.0), ts)
+    return latest
+
+
+def check_spacing_guard(
+    platforms: list[str],
+    last_published: dict[str, float],
+    *,
+    now: float | None = None,
+    force: bool = False,
+) -> list[str]:
+    """Enforce inter-post spacing guards (>=15m TikTok, >=180m Instagram Reels)."""
+    if force:
+        return []
+    now_ts = time.time() if now is None else now
+    errors: list[str] = []
+    limits = {
+        "tiktok": TIKTOK_MIN_SPACING_MIN,
+        "ig_reel": IG_REEL_MIN_SPACING_MIN,
+    }
+    for plat, min_minutes in limits.items():
+        if plat not in platforms:
+            continue
+        last_ts = last_published.get(plat)
+        if last_ts is None:
+            continue
+        elapsed_min = (now_ts - last_ts) / 60.0
+        if 0.0 <= elapsed_min < min_minutes:
+            wait_min = min_minutes - elapsed_min
+            errors.append(
+                f"SPACING_GUARD: {plat} last published {elapsed_min:.1f}m ago "
+                f"(min {min_minutes}m; wait {wait_min:.1f}m or pass --force to override)."
+            )
+    return errors
 
 
 
@@ -194,7 +368,7 @@ def build_jobs(
     tiktok_url: str,
     ig_account: str,
     tiktok_account: str,
-    is_aigc: bool,
+    is_aigc: bool = False,
 ) -> list[tuple[str, dict]]:
     jobs: list[tuple[str, dict]] = []
     if "ig_reel" in platforms:
@@ -239,11 +413,12 @@ def build_jobs(
             )
         )
     if "tiktok" in platforms:
+        tiktok_caption, _ = strip_tiktok_urls(caption)
         jobs.append(
             (
                 "tiktok",
                 {
-                    "content": caption,
+                    "content": tiktok_caption,
                     "publishNow": True,
                     "mediaItems": [{"type": "video", "url": tiktok_url}],
                     "platforms": [
@@ -252,7 +427,7 @@ def build_jobs(
                             "accountId": tiktok_account,
                             "platformSpecificData": {
                                 "tiktokSettings": {
-                                    "is_aigc": is_aigc,
+                                    "is_aigc": bool(is_aigc),
                                     "allow_duet": True,
                                     "allow_stitch": True,
                                     "allow_comment": True,
@@ -269,7 +444,7 @@ def build_jobs(
     return jobs
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Publish a 9:16 video to Instagram Reel, Instagram Story, and TikTok via Zernio."
     )
@@ -283,13 +458,37 @@ def main() -> int:
         help="Comma-separated platforms from: ig_reel,ig_story,tiktok (default: all three)",
     )
     parser.add_argument("--env-file", default=DEFAULT_ENV_FILE, help="Path to zernio.env")
+    parser.add_argument(
+        "--state-file",
+        default=os.environ.get("ZERNIO_STATE_FILE", DEFAULT_STATE_FILE),
+        help="Path to local publish-history JSON used for inter-post spacing guards",
+    )
     parser.add_argument("--ig-account", help="Override Instagram accountId")
     parser.add_argument("--tiktok-account", help="Override TikTok accountId")
-    parser.add_argument("--no-aigc", action="store_true", help="Set TikTok is_aigc=false (default: true)")
+    parser.add_argument(
+        "--aigc",
+        action="store_true",
+        help="Set TikTok is_aigc=true (ONLY for photorealistic AI-generated scenes or cloned voices; default: false)",
+    )
+    parser.add_argument(
+        "--no-aigc",
+        action="store_true",
+        help="Explicitly set TikTok is_aigc=false (now the default; kept for backwards compatibility)",
+    )
+    parser.add_argument(
+        "--allow-long-caption",
+        action="store_true",
+        help="Allow >400-char Instagram Reels caption",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Override inter-post spacing guards (15m TikTok / 180m Instagram Reels)",
+    )
     parser.add_argument("--poll-seconds", type=int, default=90, help="Max seconds to poll Zernio for live URLs")
     parser.add_argument("--allow-embargo", action="append", default=[], metavar="TOPIC", help="Lift one embargoed topic (owner's explicit green light only); repeatable")
     parser.add_argument("--dry-run", action="store_true", help="Validate inputs and print payloads without uploading or posting")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     platforms = [p.strip() for p in args.platforms.split(",") if p.strip()]
     invalid = [p for p in platforms if p not in VALID_PLATFORMS]
@@ -304,6 +503,25 @@ def main() -> int:
     if any(p in ("ig_reel", "tiktok") for p in platforms) and not caption.strip():
         print("ERROR: --caption or --caption-file is required when publishing ig_reel or tiktok", file=sys.stderr)
         return 1
+
+    # Platform-specific caption guards
+    if "ig_reel" in platforms:
+        ig_errors = validate_ig_caption(caption, allow_long_caption=args.allow_long_caption)
+        if ig_errors:
+            for err in ig_errors:
+                print(f"ERROR: {err}", file=sys.stderr)
+            return 1
+
+    if "tiktok" in platforms:
+        cleaned_tt, stripped_urls = strip_tiktok_urls(caption)
+        if stripped_urls:
+            print(
+                f"INFO: auto-stripped {len(stripped_urls)} raw URL(s) from TikTok caption: {stripped_urls}",
+                file=sys.stderr,
+            )
+        if not cleaned_tt:
+            print("ERROR: TikTok caption is empty after stripping raw URLs", file=sys.stderr)
+            return 1
 
     video_path = os.path.abspath(args.video)
     tiktok_path = os.path.abspath(args.tiktok_video) if args.tiktok_video else video_path
@@ -330,10 +548,27 @@ def main() -> int:
 
     ig_account = args.ig_account or env.get("ZERNIO_IG_ACCOUNT_ID") or DEFAULT_IG_ACCOUNT
     tiktok_account = args.tiktok_account or env.get("ZERNIO_TIKTOK_ACCOUNT_ID") or DEFAULT_TIKTOK_ACCOUNT
-    if not ig_account or not tiktok_account:
-        print("ERROR: set ZERNIO_IG_ACCOUNT_ID and ZERNIO_TIKTOK_ACCOUNT_ID in the env file (or pass --ig-account/--tiktok-account)", file=sys.stderr)
+    if ("ig_reel" in platforms or "ig_story" in platforms) and not ig_account:
+        print("ERROR: set ZERNIO_IG_ACCOUNT_ID in the env file (or pass --ig-account)", file=sys.stderr)
         return 1
-    is_aigc = not args.no_aigc
+    if "tiktok" in platforms and not tiktok_account:
+        print("ERROR: set ZERNIO_TIKTOK_ACCOUNT_ID in the env file (or pass --tiktok-account)", file=sys.stderr)
+        return 1
+
+    # Default is_aigc=False (stylized charts/wireframes/real footage); require explicit --aigc
+    is_aigc = bool(args.aigc and not args.no_aigc)
+
+    # Inter-post spacing guard (15m TikTok, 180m Instagram Reels; --force overrides)
+    history = load_publish_history(args.state_file)
+    if not args.dry_run and not args.force:
+        remote_last = fetch_remote_last_published(api_base, api_key)
+        for plat_key, ts in remote_last.items():
+            history[plat_key] = max(history.get(plat_key, 0.0), ts)
+    spacing_errors = check_spacing_guard(platforms, history, force=args.force)
+    if spacing_errors:
+        for err in spacing_errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        return 1
 
     video_meta = inspect_video_ffprobe(video_path)
     if video_meta is not None:
@@ -445,6 +680,17 @@ def main() -> int:
 
         print("=== FINAL ZERNIO STATUS ===")
         print(json.dumps(results, indent=2))
+        now_ts = time.time()
+        updated_history = dict(history)
+        if results.get("instagram_reel", {}).get("status") == "published":
+            updated_history["ig_reel"] = now_ts
+        if results.get("tiktok", {}).get("status") == "published":
+            updated_history["tiktok"] = now_ts
+        if updated_history != history:
+            try:
+                save_publish_history(args.state_file, updated_history)
+            except OSError:
+                pass
         failed = [k for k, v in results.items() if v.get("status") in ("failed", "error")]
         return 1 if failed else 0
     except Exception as e:
