@@ -213,3 +213,40 @@ def test_numeric_npy_payloads_are_numbers_but_str_arrays_are_scanned(conf, tmp_p
     put(tmp_path / 'rel', 's.npy', npy_raw('<U20', (U + '/dev/x').ljust(20).encode('utf-32-le')))
     r = gate(conf, 'scan', str(tmp_path / 'rel'))
     assert r.returncode == 2 and '[home-path]' in r.stdout
+
+
+@pytest.mark.parametrize('rel,text,label', [
+    ('paper.md', 'Corresponding author: jane.smith' + '@' + 'stanford.edu\n', 'email'),
+    ('notes.txt', 'Personal contact: bob.jones' + '@' + 'gmail.com\n', 'email'),
+    ('contact.md', 'Reach me at +1 (415) ' + '823-4910 anytime.\n', 'phone'),
+    ('intl.md', 'Office line: +44 20 ' + '7946 0958\n', 'phone'),
+    ('ctx.md', 'Mobile: 415-' + '823-4910\n', 'phone'),
+])
+def test_builtin_pii_catches_real_emails_and_phones(conf, tmp_path, rel, text, label):
+    put(tmp_path / 'rel', rel, text)
+    r = gate(conf, 'scan', str(tmp_path / 'rel'))
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert '[{}]'.format(label) in r.stdout, r.stdout
+
+
+def test_builtin_pii_negative_controls_have_zero_false_positives(conf, tmp_path):
+    put(tmp_path / 'rel', 'readme.md',
+        'Placeholder: alice' + '@' + 'example.edu, bob' + '@' + 'example.com, carol' + '@' + 'example.org\n'
+        'GitHub: noreply' + '@' + 'github.com and 12345+user' + '@' + 'users.noreply.github.com\n'
+        'Git SSH: git' + '@' + 'github.com:org/repo.git\n'
+        'Asset: icon' + '@' + '2x.png and systemd foo' + '@' + 'bar.service\n'
+        'ORCID: 0009-0006-2744-2599\n'
+        'DOI: 10.5281/zenodo.18472910 and https://doi.org/10.1038/s41586-026-01234-5\n'
+        'Timestamp: 2026-12-31T13:50:43+00:00 and 2026-12-31 13:50:43-05:00\n'
+        '| id | ra | dec | flux | err | snr |\n'
+        '| 101 | 214.823 | -12.491 | 1.234 | 0.012 | 98.4 |\n')
+    put(tmp_path / 'rel', 'table.tsv',
+        'id\ta\tb\tc\n1\t(415) ' + '823-4910\t2.5\t3.1\n')
+    r = gate(conf, 'scan', str(tmp_path / 'rel'))
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_builtin_pii_can_be_turned_off(conf, tmp_path):
+    (conf / 'settings.ini').write_text(SETTINGS + 'builtin_pii = false\n')
+    put(tmp_path / 'rel', 'p.md', 'jane.smith' + '@' + 'stanford.edu +1 (415) ' + '823-4910\n')
+    assert gate(conf, 'scan', str(tmp_path / 'rel')).returncode == 0

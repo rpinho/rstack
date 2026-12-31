@@ -20,6 +20,9 @@ What it looks for:
     (/Users/NAME, /home/NAME, C:\\Users\\NAME, with or without a trailing slash), /Volumes/ paths, temp
     and scratch paths, user@host shell prompts, embargo markers, and at run time this machine's
     own home folder and hostname (read from the system, never written here).
+  - built-in PII SHAPES (on unless settings say builtin_pii = false): real personal/third-party email
+    addresses (with allowlists for example.*, noreply/github, reserved RFC 2606 TLDs, and placeholders)
+    and formatted personal phone numbers (guarded against DOIs, ORCIDs, timestamps, and numeric tables).
   - YOUR patterns: $RSTACK_EGRESS_DIR/patterns.txt (default ~/.config/rstack/egress), lines of
     `label<TAB>python-regex`: your paths, hostnames, addresses, names. Matched case-insensitively
     (settings: ignore_case = false to turn that off): a scrubbed lowercase path is still the path.
@@ -77,6 +80,52 @@ PATH_SHAPES = [
     ('embargo-marker', re.compile(r'\bhard\b[\w\s:-]{0,40}?soc' + r'ial[\s_-]*embargo', re.I)),
 ]
 URL_BEFORE = re.compile(r'(?:https?|ftp)://[^\s"\'<>()]*$|\b[a-z0-9-]+\.(?:com|org|net|io|edu|gov|dev)$', re.I)
+
+# Built-in PII shapes (on unless settings say builtin_pii = false): real emails and formatted phone numbers,
+# with strict allowlists and scientific-identifier guards so DOIs, ORCIDs, timestamps, and numeric tables pass.
+PII_SHAPES = [
+    ('email', re.compile(r'(?<![\w.+-])([A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,24})(?![\w.-])')),
+    ('phone', re.compile(
+        r'(?<!\d)(?:'
+        r'(?:\+1[\s.-]?)?\(\d{3}\)[\s.-]?\d{3}[\s.-]\d{4}'
+        r'|\+1[\s.-]\d{3}[\s.-]\d{3}[\s.-]\d{4}'
+        r'|\+[2-9]\d{0,2}[\s.-]\(?\d{1,4}\)?[\s.-]\d{3,4}[\s.-]\d{3,4}'
+        r')(?!\d)'
+    )),
+    ('phone', re.compile(
+        r'(?i)\b(?:phone|tel|telephone|mobile|cell|fax|call|whatsapp|sms)\b[^0-9\n]{0,20}'
+        r'(\+?\d{1,3}[\s.-]?\(?\d{2,4}\)?[\s.-]?\d{3,4}[\s.-]\d{3,4})(?!\d)'
+    )),
+]
+
+EMAIL_ALLOW_DOMAINS = {
+    'example.com', 'example.org', 'example.edu', 'example.net', 'example.invalid',
+    'users.noreply.github.com', 'noreply.github.com',
+    'domain.com', 'yourdomain.com', 'your-domain.com', 'email.com', 'company.com',
+    'org.edu', 'university.edu', 'institution.edu', 'placeholder.com',
+    'test.com', 'test.org', 'test.edu', 'foo.com', 'bar.com', 'baz.com',
+    'acme.com', 'acme.org',
+}
+EMAIL_ALLOW_TLDS = {'invalid', 'example', 'test', 'localhost', 'local'}
+EMAIL_ALLOW_EXACT = {
+    'noreply' + '@github.com', 'noreply' + '@anthropic.com', 'action' + '@github.com',
+    'noreply' + '@openai.com', 'noreply' + '@google.com',
+    'git' + '@github.com', 'git' + '@gitlab.com', 'git' + '@bitbucket.org',
+}
+NON_EMAIL_TLDS = {
+    'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'mp4', 'mp3', 'wav', 'pdf',
+    'js', 'ts', 'jsx', 'tsx', 'py', 'rb', 'go', 'rs', 'sh', 'md', 'txt', 'json',
+    'yaml', 'yml', 'toml', 'ini', 'cfg', 'csv', 'tsv', 'xml', 'html', 'css', 'scss',
+    'fits', 'npy', 'npz', 'zip', 'gz', 'tar', 'whl', 'lock', 'log', 'tex', 'bib',
+    'lean', 'c', 'h', 'cpp', 'hpp', 'java', 'class', 'jar', 'exe', 'dll', 'so',
+    'dmg', 'pkg', 'app', 'plist', 'service', 'socket', 'target', 'mount', 'timer',
+}
+PHONE_SCI_CTX = re.compile(
+    r'(?i)\b(?:doi|zenodo|orcid|pmid|pmc\d|isbn|issn|arxiv|gaia|2mass|sdss|wise|ztf|tic)\b'
+    r'|10\.\d{4,}/|\b000[0-9]-\d{4}-\d{4}-\d{3}[\dX]\b'
+)
+PHONE_TS_CTX = re.compile(r'(?:19|20)\d{2}[-/]\d{2}[-/]\d{2}[T\s]\d{2}:\d{2}|[+-]\d{2}:\d{2}')
+NUMERIC_TOKEN = re.compile(r'(?<![\w])[-+]?\d+(?:\.\d+)?(?![\w])')
 
 
 def machine_shapes():
@@ -178,6 +227,7 @@ class Config:
         opts = settings['egress'] if settings.has_section('egress') else settings['DEFAULT']
         self.builtin_shapes = opts.getboolean('builtin_shapes', True)
         self.builtin_paths = opts.getboolean('builtin_paths', True)
+        self.builtin_pii = opts.getboolean('builtin_pii', True)
         flags = re.I if opts.getboolean('ignore_case', True) else 0
         self.require_patterns = opts.getboolean('require_patterns', False)
         self.require_agent_files = opts.getboolean('require_agent_files', False)
@@ -187,6 +237,8 @@ class Config:
         self.patterns = list(SECRET_SHAPES) if self.builtin_shapes else []
         if self.builtin_paths:
             self.patterns += PATH_SHAPES + machine_shapes()
+        if self.builtin_pii:
+            self.patterns += PII_SHAPES
         pfile = d / 'patterns.txt'
         if pfile.exists():
             for n, line in enumerate(pfile.read_text(encoding='utf-8').splitlines(), 1):
@@ -304,6 +356,56 @@ def hits_in(text, pats, path=None):
     return out
 
 
+def is_allowed_email(text, m):
+    """True for placeholder, noreply, RFC-2606, SSH-remote, or non-email filename/URL matches."""
+    em = m.group(1) if m.lastindex else m.group(0)
+    if m.start() > 0 and text[m.start() - 1] in '/:@':
+        return True
+    before = text[max(0, m.start() - 24):m.start()]
+    if '://' in before and not re.search(r'\s', before.rsplit('://', 1)[-1]):
+        return True
+    local, _, domain = em.rpartition('@')
+    local_l, dom_l = local.lower(), domain.lower()
+    if local_l == 'git' and m.end() < len(text) and text[m.end()] == ':':
+        return True
+    if '..' in dom_l or dom_l.startswith(('.', '-')) or dom_l.endswith(('.', '-')):
+        return True
+    if em.lower() in EMAIL_ALLOW_EXACT:
+        return True
+    if dom_l in EMAIL_ALLOW_DOMAINS or any(dom_l.endswith('.' + d) for d in EMAIL_ALLOW_DOMAINS):
+        return True
+    tld = dom_l.rsplit('.', 1)[-1]
+    if tld in EMAIL_ALLOW_TLDS or tld in NON_EMAIL_TLDS:
+        return True
+    if PLACEHOLDER.search(local_l) or PLACEHOLDER.search(dom_l):
+        return True
+    return False
+
+
+def is_phone_false_positive(text, m, path=None):
+    """True when a phone-shaped match is a DOI, ORCID, timestamp, numeric table, or placeholder."""
+    val = m.group(1) if m.lastindex else m.group(0)
+    has_ctx = bool(m.lastindex)
+    digits = re.sub(r'\D', '', val)
+    if not (10 <= len(digits) <= 15) or len(set(digits)) < 3:
+        return True
+    if ':' in val:
+        return True
+    if card_in_number_run(text, m):
+        return True
+    if not has_ctx and card_exempt_path(path):
+        return True
+    ctx = text[max(0, m.start() - 40):min(len(text), m.end() + 30)]
+    if PHONE_SCI_CTX.search(ctx) or PHONE_TS_CTX.search(ctx):
+        return True
+    if PLACEHOLDER.search(text):
+        return True
+    if not has_ctx and (('\t' in text or text.count(',') >= 4 or text.count('|') >= 3)
+                        and len(NUMERIC_TOKEN.findall(text)) >= 6):
+        return True
+    return False
+
+
 def _hits_in(text, pats, path=None):
     out = []
     card_off = card_exempt_path(path)
@@ -311,6 +413,10 @@ def _hits_in(text, pats, path=None):
         for m in rx.finditer(text):
             if label == 'home-path' and URL_BEFORE.search(text[max(0, m.start() - 200):m.start()]):
                 continue           # https://host/users/NAME is a web page, not a home folder
+            if label == 'email' and is_allowed_email(text, m):
+                continue
+            if label == 'phone' and is_phone_false_positive(text, m, path):
+                continue
             if label == 'card':
                 if card_off or card_in_number_run(text, m) or in_hex_run(text, m):
                     continue
@@ -663,6 +769,13 @@ def self_test():
     ]
     if not cfg.builtin_shapes:
         samples = []
+    if cfg.builtin_pii:
+        samples += [
+            ('email', 'contact: jane.smith' + '@' + 'stanford.edu'),
+            ('phone', 'call +1 (415) ' + '823-4910'),
+            ('none', 'author: alice' + '@' + 'example.edu'),
+            ('none', 'ORCID 0009-0006-2744-2599 doi:10.5281/zenodo.12345678'),
+        ]
     if cfg.require_self_test and not cfg.samples.exists():
         raise SystemExit('egress-gate: missing {}'.format(cfg.samples))
     if cfg.samples.exists():
