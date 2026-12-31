@@ -56,8 +56,26 @@ def auto_score_item(it):
     else:
         base = dict(tam=72, dm=68, vis=72, x_tam=72, x_debate=70, ig_tam=70, qt=70, cinema=70, prestige=74, text_heavy=0, rg=70)
 
-    # Objective signal adjustments
-    if it.get("conclusion_reversal") or any(k in hay for k in ("conclusion reversal", "level-3", "level 3", "flips conclusion", "overturns")):
+    # Objective signal adjustments (accept canonical ERROR "Fatal" and legacy "Level-3"/"L3")
+    sev_field = str(it.get("audit_severity") or it.get("audit_level") or it.get("severity") or "").strip().lower()
+    is_fatal_sev = sev_field in ("fatal", "level-3", "level 3", "l3")
+    if (
+        it.get("conclusion_reversal")
+        or is_fatal_sev
+        or any(
+            k in hay
+            for k in (
+                "conclusion reversal",
+                "fatal error",
+                "fatal reversal",
+                "expression of concern",
+                "level-3",
+                "level 3",
+                "flips conclusion",
+                "overturns",
+            )
+        )
+    ):
         base["tam"] += 8
         base["x_tam"] += 7
         base["x_debate"] += 10
@@ -187,9 +205,12 @@ def enrich_scores(data):
                     it["ready_to_publish"] = "NO"
                     it["whats_missing"] = f"GATE_ERROR: {exc}"
 
-        # Hard CI/lint enforcement (Poteto's hierarchy): Level-3 conclusion reversals
-        # MUST notify corresponding authors first (chance to explain/correct) before public launch.
-        if it.get("conclusion_reversal") and str(it.get("status", "")).upper() != "PUBLISHED":
+        # Hard CI/lint enforcement (Poteto's hierarchy): Fatal conclusion reversals
+        # (ERROR error.reviews standard, legacy Level-3) MUST notify corresponding
+        # authors first (chance to explain/correct) before public launch.
+        sev_field = str(it.get("audit_severity") or it.get("audit_level") or it.get("severity") or "").strip().lower()
+        is_fatal_reversal = bool(it.get("conclusion_reversal")) or sev_field in ("fatal", "level-3", "level 3", "l3")
+        if is_fatal_reversal and str(it.get("status", "")).upper() != "PUBLISHED":
             notified_at = it.get("author_notified_at")
             replied = bool(it.get("author_reply_received"))
             override = bool(it.get("author_gate_override"))
@@ -210,7 +231,7 @@ def enrich_scores(data):
                 if not notified_at:
                     it["whats_missing"] = (
                         "AUTHOR_RIGHT_OF_REPLY_REQUIRED: Email corresponding authors first "
-                        "(Level-3 conclusion reversal; give chance to explain/correct before public launch)"
+                        "(Fatal conclusion reversal; give chance to explain/correct before public launch)"
                     )
                 else:
                     it["whats_missing"] = (

@@ -25,7 +25,7 @@ Every `skills/<name>-factory/` implements the same 6 stages:
 4. Universal QA Gate (`factory_core.qa_gate()`)
    └─ Cross-lab blind referee (2+ independent labs `ACCEPT`) + `egress-gate` + `editorial_review_gate.py`
 5. Compliance & Right-of-Reply
-   └─ Neutral naming, Level-3 2-day author right-of-reply (`tools/author_notify.py`), embargo & velocity guards
+   └─ Neutral naming, Fatal-error 2-day author right-of-reply (`tools/author_notify.py`), embargo & velocity guards
 6. Shipping Dock / Release Queue
    └─ Hub repo push + Zenodo DOI + Registry PR (`skydex`/`earthdex`/`pastdex`/`teorth`) + `backlog_ranker.py --register --check-preempt`
 ```

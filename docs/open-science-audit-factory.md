@@ -10,7 +10,7 @@ Published studies, aggregate tables, figures, and verbatim blind referee reports
 flowchart LR
     A["1. Primary-Data XML/Table Screening<br/>tools/disease_rct_factory.py"] --> B["2. XML Mutation Calibration<br/>rpinho/science/rct_audit_calibration_2026"]
     B --> C["3. Dual Cross-Lab Blind Refereeing<br/>Claude Opus + Codex GPT-6.3 Astra"]
-    C --> D["4. 2-Day Level-3 Author Right-of-Reply<br/>tools/author_notify.py"]
+    C --> D["4. 2-Day Fatal-Error Author Right-of-Reply<br/>tools/author_notify.py"]
     D --> E["5. Public Archive + Zenodo DOI<br/>rpinho/science + tools/assembly_line.py"]
     E --> F["6. Community Registries<br/>tools/publicpaper_worker.py"]
 ```
@@ -27,10 +27,10 @@ flowchart LR
 
 3. **Dual Cross-Lab Blind Refereeing ([`rstack/tools/clean-room`](../rstack/tools/clean-room), [`harness/templates/paper_referee.md`](../harness/templates/paper_referee.md))**
    - Every candidate finding is checked independently from raw public inputs by distinct model families (e.g., Claude Opus and Codex GPT-6.3 Astra) under an empty-identity clean-room runner.
-   - Referees verify exact arithmetic, check Crossref/PubMed retractions and errata, check PubPeer prior art, and grade consequence severity under the frozen rubric (`RUBRIC.md` in `rpinho/science`). Verbatim referee reports are published alongside every release.
+   - Referees verify exact arithmetic, check Crossref/PubMed retractions and errata, check PubPeer prior art, and grade consequence severity under the canonical **ERROR (`error.reviews`) plain-English standard** (`Not an error`, `Minor` -> COPE `Erratum`, `Major` -> COPE `Correction (Corrigendum)`, `Fatal` -> COPE `Expression of Concern or Retraction`; frozen rubric in `RUBRIC.md` in `rpinho/science`). Verbatim referee reports are published alongside every release.
 
-4. **2-Day Level-3 Author Right-of-Reply ([`tools/author_notify.py`](../tools/author_notify.py))**
-   - Triggers strictly for verified Level-3 primary-conclusion discrepancies (never Level-1 or Level-2 typos).
+4. **2-Day Fatal-Error Author Right-of-Reply ([`tools/author_notify.py`](../tools/author_notify.py))**
+   - Triggers strictly for verified `Fatal` primary-conclusion reversals (never `Minor` or `Major` errors).
    - Sends a neutral, factual summary with the archived Zenodo DOI (`--backlog-id`, `--doi`, `--to`, `--paper-title`, `--journal`, `--summary-file`, `--zenodo-url`, `--wait-days 2`, `--dry-run`) and records an idempotent ledger entry before any public release proceeds.
 
 5. **Public Archive, Zenodo DOI, and Assembly Line ([`tools/assembly_line.py`](../tools/assembly_line.py), [`docs/assembly-line.md`](assembly-line.md))**
@@ -46,7 +46,7 @@ flowchart LR
 | Component | Path / Link | Role |
 |---|---|---|
 | Disease-RCT Factory CLI | [`tools/disease_rct_factory.py`](../tools/disease_rct_factory.py) | Rotating primary-data XML/table screening sweeps |
-| Author Right-of-Reply CLI | [`tools/author_notify.py`](../tools/author_notify.py) | Idempotent 2-day Level-3 author notification gate |
+| Author Right-of-Reply CLI | [`tools/author_notify.py`](../tools/author_notify.py) | Idempotent 2-day Fatal-error author notification gate |
 | PublicPaper Worker | [`tools/publicpaper_worker.py`](../tools/publicpaper_worker.py) | Continuous deterministic community registry worker |
 | Assembly Line CLI | [`tools/assembly_line.py`](../tools/assembly_line.py) | 3-stage ideas, story-readiness, and release coordinator |
 | Research Factory Skill | [`skills/research-factory/SKILL.md`](../skills/research-factory/SKILL.md) | End-to-end operating procedure for the audit factory |

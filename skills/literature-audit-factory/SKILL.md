@@ -1,6 +1,6 @@
 ---
 name: literature-audit-factory
-description: End-to-end forensic auditing of academic papers, clinical trials (RCTs), and meta-analyses on primary JATS XML and trial registries. Make sure to use this skill whenever the user wants to audit a published paper, scan PMC/JATS XML for impossible CIs, Statcheck errors, Table-1 arithmetic, GRIM, or duplicated columns, check ClinicalTrials.gov outcome switching or CONSORT participant flow, classify findings into Level-0..Level-3, or run a 2-day Level-3 author right-of-reply check. Don't use for astronomy/Earth primary-archive sweeps (`astronomy-earth-factory`) or AI model benchmarks (`benchmark-factory`).
+description: End-to-end forensic auditing of academic papers, clinical trials (RCTs), and meta-analyses on primary JATS XML and trial registries. Make sure to use this skill whenever the user wants to audit a published paper, scan PMC/JATS XML for impossible CIs, Statcheck errors, Table-1 arithmetic, GRIM, or duplicated columns, check ClinicalTrials.gov outcome switching or CONSORT participant flow, classify findings under the ERROR (error.reviews) severity standard (Not an error / Minor / Major / Fatal), or run a 2-day Fatal-error author right-of-reply check. Don't use for astronomy/Earth primary-archive sweeps (`astronomy-earth-factory`) or AI model benchmarks (`benchmark-factory`).
 ---
 
 # Literature & Clinical Trial Audit Factory (`literature-audit-factory`)
@@ -14,7 +14,7 @@ Every rule in this workflow is distilled from empirical audits of open-access bi
 ## Core Principle: Judge Consequence, Never Intent
 
 - **Primary sources only:** always download and verify against raw JATS XML (PMC / Europe PMC), publisher PDFs, ClinicalTrials.gov v2 API records, or deposited replication archives. Never rely on search snippets or secondary summaries.
-- **No accusation of intent:** classify every verified finding strictly by its mathematical reproducibility and its impact on the paper's claims (`Level-0` through `Level-3`).
+- **No accusation of intent:** classify every verified finding strictly by its mathematical reproducibility and its impact on the paper's claims using the canonical **ERROR (`error.reviews`) plain-English standard** (`Not an error`, `Minor`, `Major`, or `Fatal`).
 - **Deterministic first, LLM referee second:** run `scripts/screen_paper.py` (pure Python 3 standard library, zero external dependencies) to generate exact candidate flags before spending model reasoning on adjudication.
 
 ---
@@ -69,8 +69,8 @@ python3 skills/literature-audit-factory/scripts/screen_paper.py ./portfolio_xml/
 
 **Mandatory Neutrality & Governance Guardrails (Mode 2):**
 - **Disambiguate first:** Always prefer `--orcid`. If `--author` matches multiple distinct OpenAlex profiles, the helper halts with `DISAMBIGUATION_REQUIRED` rather than conflating homonymous researchers.
-- **No accusation or targeting:** Portfolio sweeps measure mathematical reproducibility across a corpus, never intent. Every raw flag is strictly a triage candidate until verified under Stage 3 (`Level-0`..`Level-3` Conclusion-Impact Taxonomy) and Stage 4 (dual cross-lab blind refereeing + Crossref/PubPeer erratum check).
-- **2-day Level-3 author right-of-reply:** Only verified `Level-3` conclusion reversals proceed to Stage 5 corresponding-author notification (explicit owner approval required; never email authors over `Level-1` typos).
+- **No accusation or targeting:** Portfolio sweeps measure mathematical reproducibility across a corpus, never intent. Every raw flag is strictly a triage candidate until verified under Stage 3 (ERROR `error.reviews` Severity Taxonomy: `Not an error` / `Minor` / `Major` / `Fatal`) and Stage 4 (dual cross-lab blind refereeing + Crossref/PubPeer erratum check).
+- **2-day Fatal-error author right-of-reply:** Only verified `Fatal` conclusion reversals proceed to Stage 5 corresponding-author notification (explicit owner approval required; never email authors over `Minor` typos).
 
 ---
 
@@ -90,14 +90,16 @@ Beyond XML arithmetic, Stage 2 combines automated pure-stdlib screening (`script
 
 ---
 
-## Stage 3: 4-Level Conclusion-Impact Taxonomy
+## Stage 3: ERROR (`error.reviews`) Severity Taxonomy & COPE Mapping
 
-Classify every verified discrepancy by its **most severe** confirmed effect on the paper's claims:
+Classify every verified discrepancy by its **most severe** confirmed effect on the paper's claims using the plain-English **ERROR (`error.reviews`)** standard mapped to COPE publication outcomes:
 
-- **`Level-0` (Clean / Artifact Excluded):** No reproducible error after primary-source check, or apparent flag is explained by an explicit adjustment, SEM/IQR convention, subgroup denominator, or already-published erratum/retraction.
-- **`Level-1` (Cosmetic / Display Typo):** Reproducible error in labels, headers, dropped minus/decimal sign, or a secondary/baseline table cell that leaves all quantitative findings and conclusions intact.
-- **`Level-2` (Material / Secondary Result Affected):** Reproducible numerical, statistical, or reporting error that materially alters a reported effect size, p-value, or secondary/subgroup claim, while the primary headline conclusion survives on unaffected evidence.
-- **`Level-3` (Primary Conclusion Reversal):** Reproducible error in the primary endpoint or ITT analysis that flips statistical significance or treatment direction of an abstract-level headline claim.
+| Severity | COPE Outcome | Legacy Alias | Definition |
+|---|---|---|---|
+| **`Not an error`** | No action | `Level-0` | No reproducible error after primary-source check, or apparent flag is explained by an explicit adjustment, SEM/IQR convention, subgroup denominator, or already-published erratum/retraction. |
+| **`Minor`** | `Erratum` | `Level-1` | Reproducible cosmetic/display typo in labels, headers, dropped minus/decimal sign, or a secondary/baseline table cell that leaves all quantitative findings and conclusions intact. |
+| **`Major`** | `Correction (Corrigendum)` | `Level-2` | Reproducible numerical, statistical, or reporting error that materially alters a reported effect size, p-value, or secondary/subgroup claim, while the primary headline conclusion survives on unaffected evidence. |
+| **`Fatal`** | `Expression of Concern or Retraction` | `Level-3` | Reproducible error in the primary endpoint or ITT analysis that flips statistical significance or treatment direction of an abstract-level headline claim. |
 
 ---
 
@@ -110,13 +112,13 @@ Never publish or escalate a raw scanner flag without completing all four gates:
 3. **Blue Team / Red Team Adjudication:**
    - *Blue Team (Defense):* Steelman every benign explanation (SEM vs SD, adjusted vs unadjusted p-value, one-tailed test, undisclosed missingness, figure vs table contradiction, log-odds vs OR).
    - *Red Team (Verification):* Verify exact quotes, cell coordinates, and arithmetic proofs.
-4. **Dual Cross-Lab Blind Refereeing:** Send the anonymized evidence packet (exact quotes, XML table, reproduction script, no prior verdict) independently to **two distinct model families** (e.g., Claude + GPT/Codex). Downgrade split `Level-3` verdicts to `Level-2` unless both referees independently confirm a primary conclusion reversal.
+4. **Dual Cross-Lab Blind Refereeing:** Send the anonymized evidence packet (exact quotes, XML table, reproduction script, no prior verdict) independently to **two distinct model families** (e.g., Claude + GPT/Codex). Downgrade split `Fatal` verdicts to `Major` unless both referees independently confirm a primary conclusion reversal.
 
 ---
 
-## Stage 5: 2-Day Level-3 Author Right-of-Reply Gate (Requires Explicit Owner Approval)
+## Stage 5: 2-Day Fatal-Error Author Right-of-Reply Gate (Requires Explicit Owner Approval)
 
-For **verified `Level-3` conclusion reversals only** (never waste authors' time on `Level-1` typos), **after obtaining explicit human/owner authorization before any external email or public disclosure**:
+For **verified `Fatal` conclusion reversals only** (never waste authors' time on `Minor` typos), **after obtaining explicit human/owner authorization before any external email or public disclosure**:
 
 1. Extract corresponding author name and email from the primary XML/PDF.
 2. Send a neutral, collegial, non-accusatory email containing:

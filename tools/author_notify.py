@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""author_notify.py — Automated Level-3 Author Right-of-Reply Email Pipeline.
+"""author_notify.py — Automated Fatal-Error Author Right-of-Reply Email Pipeline.
 
 Enforces Ricardo's standing scientific-integrity policy (Poteto's hierarchy: code > prose):
-  - ONLY triggers for verified Level-3 conclusion reversals (never wastes authors' time on Level-1/2 typos).
+  - ONLY triggers for verified Fatal conclusion reversals (ERROR error.reviews standard -> COPE Expression of Concern or Retraction; never wastes authors' time on Minor/Major errors).
   - Sends a neutral, collegial, measured email signed `Ricardo Pinho, PhD` via bare `gmail mutate send`,
     giving corresponding authors 2 days (48h, max 3 days) to explain or issue a correction before public X release.
   - Idempotent ledger at `~/.local/state/author-notify/sent.jsonl` prevents double-emailing the same DOI.
@@ -93,14 +93,14 @@ def _stamp_backlog(backlog_id: str, notified_iso: str, doi: str, recipients: lis
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Automated Level-3 Author Right-of-Reply Email Pipeline")
+    ap = argparse.ArgumentParser(description="Automated Fatal-Error Author Right-of-Reply Email Pipeline")
     ap.add_argument("--backlog-id", required=True, help="Backlog ID in publish_backlog.json")
     ap.add_argument("--doi", required=True, help="Target paper DOI")
     ap.add_argument("--to", required=True, help="Comma-separated corresponding author email(s)")
     ap.add_argument("--greeting", default="Dear Authors,", help="Salutation line")
     ap.add_argument("--paper-title", required=True, help="Paper title")
     ap.add_argument("--journal", required=True, help="Journal name")
-    ap.add_argument("--summary-file", required=True, help="Path to plain-text factual summary of the Level-3 discrepancy")
+    ap.add_argument("--summary-file", required=True, help="Path to plain-text factual summary of the Fatal discrepancy")
     ap.add_argument("--zenodo-url", required=True, help="Archived Zenodo DOI URL")
     ap.add_argument("--wait-days", type=int, default=2, help="Right-of-reply window in days (default: 2, max: 3)")
     ap.add_argument("--dry-run", action="store_true", help="Print email without sending")

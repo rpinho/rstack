@@ -12,9 +12,10 @@ Governance & Neutrality Guardrails:
     resolves to multiple distinct OpenAlex profiles, the tool surfaces the top
     candidates for disambiguation rather than silently merging records.
   - Every candidate discrepancy found in downloaded XML must pass Stage 3
-    (4-level Conclusion-Impact Taxonomy), Stage 4 (dual cross-lab blind
-    refereeing + prior-art check), and Stage 5 (2-day Level-3 author
-    right-of-reply gate) before any external communication.
+    (ERROR `error.reviews` Severity Taxonomy: Not an error / Minor / Major /
+    Fatal), Stage 4 (dual cross-lab blind refereeing + prior-art check), and
+    Stage 5 (2-day Fatal-error author right-of-reply gate) before any external
+    communication.
 
 Usage:
   python3 fetch_author_portfolio.py --orcid 0000-0002-1825-0097 --limit 20 --json
@@ -546,9 +547,9 @@ def main() -> int:
         },
         "governance_reminder": (
             "Neutral reproducibility screening only. Classify verified findings via Stage 3 "
-            "(Level-0..Level-3 Conclusion-Impact Taxonomy), complete Stage 4 dual cross-lab "
-            "blind refereeing + erratum check, and honor Stage 5 (2-day Level-3 author "
-            "right-of-reply gate) before any external communication."
+            "(ERROR error.reviews Severity Taxonomy: Not an error / Minor / Major / Fatal), "
+            "complete Stage 4 dual cross-lab blind refereeing + erratum check, and honor "
+            "Stage 5 (2-day Fatal-error author right-of-reply gate) before any external communication."
         ),
         "works": works,
     }

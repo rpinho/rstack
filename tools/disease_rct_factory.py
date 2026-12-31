@@ -5,7 +5,7 @@ Stateless, file-locked CLI + launchd worker that rotates through the 12
 highest-TAM human disease/condition RCT slices, runs a bounded network-enabled
 Codex audit (`gpt-6.3-astra`, high reasoning effort) guarded by
 `codex-net-preflight`, saves structured run artifacts, auto-registers verified
-Level-2 / Level-3 findings via `tools/backlog_ranker.py --register ... --check-preempt`,
+Major / Fatal findings (ERROR `error.reviews` standard) via `tools/backlog_ranker.py --register ... --check-preempt`,
 and syncs `index.md` / `state.md` / `log.md` via `tools/rstate.py sync`.
 
 Strictly read / audit / register / preempt-alert only: never posts to X or
@@ -378,12 +378,12 @@ STRICT RULES:
    - Summary-stat 2-arm Student/Welch t-tests AND 3+-arm ANOVA F/p-value recomputations.
    - Duplicated outcome-table columns / copy-pasted numeric cells across timepoints or rows.
    - Registry vs publication comparison (primary outcome switching, timeframe changes, sample-size discrepancies) and ITT vs per-protocol / attrition checks.
-   - Extract corresponding author name & email from primary XML for any confirmed Level-3 paper.
-4. Classify each finding strictly:
-   - `Level-0`: Clean / numbers and registration check out.
-   - `Level-1`: Minor typo or non-material reporting discrepancy (conclusion unchanged).
-   - `Level-2`: Material, reproducible numerical, endpoint-switching, or attrition discrepancy that materially shifts the reported effect size, p-value, or clinical claim.
-   - `Level-3`: Verified conclusion reversal (recomputed primary outcome or ITT analysis flips statistical significance or treatment direction).
+   - Extract corresponding author name & email from primary XML for any confirmed `Fatal` paper.
+4. Classify each finding strictly under the **ERROR (`error.reviews`) plain-English standard** (mapped to COPE outcomes):
+   - `Not an error`: Clean / numbers and registration check out. *(COPE: No action)*
+   - `Minor`: Cosmetic typo or non-material reporting discrepancy (conclusion unchanged). *(COPE: Erratum)*
+   - `Major`: Material, reproducible numerical, endpoint-switching, or attrition discrepancy that materially shifts the reported effect size, p-value, or clinical claim while the primary headline conclusion survives. *(COPE: Correction (Corrigendum))*
+   - `Fatal`: Verified primary conclusion reversal (recomputed primary outcome or ITT analysis flips statistical significance or treatment direction). *(COPE: Expression of Concern or Retraction)*
 5. Only mark `"verified": true` if you directly downloaded the primary source and reproduced the discrepancy with a self-contained Python calculation in this workspace.
 6. NEVER post to X, NEVER send emails, NEVER touch external accounts.
 
@@ -404,7 +404,7 @@ Write a valid JSON object to `{result_path}` with this exact schema:
       "nct_id": "<NCT ID or empty>",
       "journal": "<journal name>",
       "year": <int or null>,
-      "level": "Level-0 | Level-1 | Level-2 | Level-3",
+      "severity": "Not an error | Minor | Major | Fatal",
       "verified": true,
       "conclusion_reversal": false,
       "issue_type": "arithmetic | endpoint_switch | itt_vs_pp | attrition | table_mismatch | clean",
@@ -458,12 +458,44 @@ def build_codex_cmd(
     ]
 
 
+SEVERITY_LABELS: dict[int, str] = {
+    0: "Not an error",
+    1: "Minor",
+    2: "Major",
+    3: "Fatal",
+}
+
+COPE_OUTCOMES: dict[int, str] = {
+    0: "No action",
+    1: "Erratum",
+    2: "Correction (Corrigendum)",
+    3: "Expression of Concern or Retraction",
+}
+
+
 def _normalize_level(raw: Any) -> int:
+    """Normalize canonical ERROR severity labels and legacy Level-0..3 / L0..L3 strings to 0..3."""
+    if isinstance(raw, bool):
+        return 0
     if isinstance(raw, int):
-        return raw
+        return max(0, min(3, raw))
     s = str(raw or "").strip().lower()
-    m = re.search(r"([0-3])", s)
+    if not s:
+        return 0
+    if "fatal" in s or "retraction" in s or "expression of concern" in s:
+        return 3
+    if "major" in s or "corrigendum" in s:
+        return 2
+    if "minor" in s or "erratum" in s:
+        return 1
+    if s in ("not an error", "not_an_error", "clean", "none", "no error"):
+        return 0
+    m = re.search(r"(?:level[- _]?|l)?([0-3])", s)
     return int(m.group(1)) if m else 0
+
+
+def _canonical_severity(raw: Any) -> str:
+    return SEVERITY_LABELS[_normalize_level(raw)]
 
 
 def _extract_json_fallback(text: str) -> dict[str, Any] | None:
@@ -497,15 +529,21 @@ def _build_backlog_entries(
     for idx, f in enumerate(findings, 1):
         if not isinstance(f, dict):
             continue
-        lvl = _normalize_level(f.get("level"))
+        raw_sev = f.get("severity") if f.get("severity") is not None else f.get("level")
+        lvl = _normalize_level(raw_sev)
         if lvl < 2 or not bool(f.get("verified")):
             continue
+        sev_label = SEVERITY_LABELS[lvl]
+        cope_outcome = COPE_OUTCOMES[lvl]
         raw_id = str(f.get("id") or f"rct-{slice_def['slug']}-{idx}").strip().lower()
         clean_id = re.sub(r"[^a-z0-9_-]+", "-", raw_id).strip("-")
         if not clean_id.startswith("rct-"):
             clean_id = f"rct-{clean_id}"
-        is_l3 = lvl >= 3 or bool(f.get("conclusion_reversal"))
-        title = str(f.get("title") or f"{slice_def['name']} Level-{lvl} audit finding").strip()
+        is_fatal = lvl >= 3 or bool(f.get("conclusion_reversal"))
+        if is_fatal:
+            sev_label = "Fatal"
+            cope_outcome = COPE_OUTCOMES[3]
+        title = str(f.get("title") or f"{slice_def['name']} {sev_label} audit finding").strip()
         pmid = str(f.get("pmid") or "").strip()
         nct = str(f.get("nct_id") or "").strip()
         ref_tag = " / ".join(x for x in (f"PMID:{pmid}" if pmid else "", nct) if x)
@@ -520,13 +558,15 @@ def _build_backlog_entries(
                 "hub_repo": "science",
                 "status": "NEEDS_REFEREE",
                 "ready_to_publish": "NO",
-                "conclusion_reversal": is_l3,
-                "audit_level": f"Level-{lvl}",
+                "conclusion_reversal": is_fatal,
+                "audit_severity": sev_label,
+                "audit_level": sev_label,
+                "cope_outcome": cope_outcome,
                 "source_factory": "factory-101-disease-rct",
                 "slice_slug": slice_def["slug"],
                 "run_artifact": str(run_file),
                 "whats_missing": (
-                    f"Level-{lvl} finding from Factory 101 ({slice_def['slug']}); "
+                    f"{sev_label} finding from Factory 101 ({slice_def['slug']}); "
                     "needs independent cross-lab referee + Zenodo DOI + launch bundle."
                 ),
             }
@@ -616,10 +656,10 @@ def cmd_status(args: argparse.Namespace) -> int:
     print(f"State file   : {STATE_FILE} ({'exists' if STATE_FILE.exists() else 'uninitialized'})")
     print(f"Runs dir     : {RUNS_DIR}")
     print(f"Lock status  : {'LOCKED (' + str(lock_info['holder']) + ')' if lock_info['locked'] else 'UNLOCKED'}")
-    print(f"Totals       : {payload['total_runs']} runs | {payload['total_verified_l2_l3']} verified Level-2/3 findings")
+    print(f"Totals       : {payload['total_runs']} runs | {payload['total_verified_l2_l3']} verified Major/Fatal findings")
     print(f"Next due     : #{next_slice['rank']} {next_slice['name']} ({next_slice['slug']})")
     print("")
-    print(f"{'#':>2}  {'Slug':<38} {'Runs':>4} {'L2/3':>4}  {'Last Status':<14} {'Last Swept (UTC)'}")
+    print(f"{'#':>2}  {'Slug':<38} {'Runs':>4} {'Maj/Fat':>7}  {'Last Status':<14} {'Last Swept (UTC)'}")
     print("-" * 92)
     for s in DISEASE_SLICES:
         st = state["slices"][s["slug"]]
@@ -627,7 +667,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         marker = " *" if s["slug"] == next_slice["slug"] else "  "
         print(
             f"{s['rank']:>2}{marker}{s['slug']:<38} {st['run_count']:>4} "
-            f"{st['verified_l2_l3_total']:>4}  {str(st['last_status']):<14} {swept}"
+            f"{st['verified_l2_l3_total']:>7}  {str(st['last_status']):<14} {swept}"
         )
     return 0
 
@@ -659,7 +699,7 @@ def cmd_dry_run(args: argparse.Namespace) -> int:
     print("   " + shlex.join(preflight_cmd))
     print("2. Codex audit command:")
     print("   " + shlex.join(codex_cmd))
-    print("3. Auto-register verified Level-2/3 findings:")
+    print("3. Auto-register verified Major/Fatal findings:")
     print("   " + shlex.join([sys.executable, str(BACKLOG_TOOL), "--register", str(reg_file), "--check-preempt"]))
     print("4. Sync live state ledger:")
     print("   " + shlex.join([sys.executable, str(RSTATE_TOOL), "sync"]))
@@ -796,7 +836,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         run_record["verified_l2_l3_count"] = len(backlog_entries)
         run_record["status"] = "OK" if (parsed is not None and (run_record["codex"]["returncode"] == 0)) else "PARTIAL"
 
-        # Step 4: Register verified Level-2/Level-3 findings + preemption check
+        # Step 4: Register verified Major/Fatal findings + preemption check
         reg_info = _run_backlog_register(backlog_entries, reg_file)
         run_record["backlog_registration"] = reg_info
 

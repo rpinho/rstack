@@ -222,13 +222,16 @@ def main() -> int:
             if eg_res.returncode != 0:
                 print(f"REFUSED (EDITORIAL_REVIEW_GATE): {eg_res.stdout or eg_res.stderr}", file=sys.stderr)
                 return 45
-        # Hard code gate (Poteto's hierarchy): refuse public X launch for Level-3 conclusion reversals
-        # until corresponding authors have been emailed first (author_notified_at + reply/wait/override).
+        # Hard code gate (Poteto's hierarchy): refuse public X launch for Fatal conclusion reversals
+        # (ERROR error.reviews standard, legacy Level-3) until corresponding authors have been emailed
+        # first (author_notified_at + reply/wait/override).
         if args.backlog_id and BACKLOG_PATH.exists():
             try:
                 bl_items = json.loads(BACKLOG_PATH.read_text(encoding="utf-8")).get("items", [])
                 bl_it = next((x for x in bl_items if x.get("id") == args.backlog_id), None)
-                if bl_it and bl_it.get("conclusion_reversal"):
+                bl_sev = str((bl_it or {}).get("audit_severity") or (bl_it or {}).get("audit_level") or (bl_it or {}).get("severity") or "").strip().lower()
+                is_fatal_reversal = bool((bl_it or {}).get("conclusion_reversal")) or bl_sev in ("fatal", "level-3", "level 3", "l3")
+                if bl_it and is_fatal_reversal:
                     notified_at = bl_it.get("author_notified_at")
                     cleared = bool(bl_it.get("author_reply_received") or bl_it.get("author_gate_override"))
                     if notified_at and not cleared:
@@ -239,14 +242,14 @@ def main() -> int:
                         cleared = (dt.datetime.now(dt.timezone.utc) - dt_n).total_seconds() / 86400.0 >= wait_days
                     if not cleared:
                         print(
-                            f"REFUSED (AUTHOR_RIGHT_OF_REPLY_GATE): '{args.backlog_id}' is a Level-3 conclusion reversal "
+                            f"REFUSED (AUTHOR_RIGHT_OF_REPLY_GATE): '{args.backlog_id}' is a Fatal conclusion reversal "
                             f"and has not cleared author notification/reply (author_notified_at={notified_at}). "
                             "Email corresponding authors first to give them a chance to explain/correct.",
                             file=sys.stderr,
                         )
                         return 44
             except Exception as exc:
-                print(f"REFUSED: failed to verify Level-3 author gate: {exc}", file=sys.stderr)
+                print(f"REFUSED: failed to verify Fatal-error author gate: {exc}", file=sys.stderr)
                 return 44
         now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         p1_txt = Path(args.post1_file).read_text().strip()

@@ -10,7 +10,7 @@ Built on the 6-stage Universal Factory Chassis (`tools/factory_core.py`). Enforc
 ---
 
 ## 1. Intake
-- **Release Queue (`state/publish_backlog.json`):** top-ranked `READY_TO_PUBLISH` / `CARDS_READY` studies cleared of any 2-day Level-3 author right-of-reply clock (`tools/author_notify.py`).
+- **Release Queue (`state/publish_backlog.json`):** top-ranked `READY_TO_PUBLISH` / `CARDS_READY` studies cleared of any 2-day `Fatal`-error author right-of-reply clock (`tools/author_notify.py`).
 - **Published Ledger (`state/rpinho_sci_published_ledger.json`):** auto-discovers on-topic prior roots for Forward Reply 2 and Backward circular bare-URL self-QT cross-links.
 
 ## 2. Domain Line (Code-Gated Media & Copy)
