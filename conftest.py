@@ -18,7 +18,8 @@ os.environ['XDG_CONFIG_HOME'] = str(Path(_TEST_HOME.name) / '.config')
 os.environ['XDG_STATE_HOME'] = str(Path(_TEST_HOME.name) / '.local/state')
 # Child launchers must not inherit the real job's host, notifier or tmux settings.
 for key in tuple(os.environ):
-    if key.startswith('LAUNCH_') or key in {
+    if key.startswith(('LAUNCH_', 'RSTACK_DECISION_')) or key in {
+        'OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'OPENAI_API_KEY',
         'AGENT_JOB', 'RH_JOB', 'RH_LAUNCHER_EXECUTORS', 'RSTACK_CALL_ROLE', 'RSTACK_LANE',
         'RSTACK_STATE_DIR', 'TMUX', 'TMUX_PANE', 'UV_CACHE_DIR', 'PIP_CACHE_DIR', 'npm_config_cache',
     }:
@@ -64,6 +65,7 @@ os.environ['RH_SCIENCE_CHECK_COMMAND'] = shlex.join([sys.executable, str(FIXTURE
 
 @pytest.fixture(autouse=True)
 def no_internet(monkeypatch, tmp_path):
+    monkeypatch.setenv("RSTACK_DECISION_LOG_PATH", str(tmp_path / "decision.jsonl"))
     monkeypatch.setenv('RH_MODEL_RUNS_LOG', str(tmp_path / '.local/state/model-runs.jsonl'))
     # 11-27: the launcher's concurrency guard counted this host's real Codex job-* sessions, so a launch.sh fixture
     # queued (and timed out) whenever the machine was busy. Tests never wait on real jobs.

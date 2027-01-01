@@ -1,0 +1,6649 @@
+{
+  "ts": "2027-01-01T22:15:50.997977+00:00",
+  "size": 72,
+  "passes": 3,
+  "max_spend_usd": 0.44,
+  "reserved_usd": 0.11454274,
+  "est_cost_usd": 0.008803704,
+  "results": [
+    {
+      "provider": "openrouter",
+      "model": "openai/gpt-6-luna",
+      "status": "complete",
+      "attempts": 72,
+      "valid": 72,
+      "zero_output": 0,
+      "est_cost_usd": 0.0037572,
+      "unknown_cost_calls": 0,
+      "accuracy_pct": 100.0,
+      "brier": 0.0007493055555555558,
+      "median_ms": 1204.2275,
+      "usd_per_1000": 0.05218333333333333,
+      "items": [
+        {
+          "id": 1,
+          "pass": 1,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1007.985,
+          "cost": 4.88e-05,
+          "input_tokens": 218,
+          "output_tokens": 54,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 2,
+          "pass": 1,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1612.186,
+          "cost": 5.12e-05,
+          "input_tokens": 217,
+          "output_tokens": 59,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 3,
+          "pass": 1,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1534.531,
+          "cost": 5.02e-05,
+          "input_tokens": 217,
+          "output_tokens": 57,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 4,
+          "pass": 1,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1047.408,
+          "cost": 4.64e-05,
+          "input_tokens": 214,
+          "output_tokens": 50,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 5,
+          "pass": 1,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1051.916,
+          "cost": 5.01e-05,
+          "input_tokens": 221,
+          "output_tokens": 56,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 6,
+          "pass": 1,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 2093.507,
+          "cost": 5.65e-05,
+          "input_tokens": 220,
+          "output_tokens": 69,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 7,
+          "pass": 1,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1096.123,
+          "cost": 4.99e-05,
+          "input_tokens": 214,
+          "output_tokens": 57,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 8,
+          "pass": 1,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.98,
+            "investigating": 0.01,
+            "noise": 0.01
+          },
+          "brier": 0.0006000000000000007,
+          "ms": 2171.414,
+          "cost": 5.28e-05,
+          "input_tokens": 223,
+          "output_tokens": 61,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 9,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.99,
+            "slop_or_buried_lede": 0.01
+          },
+          "brier": 0.0002000000000000002,
+          "ms": 1095.436,
+          "cost": 4.86e-05,
+          "input_tokens": 186,
+          "output_tokens": 60,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 10,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.02,
+            "slop_or_buried_lede": 0.98
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 965.721,
+          "cost": 4.68e-05,
+          "input_tokens": 188,
+          "output_tokens": 56,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 11,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 1059.46,
+          "cost": 5.46e-05,
+          "input_tokens": 186,
+          "output_tokens": 72,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 12,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.05,
+            "slop_or_buried_lede": 0.95
+          },
+          "brier": 0.0050000000000000044,
+          "ms": 1473.505,
+          "cost": 5.86e-05,
+          "input_tokens": 196,
+          "output_tokens": 78,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 13,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 1091.989,
+          "cost": 5.25e-05,
+          "input_tokens": 190,
+          "output_tokens": 67,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 14,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.02,
+            "slop_or_buried_lede": 0.98
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 1707.684,
+          "cost": 4.93e-05,
+          "input_tokens": 188,
+          "output_tokens": 61,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 15,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.08,
+            "slop_or_buried_lede": 0.92
+          },
+          "brier": 0.012799999999999994,
+          "ms": 2439.509,
+          "cost": 5.88e-05,
+          "input_tokens": 198,
+          "output_tokens": 78,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 16,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 1199.687,
+          "cost": 4.65e-05,
+          "input_tokens": 185,
+          "output_tokens": 56,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 17,
+          "pass": 1,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 898.624,
+          "cost": 4.87e-05,
+          "input_tokens": 212,
+          "output_tokens": 55,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 18,
+          "pass": 1,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 1.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1122.013,
+          "cost": 5.37e-05,
+          "input_tokens": 212,
+          "output_tokens": 65,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 19,
+          "pass": 1,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1143.031,
+          "cost": 5.01e-05,
+          "input_tokens": 211,
+          "output_tokens": 58,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 20,
+          "pass": 1,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1108.609,
+          "cost": 4.54e-05,
+          "input_tokens": 209,
+          "output_tokens": 49,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 21,
+          "pass": 1,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1346.19,
+          "cost": 4.71e-05,
+          "input_tokens": 216,
+          "output_tokens": 51,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 22,
+          "pass": 1,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.97,
+            "normal_queue": 0.02,
+            "hold_needs_fix": 0.01
+          },
+          "brier": 0.0014000000000000017,
+          "ms": 1631.755,
+          "cost": 9.98e-05,
+          "input_tokens": 218,
+          "output_tokens": 156,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 23,
+          "pass": 1,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 987.697,
+          "cost": 5.68e-05,
+          "input_tokens": 213,
+          "output_tokens": 71,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 24,
+          "pass": 1,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 2097.023,
+          "cost": 4.87e-05,
+          "input_tokens": 212,
+          "output_tokens": 55,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 1,
+          "pass": 2,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1109.827,
+          "cost": 5.13e-05,
+          "input_tokens": 218,
+          "output_tokens": 59,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 2,
+          "pass": 2,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1226.645,
+          "cost": 4.92e-05,
+          "input_tokens": 217,
+          "output_tokens": 55,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 3,
+          "pass": 2,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1332.884,
+          "cost": 4.77e-05,
+          "input_tokens": 217,
+          "output_tokens": 52,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 4,
+          "pass": 2,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1289.956,
+          "cost": 4.89e-05,
+          "input_tokens": 214,
+          "output_tokens": 55,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 5,
+          "pass": 2,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1488.52,
+          "cost": 5.06e-05,
+          "input_tokens": 221,
+          "output_tokens": 57,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 6,
+          "pass": 2,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.01,
+            "disputed": 0.02,
+            "investigating": 0.96,
+            "noise": 0.01
+          },
+          "brier": 0.0022000000000000027,
+          "ms": 2488.731,
+          "cost": 5.7e-05,
+          "input_tokens": 220,
+          "output_tokens": 70,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 7,
+          "pass": 2,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1133.216,
+          "cost": 5.04e-05,
+          "input_tokens": 214,
+          "output_tokens": 58,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 8,
+          "pass": 2,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 993.51,
+          "cost": 5.08e-05,
+          "input_tokens": 223,
+          "output_tokens": 57,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 9,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.99,
+            "slop_or_buried_lede": 0.01
+          },
+          "brier": 0.0002000000000000002,
+          "ms": 1578.142,
+          "cost": 4.46e-05,
+          "input_tokens": 186,
+          "output_tokens": 52,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 10,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.01,
+            "slop_or_buried_lede": 0.99
+          },
+          "brier": 0.0002000000000000002,
+          "ms": 987.258,
+          "cost": 4.68e-05,
+          "input_tokens": 188,
+          "output_tokens": 56,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 11,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 1050.646,
+          "cost": 4.61e-05,
+          "input_tokens": 186,
+          "output_tokens": 55,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 12,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.05,
+            "slop_or_buried_lede": 0.95
+          },
+          "brier": 0.0050000000000000044,
+          "ms": 1239.604,
+          "cost": 6.01e-05,
+          "input_tokens": 196,
+          "output_tokens": 81,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 13,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 1772.958,
+          "cost": 5e-05,
+          "input_tokens": 190,
+          "output_tokens": 62,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 14,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.01,
+            "slop_or_buried_lede": 0.99
+          },
+          "brier": 0.0002000000000000002,
+          "ms": 1178.333,
+          "cost": 4.73e-05,
+          "input_tokens": 188,
+          "output_tokens": 57,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 15,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.03,
+            "slop_or_buried_lede": 0.97
+          },
+          "brier": 0.0018000000000000017,
+          "ms": 1574.222,
+          "cost": 6.93e-05,
+          "input_tokens": 198,
+          "output_tokens": 99,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 16,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 1047.511,
+          "cost": 4.6e-05,
+          "input_tokens": 185,
+          "output_tokens": 55,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 17,
+          "pass": 2,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1571.902,
+          "cost": 4.72e-05,
+          "input_tokens": 212,
+          "output_tokens": 52,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 18,
+          "pass": 2,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 1.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1048.171,
+          "cost": 4.72e-05,
+          "input_tokens": 212,
+          "output_tokens": 52,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 19,
+          "pass": 2,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 2346.372,
+          "cost": 5.11e-05,
+          "input_tokens": 211,
+          "output_tokens": 60,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 20,
+          "pass": 2,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1847.928,
+          "cost": 4.49e-05,
+          "input_tokens": 209,
+          "output_tokens": 48,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 21,
+          "pass": 2,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 2096.421,
+          "cost": 4.96e-05,
+          "input_tokens": 216,
+          "output_tokens": 56,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 22,
+          "pass": 2,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.99,
+            "normal_queue": 0.005,
+            "hold_needs_fix": 0.005
+          },
+          "brier": 0.00015000000000000018,
+          "ms": 2754.573,
+          "cost": 7.73e-05,
+          "input_tokens": 218,
+          "output_tokens": 111,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 23,
+          "pass": 2,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 932.942,
+          "cost": 5.08e-05,
+          "input_tokens": 213,
+          "output_tokens": 59,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 24,
+          "pass": 2,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1031.936,
+          "cost": 4.97e-05,
+          "input_tokens": 212,
+          "output_tokens": 57,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 1,
+          "pass": 3,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1047.305,
+          "cost": 5.03e-05,
+          "input_tokens": 218,
+          "output_tokens": 57,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 2,
+          "pass": 3,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1572.263,
+          "cost": 5.02e-05,
+          "input_tokens": 217,
+          "output_tokens": 57,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 3,
+          "pass": 3,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1049.854,
+          "cost": 4.92e-05,
+          "input_tokens": 217,
+          "output_tokens": 55,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 4,
+          "pass": 3,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 2096.846,
+          "cost": 4.84e-05,
+          "input_tokens": 214,
+          "output_tokens": 54,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 5,
+          "pass": 3,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1572.514,
+          "cost": 5.16e-05,
+          "input_tokens": 221,
+          "output_tokens": 59,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 6,
+          "pass": 3,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1594.872,
+          "cost": 6.3e-05,
+          "input_tokens": 220,
+          "output_tokens": 82,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 7,
+          "pass": 3,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1025.728,
+          "cost": 4.79e-05,
+          "input_tokens": 214,
+          "output_tokens": 53,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 8,
+          "pass": 3,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1090.966,
+          "cost": 4.98e-05,
+          "input_tokens": 223,
+          "output_tokens": 55,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 9,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.99,
+            "slop_or_buried_lede": 0.01
+          },
+          "brier": 0.0002000000000000002,
+          "ms": 1067.659,
+          "cost": 4.66e-05,
+          "input_tokens": 186,
+          "output_tokens": 56,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 10,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0,
+            "slop_or_buried_lede": 1.0
+          },
+          "brier": 0.0,
+          "ms": 984.662,
+          "cost": 4.73e-05,
+          "input_tokens": 188,
+          "output_tokens": 57,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 11,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 1048.729,
+          "cost": 4.66e-05,
+          "input_tokens": 186,
+          "output_tokens": 56,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 12,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.03,
+            "slop_or_buried_lede": 0.97
+          },
+          "brier": 0.0018000000000000017,
+          "ms": 2098.12,
+          "cost": 5.36e-05,
+          "input_tokens": 196,
+          "output_tokens": 68,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 13,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 2117.183,
+          "cost": 6.45e-05,
+          "input_tokens": 190,
+          "output_tokens": 91,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 14,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0,
+            "slop_or_buried_lede": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1027.253,
+          "cost": 4.83e-05,
+          "input_tokens": 188,
+          "output_tokens": 59,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 15,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.08,
+            "slop_or_buried_lede": 0.92
+          },
+          "brier": 0.012799999999999994,
+          "ms": 2152.288,
+          "cost": 6.43e-05,
+          "input_tokens": 198,
+          "output_tokens": 89,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 16,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 1099.801,
+          "cost": 5.65e-05,
+          "input_tokens": 185,
+          "output_tokens": 76,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 17,
+          "pass": 3,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1035.923,
+          "cost": 4.77e-05,
+          "input_tokens": 212,
+          "output_tokens": 53,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 18,
+          "pass": 3,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 1.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 2098.124,
+          "cost": 4.72e-05,
+          "input_tokens": 212,
+          "output_tokens": 52,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 19,
+          "pass": 3,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 2000.524,
+          "cost": 5.11e-05,
+          "input_tokens": 211,
+          "output_tokens": 60,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 20,
+          "pass": 3,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 768.575,
+          "cost": 4.54e-05,
+          "input_tokens": 209,
+          "output_tokens": 49,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 21,
+          "pass": 3,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1851.917,
+          "cost": 5.26e-05,
+          "input_tokens": 216,
+          "output_tokens": 62,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 22,
+          "pass": 3,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.98,
+            "normal_queue": 0.01,
+            "hold_needs_fix": 0.01
+          },
+          "brier": 0.0006000000000000007,
+          "ms": 1208.768,
+          "cost": 7.08e-05,
+          "input_tokens": 218,
+          "output_tokens": 98,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 23,
+          "pass": 3,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 887.707,
+          "cost": 4.78e-05,
+          "input_tokens": 213,
+          "output_tokens": 53,
+          "served_model": "openai/gpt-6-luna"
+        },
+        {
+          "id": 24,
+          "pass": 3,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 2094.939,
+          "cost": 5.07e-05,
+          "input_tokens": 212,
+          "output_tokens": 59,
+          "served_model": "openai/gpt-6-luna"
+        }
+      ]
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-decision-1",
+      "status": "complete",
+      "attempts": 72,
+      "valid": 72,
+      "zero_output": 72,
+      "est_cost_usd": 0.0011307,
+      "unknown_cost_calls": 0,
+      "accuracy_pct": 100.0,
+      "brier": 0.003572083894660838,
+      "median_ms": 503.00199999999995,
+      "usd_per_1000": 0.01570416666666667,
+      "items": [
+        {
+          "id": 1,
+          "pass": 1,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 0.9853362922986653,
+            "disputed": 0.0009941184115830914,
+            "investigating": 0.011912805635288314,
+            "noise": 0.0017567836544633525
+          },
+          "brier": 0.0003610138218791788,
+          "ms": 357.421,
+          "cost": 1.64e-05,
+          "input_tokens": 164,
+          "output_tokens": 0
+        },
+        {
+          "id": 2,
+          "pass": 1,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.022404716630098364,
+            "disputed": 0.9058223583386976,
+            "investigating": 0.020188114205567424,
+            "noise": 0.05158481082563659
+          },
+          "brier": 0.01243995217925343,
+          "ms": 507.546,
+          "cost": 1.62e-05,
+          "input_tokens": 162,
+          "output_tokens": 0
+        },
+        {
+          "id": 3,
+          "pass": 1,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0008230599369385308,
+            "disputed": 0.001828317513520427,
+            "investigating": 0.9961112803373943,
+            "noise": 0.0012373422121469016
+          },
+          "brier": 2.0673328954335807e-05,
+          "ms": 505.369,
+          "cost": 1.63e-05,
+          "input_tokens": 163,
+          "output_tokens": 0
+        },
+        {
+          "id": 4,
+          "pass": 1,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.00017196867251672893,
+            "disputed": 0.00041809137275653174,
+            "investigating": 0.004444623584727785,
+            "noise": 0.9949653163699991
+          },
+          "brier": 4.530709168441836e-05,
+          "ms": 507.247,
+          "cost": 1.6e-05,
+          "input_tokens": 160,
+          "output_tokens": 0
+        },
+        {
+          "id": 5,
+          "pass": 1,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 0.9957057998522973,
+            "disputed": 0.000627076750641409,
+            "investigating": 0.0019685918402490214,
+            "noise": 0.0016985315568123756
+          },
+          "brier": 2.559374344270698e-05,
+          "ms": 212.818,
+          "cost": 1.67e-05,
+          "input_tokens": 167,
+          "output_tokens": 0
+        },
+        {
+          "id": 6,
+          "pass": 1,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.005376593715017108,
+            "disputed": 0.016537148341730947,
+            "investigating": 0.9655781001553909,
+            "noise": 0.012508157787861079
+          },
+          "brier": 0.0016437062354111047,
+          "ms": 480.816,
+          "cost": 1.66e-05,
+          "input_tokens": 166,
+          "output_tokens": 0
+        },
+        {
+          "id": 7,
+          "pass": 1,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.00045413392075786173,
+            "disputed": 0.0014858192333960397,
+            "investigating": 0.0022587217849246144,
+            "noise": 0.9958013250609214
+          },
+          "brier": 2.514459175805181e-05,
+          "ms": 822.084,
+          "cost": 1.6e-05,
+          "input_tokens": 160,
+          "output_tokens": 0
+        },
+        {
+          "id": 8,
+          "pass": 1,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.002693677796733303,
+            "disputed": 0.9798688576370326,
+            "investigating": 0.009242583456754112,
+            "noise": 0.008194881109479898
+          },
+          "brier": 0.0005651002182642509,
+          "ms": 511.714,
+          "cost": 1.69e-05,
+          "input_tokens": 169,
+          "output_tokens": 0
+        },
+        {
+          "id": 9,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.8840269536456064,
+            "slop_or_buried_lede": 0.11597304635439368
+          },
+          "brier": 0.026899494961436683,
+          "ms": 497.142,
+          "cost": 1.39e-05,
+          "input_tokens": 139,
+          "output_tokens": 0
+        },
+        {
+          "id": 10,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.00271280198850605,
+            "slop_or_buried_lede": 0.9972871980114939
+          },
+          "brier": 1.4718589257685015e-05,
+          "ms": 501.97,
+          "cost": 1.45e-05,
+          "input_tokens": 145,
+          "output_tokens": 0
+        },
+        {
+          "id": 11,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.9745223040622384,
+            "slop_or_buried_lede": 0.025477695937761717
+          },
+          "brier": 0.0012982259805940743,
+          "ms": 505.949,
+          "cost": 1.38e-05,
+          "input_tokens": 138,
+          "output_tokens": 0
+        },
+        {
+          "id": 12,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.06378887260452643,
+            "slop_or_buried_lede": 0.9362111273954736
+          },
+          "brier": 0.008138040536312997,
+          "ms": 506.495,
+          "cost": 1.48e-05,
+          "input_tokens": 148,
+          "output_tokens": 0
+        },
+        {
+          "id": 13,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.9018003068571376,
+            "slop_or_buried_lede": 0.09819969314286242
+          },
+          "brier": 0.01928635946670467,
+          "ms": 217.275,
+          "cost": 1.42e-05,
+          "input_tokens": 142,
+          "output_tokens": 0
+        },
+        {
+          "id": 14,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0014030576394673292,
+            "slop_or_buried_lede": 0.9985969423605328
+          },
+          "brier": 3.937141479335024e-06,
+          "ms": 484.899,
+          "cost": 1.43e-05,
+          "input_tokens": 143,
+          "output_tokens": 0
+        },
+        {
+          "id": 15,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0722396765335565,
+            "slop_or_buried_lede": 0.9277603234664435
+          },
+          "brier": 0.010437141731345738,
+          "ms": 815.757,
+          "cost": 1.5e-05,
+          "input_tokens": 150,
+          "output_tokens": 0
+        },
+        {
+          "id": 16,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.9815785961775251,
+            "slop_or_buried_lede": 0.018421403822474973
+          },
+          "brier": 0.0006786962375813894,
+          "ms": 509.143,
+          "cost": 1.37e-05,
+          "input_tokens": 137,
+          "output_tokens": 0
+        },
+        {
+          "id": 17,
+          "pass": 1,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0038528353126418154,
+            "normal_queue": 0.9929039028761187,
+            "hold_needs_fix": 0.003243261811239398
+          },
+          "brier": 7.571768151413954e-05,
+          "ms": 508.931,
+          "cost": 1.63e-05,
+          "input_tokens": 163,
+          "output_tokens": 0
+        },
+        {
+          "id": 18,
+          "pass": 1,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.9903590196829716,
+            "normal_queue": 0.005578668256607566,
+            "hold_needs_fix": 0.004062312060420888
+          },
+          "brier": 0.0001405724202668514,
+          "ms": 506.466,
+          "cost": 1.63e-05,
+          "input_tokens": 163,
+          "output_tokens": 0
+        },
+        {
+          "id": 19,
+          "pass": 1,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.025650663109468463,
+            "normal_queue": 0.005015079586893259,
+            "hold_needs_fix": 0.9693342573036383
+          },
+          "brier": 0.00162349531633778,
+          "ms": 504.475,
+          "cost": 1.62e-05,
+          "input_tokens": 162,
+          "output_tokens": 0
+        },
+        {
+          "id": 20,
+          "pass": 1,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.002641836647197691,
+            "normal_queue": 0.9942455090373884,
+            "hold_needs_fix": 0.0031126543154137614
+          },
+          "brier": 4.978208399651926e-05,
+          "ms": 506.086,
+          "cost": 1.6e-05,
+          "input_tokens": 160,
+          "output_tokens": 0
+        },
+        {
+          "id": 21,
+          "pass": 1,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.005919944391175404,
+            "normal_queue": 0.0025045163847871145,
+            "hold_needs_fix": 0.9915755392240375
+          },
+          "brier": 0.00011228988328200664,
+          "ms": 503.082,
+          "cost": 1.69e-05,
+          "input_tokens": 169,
+          "output_tokens": 0
+        },
+        {
+          "id": 22,
+          "pass": 1,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.979033075068442,
+            "normal_queue": 0.01193794982014007,
+            "hold_needs_fix": 0.00902897511141787
+          },
+          "brier": 0.0006636489785563762,
+          "ms": 508.05,
+          "cost": 1.72e-05,
+          "input_tokens": 172,
+          "output_tokens": 0
+        },
+        {
+          "id": 23,
+          "pass": 1,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.00458948239986188,
+            "normal_queue": 0.9896187084119298,
+            "hold_needs_fix": 0.005791809188208428
+          },
+          "brier": 0.000162379617407795,
+          "ms": 519.101,
+          "cost": 1.64e-05,
+          "input_tokens": 164,
+          "output_tokens": 0
+        },
+        {
+          "id": 24,
+          "pass": 1,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.016128697515143915,
+            "normal_queue": 0.00966725170369599,
+            "hold_needs_fix": 0.9742040507811601
+          },
+          "brier": 0.0010190216351385882,
+          "ms": 492.96,
+          "cost": 1.63e-05,
+          "input_tokens": 163,
+          "output_tokens": 0
+        },
+        {
+          "id": 1,
+          "pass": 2,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 0.9853362922986653,
+            "disputed": 0.0009941184115830914,
+            "investigating": 0.011912805635288314,
+            "noise": 0.0017567836544633525
+          },
+          "brier": 0.0003610138218791788,
+          "ms": 229.393,
+          "cost": 1.64e-05,
+          "input_tokens": 164,
+          "output_tokens": 0
+        },
+        {
+          "id": 2,
+          "pass": 2,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.022404716630098364,
+            "disputed": 0.9058223583386976,
+            "investigating": 0.020188114205567424,
+            "noise": 0.05158481082563659
+          },
+          "brier": 0.01243995217925343,
+          "ms": 496.415,
+          "cost": 1.62e-05,
+          "input_tokens": 162,
+          "output_tokens": 0
+        },
+        {
+          "id": 3,
+          "pass": 2,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0008230599369385308,
+            "disputed": 0.001828317513520427,
+            "investigating": 0.9961112803373943,
+            "noise": 0.0012373422121469016
+          },
+          "brier": 2.0673328954335807e-05,
+          "ms": 486.755,
+          "cost": 1.63e-05,
+          "input_tokens": 163,
+          "output_tokens": 0
+        },
+        {
+          "id": 4,
+          "pass": 2,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.00017196867251672893,
+            "disputed": 0.00041809137275653174,
+            "investigating": 0.004444623584727785,
+            "noise": 0.9949653163699991
+          },
+          "brier": 4.530709168441836e-05,
+          "ms": 525.018,
+          "cost": 1.6e-05,
+          "input_tokens": 160,
+          "output_tokens": 0
+        },
+        {
+          "id": 5,
+          "pass": 2,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 0.9957057998522973,
+            "disputed": 0.000627076750641409,
+            "investigating": 0.0019685918402490214,
+            "noise": 0.0016985315568123756
+          },
+          "brier": 2.559374344270698e-05,
+          "ms": 491.553,
+          "cost": 1.67e-05,
+          "input_tokens": 167,
+          "output_tokens": 0
+        },
+        {
+          "id": 6,
+          "pass": 2,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.005376593715017108,
+            "disputed": 0.016537148341730947,
+            "investigating": 0.9655781001553909,
+            "noise": 0.012508157787861079
+          },
+          "brier": 0.0016437062354111047,
+          "ms": 844.643,
+          "cost": 1.66e-05,
+          "input_tokens": 166,
+          "output_tokens": 0
+        },
+        {
+          "id": 7,
+          "pass": 2,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.00045413392075786173,
+            "disputed": 0.0014858192333960397,
+            "investigating": 0.0022587217849246144,
+            "noise": 0.9958013250609214
+          },
+          "brier": 2.514459175805181e-05,
+          "ms": 456.817,
+          "cost": 1.6e-05,
+          "input_tokens": 160,
+          "output_tokens": 0
+        },
+        {
+          "id": 8,
+          "pass": 2,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.002693677796733303,
+            "disputed": 0.9798688576370326,
+            "investigating": 0.009242583456754112,
+            "noise": 0.008194881109479898
+          },
+          "brier": 0.0005651002182642509,
+          "ms": 504.757,
+          "cost": 1.69e-05,
+          "input_tokens": 169,
+          "output_tokens": 0
+        },
+        {
+          "id": 9,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.8840269536456064,
+            "slop_or_buried_lede": 0.11597304635439368
+          },
+          "brier": 0.026899494961436683,
+          "ms": 202.565,
+          "cost": 1.39e-05,
+          "input_tokens": 139,
+          "output_tokens": 0
+        },
+        {
+          "id": 10,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.00271280198850605,
+            "slop_or_buried_lede": 0.9972871980114939
+          },
+          "brier": 1.4718589257685015e-05,
+          "ms": 495.289,
+          "cost": 1.45e-05,
+          "input_tokens": 145,
+          "output_tokens": 0
+        },
+        {
+          "id": 11,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.9745223040622384,
+            "slop_or_buried_lede": 0.025477695937761717
+          },
+          "brier": 0.0012982259805940743,
+          "ms": 823.445,
+          "cost": 1.38e-05,
+          "input_tokens": 138,
+          "output_tokens": 0
+        },
+        {
+          "id": 12,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.06378887260452643,
+            "slop_or_buried_lede": 0.9362111273954736
+          },
+          "brier": 0.008138040536312997,
+          "ms": 501.754,
+          "cost": 1.48e-05,
+          "input_tokens": 148,
+          "output_tokens": 0
+        },
+        {
+          "id": 13,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.9018003068571376,
+            "slop_or_buried_lede": 0.09819969314286242
+          },
+          "brier": 0.01928635946670467,
+          "ms": 508.072,
+          "cost": 1.42e-05,
+          "input_tokens": 142,
+          "output_tokens": 0
+        },
+        {
+          "id": 14,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0014030576394673292,
+            "slop_or_buried_lede": 0.9985969423605328
+          },
+          "brier": 3.937141479335024e-06,
+          "ms": 504.175,
+          "cost": 1.43e-05,
+          "input_tokens": 143,
+          "output_tokens": 0
+        },
+        {
+          "id": 15,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0722396765335565,
+            "slop_or_buried_lede": 0.9277603234664435
+          },
+          "brier": 0.010437141731345738,
+          "ms": 510.239,
+          "cost": 1.5e-05,
+          "input_tokens": 150,
+          "output_tokens": 0
+        },
+        {
+          "id": 16,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.9815785961775251,
+            "slop_or_buried_lede": 0.018421403822474973
+          },
+          "brier": 0.0006786962375813894,
+          "ms": 502.104,
+          "cost": 1.37e-05,
+          "input_tokens": 137,
+          "output_tokens": 0
+        },
+        {
+          "id": 17,
+          "pass": 2,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0038528353126418154,
+            "normal_queue": 0.9929039028761187,
+            "hold_needs_fix": 0.003243261811239398
+          },
+          "brier": 7.571768151413954e-05,
+          "ms": 508.072,
+          "cost": 1.63e-05,
+          "input_tokens": 163,
+          "output_tokens": 0
+        },
+        {
+          "id": 18,
+          "pass": 2,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.9903590196829716,
+            "normal_queue": 0.005578668256607566,
+            "hold_needs_fix": 0.004062312060420888
+          },
+          "brier": 0.0001405724202668514,
+          "ms": 206.068,
+          "cost": 1.63e-05,
+          "input_tokens": 163,
+          "output_tokens": 0
+        },
+        {
+          "id": 19,
+          "pass": 2,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.025650663109468463,
+            "normal_queue": 0.005015079586893259,
+            "hold_needs_fix": 0.9693342573036383
+          },
+          "brier": 0.00162349531633778,
+          "ms": 489.531,
+          "cost": 1.62e-05,
+          "input_tokens": 162,
+          "output_tokens": 0
+        },
+        {
+          "id": 20,
+          "pass": 2,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.002641836647197691,
+            "normal_queue": 0.9942455090373884,
+            "hold_needs_fix": 0.0031126543154137614
+          },
+          "brier": 4.978208399651926e-05,
+          "ms": 546.326,
+          "cost": 1.6e-05,
+          "input_tokens": 160,
+          "output_tokens": 0
+        },
+        {
+          "id": 21,
+          "pass": 2,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.005919944391175404,
+            "normal_queue": 0.0025045163847871145,
+            "hold_needs_fix": 0.9915755392240375
+          },
+          "brier": 0.00011228988328200664,
+          "ms": 781.97,
+          "cost": 1.69e-05,
+          "input_tokens": 169,
+          "output_tokens": 0
+        },
+        {
+          "id": 22,
+          "pass": 2,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.979033075068442,
+            "normal_queue": 0.01193794982014007,
+            "hold_needs_fix": 0.00902897511141787
+          },
+          "brier": 0.0006636489785563762,
+          "ms": 506.271,
+          "cost": 1.72e-05,
+          "input_tokens": 172,
+          "output_tokens": 0
+        },
+        {
+          "id": 23,
+          "pass": 2,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.00458948239986188,
+            "normal_queue": 0.9896187084119298,
+            "hold_needs_fix": 0.005791809188208428
+          },
+          "brier": 0.000162379617407795,
+          "ms": 503.073,
+          "cost": 1.64e-05,
+          "input_tokens": 164,
+          "output_tokens": 0
+        },
+        {
+          "id": 24,
+          "pass": 2,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.016128697515143915,
+            "normal_queue": 0.00966725170369599,
+            "hold_needs_fix": 0.9742040507811601
+          },
+          "brier": 0.0010190216351385882,
+          "ms": 205.364,
+          "cost": 1.63e-05,
+          "input_tokens": 163,
+          "output_tokens": 0
+        },
+        {
+          "id": 1,
+          "pass": 3,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 0.9853362922986653,
+            "disputed": 0.0009941184115830914,
+            "investigating": 0.011912805635288314,
+            "noise": 0.0017567836544633525
+          },
+          "brier": 0.0003610138218791788,
+          "ms": 502.931,
+          "cost": 1.64e-05,
+          "input_tokens": 164,
+          "output_tokens": 0
+        },
+        {
+          "id": 2,
+          "pass": 3,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.022404716630098364,
+            "disputed": 0.9058223583386976,
+            "investigating": 0.020188114205567424,
+            "noise": 0.05158481082563659
+          },
+          "brier": 0.01243995217925343,
+          "ms": 483.876,
+          "cost": 1.62e-05,
+          "input_tokens": 162,
+          "output_tokens": 0
+        },
+        {
+          "id": 3,
+          "pass": 3,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0008230599369385308,
+            "disputed": 0.001828317513520427,
+            "investigating": 0.9961112803373943,
+            "noise": 0.0012373422121469016
+          },
+          "brier": 2.0673328954335807e-05,
+          "ms": 497.819,
+          "cost": 1.63e-05,
+          "input_tokens": 163,
+          "output_tokens": 0
+        },
+        {
+          "id": 4,
+          "pass": 3,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.00017196867251672893,
+            "disputed": 0.00041809137275653174,
+            "investigating": 0.004444623584727785,
+            "noise": 0.9949653163699991
+          },
+          "brier": 4.530709168441836e-05,
+          "ms": 509.687,
+          "cost": 1.6e-05,
+          "input_tokens": 160,
+          "output_tokens": 0
+        },
+        {
+          "id": 5,
+          "pass": 3,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 0.9957057998522973,
+            "disputed": 0.000627076750641409,
+            "investigating": 0.0019685918402490214,
+            "noise": 0.0016985315568123756
+          },
+          "brier": 2.559374344270698e-05,
+          "ms": 478.422,
+          "cost": 1.67e-05,
+          "input_tokens": 167,
+          "output_tokens": 0
+        },
+        {
+          "id": 6,
+          "pass": 3,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.005376593715017108,
+            "disputed": 0.016537148341730947,
+            "investigating": 0.9655781001553909,
+            "noise": 0.012508157787861079
+          },
+          "brier": 0.0016437062354111047,
+          "ms": 339.416,
+          "cost": 1.66e-05,
+          "input_tokens": 166,
+          "output_tokens": 0
+        },
+        {
+          "id": 7,
+          "pass": 3,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.00045413392075786173,
+            "disputed": 0.0014858192333960397,
+            "investigating": 0.0022587217849246144,
+            "noise": 0.9958013250609214
+          },
+          "brier": 2.514459175805181e-05,
+          "ms": 229.779,
+          "cost": 1.6e-05,
+          "input_tokens": 160,
+          "output_tokens": 0
+        },
+        {
+          "id": 8,
+          "pass": 3,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.002693677796733303,
+            "disputed": 0.9798688576370326,
+            "investigating": 0.009242583456754112,
+            "noise": 0.008194881109479898
+          },
+          "brier": 0.0005651002182642509,
+          "ms": 779.597,
+          "cost": 1.69e-05,
+          "input_tokens": 169,
+          "output_tokens": 0
+        },
+        {
+          "id": 9,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.8840269536456064,
+            "slop_or_buried_lede": 0.11597304635439368
+          },
+          "brier": 0.026899494961436683,
+          "ms": 233.888,
+          "cost": 1.39e-05,
+          "input_tokens": 139,
+          "output_tokens": 0
+        },
+        {
+          "id": 10,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.00271280198850605,
+            "slop_or_buried_lede": 0.9972871980114939
+          },
+          "brier": 1.4718589257685015e-05,
+          "ms": 494.259,
+          "cost": 1.45e-05,
+          "input_tokens": 145,
+          "output_tokens": 0
+        },
+        {
+          "id": 11,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.9745223040622384,
+            "slop_or_buried_lede": 0.025477695937761717
+          },
+          "brier": 0.0012982259805940743,
+          "ms": 485.064,
+          "cost": 1.38e-05,
+          "input_tokens": 138,
+          "output_tokens": 0
+        },
+        {
+          "id": 12,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.06378887260452643,
+            "slop_or_buried_lede": 0.9362111273954736
+          },
+          "brier": 0.008138040536312997,
+          "ms": 479.344,
+          "cost": 1.48e-05,
+          "input_tokens": 148,
+          "output_tokens": 0
+        },
+        {
+          "id": 13,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.9018003068571376,
+            "slop_or_buried_lede": 0.09819969314286242
+          },
+          "brier": 0.01928635946670467,
+          "ms": 473.383,
+          "cost": 1.42e-05,
+          "input_tokens": 142,
+          "output_tokens": 0
+        },
+        {
+          "id": 14,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0014030576394673292,
+            "slop_or_buried_lede": 0.9985969423605328
+          },
+          "brier": 3.937141479335024e-06,
+          "ms": 346.999,
+          "cost": 1.43e-05,
+          "input_tokens": 143,
+          "output_tokens": 0
+        },
+        {
+          "id": 15,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0722396765335565,
+            "slop_or_buried_lede": 0.9277603234664435
+          },
+          "brier": 0.010437141731345738,
+          "ms": 534.743,
+          "cost": 1.5e-05,
+          "input_tokens": 150,
+          "output_tokens": 0
+        },
+        {
+          "id": 16,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.9815785961775251,
+            "slop_or_buried_lede": 0.018421403822474973
+          },
+          "brier": 0.0006786962375813894,
+          "ms": 201.501,
+          "cost": 1.37e-05,
+          "input_tokens": 137,
+          "output_tokens": 0
+        },
+        {
+          "id": 17,
+          "pass": 3,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0038528353126418154,
+            "normal_queue": 0.9929039028761187,
+            "hold_needs_fix": 0.003243261811239398
+          },
+          "brier": 7.571768151413954e-05,
+          "ms": 481.887,
+          "cost": 1.63e-05,
+          "input_tokens": 163,
+          "output_tokens": 0
+        },
+        {
+          "id": 18,
+          "pass": 3,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.9903590196829716,
+            "normal_queue": 0.005578668256607566,
+            "hold_needs_fix": 0.004062312060420888
+          },
+          "brier": 0.0001405724202668514,
+          "ms": 807.822,
+          "cost": 1.63e-05,
+          "input_tokens": 163,
+          "output_tokens": 0
+        },
+        {
+          "id": 19,
+          "pass": 3,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.025650663109468463,
+            "normal_queue": 0.005015079586893259,
+            "hold_needs_fix": 0.9693342573036383
+          },
+          "brier": 0.00162349531633778,
+          "ms": 500.297,
+          "cost": 1.62e-05,
+          "input_tokens": 162,
+          "output_tokens": 0
+        },
+        {
+          "id": 20,
+          "pass": 3,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.002641836647197691,
+            "normal_queue": 0.9942455090373884,
+            "hold_needs_fix": 0.0031126543154137614
+          },
+          "brier": 4.978208399651926e-05,
+          "ms": 509.815,
+          "cost": 1.6e-05,
+          "input_tokens": 160,
+          "output_tokens": 0
+        },
+        {
+          "id": 21,
+          "pass": 3,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.005919944391175404,
+            "normal_queue": 0.0025045163847871145,
+            "hold_needs_fix": 0.9915755392240375
+          },
+          "brier": 0.00011228988328200664,
+          "ms": 226.865,
+          "cost": 1.69e-05,
+          "input_tokens": 169,
+          "output_tokens": 0
+        },
+        {
+          "id": 22,
+          "pass": 3,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.979033075068442,
+            "normal_queue": 0.01193794982014007,
+            "hold_needs_fix": 0.00902897511141787
+          },
+          "brier": 0.0006636489785563762,
+          "ms": 781.048,
+          "cost": 1.72e-05,
+          "input_tokens": 172,
+          "output_tokens": 0
+        },
+        {
+          "id": 23,
+          "pass": 3,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.00458948239986188,
+            "normal_queue": 0.9896187084119298,
+            "hold_needs_fix": 0.005791809188208428
+          },
+          "brier": 0.000162379617407795,
+          "ms": 509.878,
+          "cost": 1.64e-05,
+          "input_tokens": 164,
+          "output_tokens": 0
+        },
+        {
+          "id": 24,
+          "pass": 3,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.016128697515143915,
+            "normal_queue": 0.00966725170369599,
+            "hold_needs_fix": 0.9742040507811601
+          },
+          "brier": 0.0010190216351385882,
+          "ms": 574.712,
+          "cost": 1.63e-05,
+          "input_tokens": 163,
+          "output_tokens": 0
+        }
+      ]
+    },
+    {
+      "provider": "openrouter",
+      "model": "typesafe/jev-router",
+      "status": "decision_error",
+      "attempts": 72,
+      "valid": 60,
+      "zero_output": 0,
+      "est_cost_usd": 0.003915804,
+      "unknown_cost_calls": 0,
+      "accuracy_pct": 96.66666666666667,
+      "brier": 0.07421416666666666,
+      "median_ms": 1623.7145,
+      "usd_per_1000": 0.054386166666666666,
+      "items": [
+        {
+          "id": 1,
+          "pass": 1,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 2028.227,
+          "cost": 1.38e-05,
+          "input_tokens": 340,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 2,
+          "pass": 1,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1049.409,
+          "cost": 1.374e-05,
+          "input_tokens": 338,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 3,
+          "pass": 1,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 2095.641,
+          "cost": 1.377e-05,
+          "input_tokens": 339,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 4,
+          "pass": 1,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1230.411,
+          "cost": 1.368e-05,
+          "input_tokens": 336,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 5,
+          "pass": 1,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1938.604,
+          "cost": 1.389e-05,
+          "input_tokens": 343,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 6,
+          "pass": 1,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1570.057,
+          "cost": 1.482e-05,
+          "input_tokens": 342,
+          "output_tokens": 38,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 7,
+          "pass": 1,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1665.207,
+          "cost": 1.368e-05,
+          "input_tokens": 336,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 8,
+          "pass": 1,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1457.847,
+          "cost": 1.491e-05,
+          "input_tokens": 345,
+          "output_tokens": 38,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 9,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 2096.341,
+          "cost": 9.516e-05,
+          "input_tokens": 236,
+          "output_tokens": 76,
+          "served_model": "mistralai/mistral-5-flash"
+        },
+        {
+          "id": 10,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0,
+            "slop_or_buried_lede": 1.0
+          },
+          "brier": 0.0,
+          "ms": 2095.186,
+          "cost": 1.23e-05,
+          "input_tokens": 310,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 11,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1182.34,
+          "cost": 1.218e-05,
+          "input_tokens": 306,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 12,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0,
+            "slop_or_buried_lede": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1439.864,
+          "cost": 1.248e-05,
+          "input_tokens": 316,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 13,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 1652.804,
+          "cost": 0.000105,
+          "input_tokens": 240,
+          "output_tokens": 91,
+          "served_model": "mistralai/mistral-5-flash"
+        },
+        {
+          "id": 14,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0,
+            "slop_or_buried_lede": 1.0
+          },
+          "brier": 0.0,
+          "ms": 969.009,
+          "cost": 1.227e-05,
+          "input_tokens": 309,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 15,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 1584.585,
+          "cost": 1.254e-05,
+          "input_tokens": 318,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 16,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1033.947,
+          "cost": 1.215e-05,
+          "input_tokens": 305,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 17,
+          "pass": 1,
+          "task": "queue",
+          "gold": "normal_queue",
+          "cost": 0.000185358,
+          "ms": 2620.959,
+          "input_tokens": 255,
+          "output_tokens": 526,
+          "error": "decision_error"
+        },
+        {
+          "id": 18,
+          "pass": 1,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.98,
+            "normal_queue": 0.01,
+            "hold_needs_fix": 0.01
+          },
+          "brier": 0.0006000000000000007,
+          "ms": 1603.24,
+          "cost": 4.3537e-05,
+          "input_tokens": 296,
+          "output_tokens": 127,
+          "served_model": "deepseek/deepseek-v4.1-flash-1214"
+        },
+        {
+          "id": 19,
+          "pass": 1,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.05,
+            "normal_queue": 0.02,
+            "hold_needs_fix": 0.93
+          },
+          "brier": 0.007799999999999994,
+          "ms": 2696.238,
+          "cost": 7.2975e-05,
+          "input_tokens": 158,
+          "output_tokens": 309,
+          "served_model": "deepseek/deepseek-v4.1-flash-1214"
+        },
+        {
+          "id": 20,
+          "pass": 1,
+          "task": "queue",
+          "gold": "normal_queue",
+          "cost": 0.000194972,
+          "ms": 3040.674,
+          "input_tokens": 253,
+          "output_tokens": 529,
+          "error": "decision_error"
+        },
+        {
+          "id": 21,
+          "pass": 1,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "cost": 0.000195042,
+          "ms": 2653.318,
+          "input_tokens": 259,
+          "output_tokens": 528,
+          "error": "decision_error"
+        },
+        {
+          "id": 22,
+          "pass": 1,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.98,
+            "normal_queue": 0.01,
+            "hold_needs_fix": 0.01
+          },
+          "brier": 0.0006000000000000007,
+          "ms": 1540.587,
+          "cost": 8.4715e-05,
+          "input_tokens": 331,
+          "output_tokens": 204,
+          "served_model": "deepseek/deepseek-v4.1-flash-1214"
+        },
+        {
+          "id": 23,
+          "pass": 1,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1572.515,
+          "cost": 1.353e-05,
+          "input_tokens": 335,
+          "output_tokens": 29,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 24,
+          "pass": 1,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "cost": 0.000193712,
+          "ms": 2713.042,
+          "input_tokens": 255,
+          "output_tokens": 525,
+          "error": "decision_error"
+        },
+        {
+          "id": 1,
+          "pass": 2,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1659.793,
+          "cost": 1.38e-05,
+          "input_tokens": 340,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 2,
+          "pass": 2,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 2460.902,
+          "cost": 1.374e-05,
+          "input_tokens": 338,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 3,
+          "pass": 2,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1131.163,
+          "cost": 1.377e-05,
+          "input_tokens": 339,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 4,
+          "pass": 2,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 2076.333,
+          "cost": 7.728e-06,
+          "input_tokens": 336,
+          "output_tokens": 38,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 5,
+          "pass": 2,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1494.019,
+          "cost": 1.389e-05,
+          "input_tokens": 343,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 6,
+          "pass": 2,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1254.495,
+          "cost": 7.908e-06,
+          "input_tokens": 342,
+          "output_tokens": 38,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 7,
+          "pass": 2,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1924.17,
+          "cost": 7.728e-06,
+          "input_tokens": 336,
+          "output_tokens": 38,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 8,
+          "pass": 2,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1537.545,
+          "cost": 1.491e-05,
+          "input_tokens": 345,
+          "output_tokens": 38,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 9,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 1781.347,
+          "cost": 0.00010176,
+          "input_tokens": 236,
+          "output_tokens": 87,
+          "served_model": "mistralai/mistral-5-flash"
+        },
+        {
+          "id": 10,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0,
+            "slop_or_buried_lede": 1.0
+          },
+          "brier": 0.0,
+          "ms": 969.489,
+          "cost": 1.23e-05,
+          "input_tokens": 310,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 11,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.95,
+            "slop_or_buried_lede": 0.05
+          },
+          "brier": 0.0050000000000000044,
+          "ms": 1442.382,
+          "cost": 1.29e-05,
+          "input_tokens": 306,
+          "output_tokens": 31,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 12,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0,
+            "slop_or_buried_lede": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1239.74,
+          "cost": 1.248e-05,
+          "input_tokens": 316,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 13,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.96,
+            "slop_or_buried_lede": 0.04
+          },
+          "brier": 0.003200000000000003,
+          "ms": 4000.26,
+          "cost": 9.54e-05,
+          "input_tokens": 240,
+          "output_tokens": 75,
+          "served_model": "mistralai/mistral-5-flash"
+        },
+        {
+          "id": 14,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.45,
+            "slop_or_buried_lede": 0.55
+          },
+          "brier": 0.40499999999999997,
+          "ms": 3222.634,
+          "cost": 1.299e-05,
+          "input_tokens": 309,
+          "output_tokens": 31,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 15,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0,
+            "slop_or_buried_lede": 1.0
+          },
+          "brier": 0.0,
+          "ms": 2021.44,
+          "cost": 1.254e-05,
+          "input_tokens": 318,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 16,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1644.189,
+          "cost": 5.238e-06,
+          "input_tokens": 305,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 17,
+          "pass": 2,
+          "task": "queue",
+          "gold": "normal_queue",
+          "cost": 0.000186408,
+          "ms": 2632.572,
+          "input_tokens": 255,
+          "output_tokens": 529,
+          "error": "decision_error"
+        },
+        {
+          "id": 18,
+          "pass": 2,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.98,
+            "normal_queue": 0.01,
+            "hold_needs_fix": 0.01
+          },
+          "brier": 0.0006000000000000007,
+          "ms": 1148.209,
+          "cost": 3.552e-05,
+          "input_tokens": 324,
+          "output_tokens": 107,
+          "served_model": "deepseek/deepseek-v4.1-flash-1214"
+        },
+        {
+          "id": 19,
+          "pass": 2,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.01,
+            "normal_queue": 0.01,
+            "hold_needs_fix": 0.98
+          },
+          "brier": 0.0006000000000000007,
+          "ms": 3045.035,
+          "cost": 4.181e-05,
+          "input_tokens": 323,
+          "output_tokens": 160,
+          "served_model": "deepseek/deepseek-v4.1-flash-1214"
+        },
+        {
+          "id": 20,
+          "pass": 2,
+          "task": "queue",
+          "gold": "normal_queue",
+          "cost": 0.000188018,
+          "ms": 3106.446,
+          "input_tokens": 253,
+          "output_tokens": 534,
+          "error": "decision_error"
+        },
+        {
+          "id": 21,
+          "pass": 2,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "cost": 0.000185288,
+          "ms": 4279.056,
+          "input_tokens": 259,
+          "output_tokens": 525,
+          "error": "decision_error"
+        },
+        {
+          "id": 22,
+          "pass": 2,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.96,
+            "normal_queue": 0.03,
+            "hold_needs_fix": 0.01
+          },
+          "brier": 0.002600000000000003,
+          "ms": 2210.449,
+          "cost": 7.4151e-05,
+          "input_tokens": 166,
+          "output_tokens": 309,
+          "served_model": "deepseek/deepseek-v4.1-flash-1214"
+        },
+        {
+          "id": 23,
+          "pass": 2,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1373.012,
+          "cost": 1.425e-05,
+          "input_tokens": 335,
+          "output_tokens": 35,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 24,
+          "pass": 2,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "cost": 0.000186408,
+          "ms": 3102.923,
+          "input_tokens": 255,
+          "output_tokens": 529,
+          "error": "decision_error"
+        },
+        {
+          "id": 1,
+          "pass": 3,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1050.634,
+          "cost": 6.888e-06,
+          "input_tokens": 340,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 2,
+          "pass": 3,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1046.902,
+          "cost": 6.828e-06,
+          "input_tokens": 338,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 3,
+          "pass": 3,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1578.486,
+          "cost": 1.473e-05,
+          "input_tokens": 339,
+          "output_tokens": 38,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 4,
+          "pass": 3,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1566.026,
+          "cost": 6.768e-06,
+          "input_tokens": 336,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 5,
+          "pass": 3,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1573.403,
+          "cost": 6.978e-06,
+          "input_tokens": 343,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 6,
+          "pass": 3,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 1572.505,
+          "cost": 7.908e-06,
+          "input_tokens": 342,
+          "output_tokens": 38,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 7,
+          "pass": 3,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 2257.887,
+          "cost": 6.768e-06,
+          "input_tokens": 336,
+          "output_tokens": 30,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 8,
+          "pass": 3,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 2459.981,
+          "cost": 1.491e-05,
+          "input_tokens": 345,
+          "output_tokens": 38,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 9,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 2776.147,
+          "cost": 9.156e-05,
+          "input_tokens": 236,
+          "output_tokens": 70,
+          "served_model": "mistralai/mistral-5-flash"
+        },
+        {
+          "id": 10,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0,
+            "slop_or_buried_lede": 1.0
+          },
+          "brier": 0.0,
+          "ms": 2073.644,
+          "cost": 1.23e-05,
+          "input_tokens": 310,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 11,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 2044.433,
+          "cost": 1.266e-05,
+          "input_tokens": 306,
+          "output_tokens": 29,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 12,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0,
+            "slop_or_buried_lede": 1.0
+          },
+          "brier": 0.0,
+          "ms": 1590.001,
+          "cost": 5.568e-06,
+          "input_tokens": 316,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 13,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.98,
+            "slop_or_buried_lede": 0.02
+          },
+          "brier": 0.0008000000000000008,
+          "ms": 2089.687,
+          "cost": 0.000114,
+          "input_tokens": 240,
+          "output_tokens": 106,
+          "served_model": "mistralai/mistral-5-flash"
+        },
+        {
+          "id": 14,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "slop_or_buried_lede",
+          "probabilities": {
+            "pass_clean": 0.0,
+            "slop_or_buried_lede": 1.0
+          },
+          "brier": 0.0,
+          "ms": 958.978,
+          "cost": 1.227e-05,
+          "input_tokens": 309,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 15,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 2620.504,
+          "cost": 1.254e-05,
+          "input_tokens": 318,
+          "output_tokens": 25,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 16,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 0.92,
+            "slop_or_buried_lede": 0.08
+          },
+          "brier": 0.012799999999999994,
+          "ms": 1586.281,
+          "cost": 1.287e-05,
+          "input_tokens": 305,
+          "output_tokens": 31,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 17,
+          "pass": 3,
+          "task": "queue",
+          "gold": "normal_queue",
+          "cost": 0.000185358,
+          "ms": 3132.594,
+          "input_tokens": 255,
+          "output_tokens": 526,
+          "error": "decision_error"
+        },
+        {
+          "id": 18,
+          "pass": 3,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.94,
+            "normal_queue": 0.04,
+            "hold_needs_fix": 0.02
+          },
+          "brier": 0.005600000000000007,
+          "ms": 4929.164,
+          "cost": 3.564e-05,
+          "input_tokens": 324,
+          "output_tokens": 108,
+          "served_model": "deepseek/deepseek-v4.1-flash-1214"
+        },
+        {
+          "id": 19,
+          "pass": 3,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.03,
+            "normal_queue": 0.02,
+            "hold_needs_fix": 0.95
+          },
+          "brier": 0.0038000000000000043,
+          "ms": 2934.132,
+          "cost": 6.906e-05,
+          "input_tokens": 183,
+          "output_tokens": 157,
+          "served_model": "deepseek/deepseek-v4.1-flash-1214"
+        },
+        {
+          "id": 20,
+          "pass": 3,
+          "task": "queue",
+          "gold": "normal_queue",
+          "cost": 0.000187318,
+          "ms": 3143.998,
+          "input_tokens": 253,
+          "output_tokens": 532,
+          "error": "decision_error"
+        },
+        {
+          "id": 21,
+          "pass": 3,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "cost": 0.000187738,
+          "ms": 2097.883,
+          "input_tokens": 259,
+          "output_tokens": 532,
+          "error": "decision_error"
+        },
+        {
+          "id": 22,
+          "pass": 3,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 0.98,
+            "normal_queue": 0.015,
+            "hold_needs_fix": 0.005
+          },
+          "brier": 0.0006500000000000007,
+          "ms": 3670.265,
+          "cost": 6.511e-05,
+          "input_tokens": 191,
+          "output_tokens": 441,
+          "served_model": "deepseek/deepseek-v4.1-flash-1214"
+        },
+        {
+          "id": 23,
+          "pass": 3,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 2755.505,
+          "cost": 1.353e-05,
+          "input_tokens": 335,
+          "output_tokens": 29,
+          "served_model": "upstage/solar-mini-4-5"
+        },
+        {
+          "id": 24,
+          "pass": 3,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "cost": 0.000185358,
+          "ms": 2001.217,
+          "input_tokens": 255,
+          "output_tokens": 526,
+          "error": "decision_error"
+        }
+      ]
+    },
+    {
+      "provider": "deterministic",
+      "model": "tier0",
+      "status": "complete",
+      "attempts": 72,
+      "valid": 72,
+      "zero_output": 72,
+      "est_cost_usd": 0.0,
+      "unknown_cost_calls": 0,
+      "accuracy_pct": 54.166666666666664,
+      "brier": 0.9166666666666666,
+      "median_ms": 0.015,
+      "usd_per_1000": 0.0,
+      "items": [
+        {
+          "id": 1,
+          "pass": 1,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 9.394,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 2,
+          "pass": 1,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.058,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 3,
+          "pass": 1,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.015,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 4,
+          "pass": 1,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 0.013,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 5,
+          "pass": 1,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.023,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 6,
+          "pass": 1,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.019,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 7,
+          "pass": 1,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.012,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 8,
+          "pass": 1,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.015,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 9,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 6.872,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 10,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.053,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 11,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.032,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 12,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.056,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 13,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.026,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 14,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.037,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 15,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.048,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 16,
+          "pass": 1,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.026,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 17,
+          "pass": 1,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.069,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 18,
+          "pass": 1,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 1.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.004,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 19,
+          "pass": 1,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 0.003,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 20,
+          "pass": 1,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.004,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 21,
+          "pass": 1,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.004,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 22,
+          "pass": 1,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.004,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 23,
+          "pass": 1,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 1.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.004,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 24,
+          "pass": 1,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 0.003,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 1,
+          "pass": 2,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.016,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 2,
+          "pass": 2,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.017,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 3,
+          "pass": 2,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.012,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 4,
+          "pass": 2,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 0.011,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 5,
+          "pass": 2,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.021,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 6,
+          "pass": 2,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.018,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 7,
+          "pass": 2,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.012,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 8,
+          "pass": 2,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.015,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 9,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.034,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 10,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.04,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 11,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.027,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 12,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.053,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 13,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.025,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 14,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.036,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 15,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.046,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 16,
+          "pass": 2,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.025,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 17,
+          "pass": 2,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.004,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 18,
+          "pass": 2,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 1.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.003,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 19,
+          "pass": 2,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 0.002,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 20,
+          "pass": 2,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.003,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 21,
+          "pass": 2,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.004,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 22,
+          "pass": 2,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.004,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 23,
+          "pass": 2,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 1.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.004,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 24,
+          "pass": 2,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 0.002,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 1,
+          "pass": 3,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "confirmed",
+          "probabilities": {
+            "confirmed": 1.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.009,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 2,
+          "pass": 3,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.014,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 3,
+          "pass": 3,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.01,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 4,
+          "pass": 3,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "noise",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 0.0,
+            "noise": 1.0
+          },
+          "brier": 0.0,
+          "ms": 0.01,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 5,
+          "pass": 3,
+          "task": "reply",
+          "gold": "confirmed",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.02,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 6,
+          "pass": 3,
+          "task": "reply",
+          "gold": "investigating",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.016,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 7,
+          "pass": 3,
+          "task": "reply",
+          "gold": "noise",
+          "prediction": "disputed",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 1.0,
+            "investigating": 0.0,
+            "noise": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.011,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 8,
+          "pass": 3,
+          "task": "reply",
+          "gold": "disputed",
+          "prediction": "investigating",
+          "probabilities": {
+            "confirmed": 0.0,
+            "disputed": 0.0,
+            "investigating": 1.0,
+            "noise": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.014,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 9,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.031,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 10,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.039,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 11,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.026,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 12,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.051,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 13,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.024,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 14,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.035,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 15,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "slop_or_buried_lede",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.046,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 16,
+          "pass": 3,
+          "task": "editorial",
+          "gold": "pass_clean",
+          "prediction": "pass_clean",
+          "probabilities": {
+            "pass_clean": 1.0,
+            "slop_or_buried_lede": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.025,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 17,
+          "pass": 3,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.004,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 18,
+          "pass": 3,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 1.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.003,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 19,
+          "pass": 3,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 0.002,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 20,
+          "pass": 3,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 0.0,
+          "ms": 0.003,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 21,
+          "pass": 3,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.004,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 22,
+          "pass": 3,
+          "task": "queue",
+          "gold": "preempt_flagship",
+          "prediction": "normal_queue",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 1.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.005,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 23,
+          "pass": 3,
+          "task": "queue",
+          "gold": "normal_queue",
+          "prediction": "preempt_flagship",
+          "probabilities": {
+            "preempt_flagship": 1.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 0.0
+          },
+          "brier": 2.0,
+          "ms": 0.004,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        {
+          "id": 24,
+          "pass": 3,
+          "task": "queue",
+          "gold": "hold_needs_fix",
+          "prediction": "hold_needs_fix",
+          "probabilities": {
+            "preempt_flagship": 0.0,
+            "normal_queue": 0.0,
+            "hold_needs_fix": 1.0
+          },
+          "brier": 0.0,
+          "ms": 0.002,
+          "cost": 0,
+          "input_tokens": 0,
+          "output_tokens": 0
+        }
+      ]
+    }
+  ],
+  "max_tokens": 512,
+  "pilot": {
+    "ts": "2027-01-01T22:10:36.456362+00:00",
+    "size": 24,
+    "max_spend_usd": 0.4,
+    "reserved_usd": 0.36,
+    "est_cost_usd": 0.002419098,
+    "results": [
+      {
+        "provider": "openrouter",
+        "model": "openai/gpt-6-luna",
+        "status": "complete",
+        "attempts": 24,
+        "valid": 24,
+        "zero_output": 0,
+        "est_cost_usd": 0.0012724,
+        "unknown_cost_calls": 0,
+        "accuracy_pct": 100.0,
+        "brier": 0.0011979166666666664,
+        "median_ms": 1281.4814999999999,
+        "usd_per_1000": 0.05301666666666666,
+        "items": [
+          {
+            "id": 1,
+            "task": "reply",
+            "gold": "confirmed",
+            "prediction": "confirmed",
+            "probabilities": {
+              "confirmed": 1.0,
+              "disputed": 0.0,
+              "investigating": 0.0,
+              "noise": 0.0
+            },
+            "brier": 0.0,
+            "ms": 1445.783,
+            "cost": 4.93e-05,
+            "input_tokens": 218,
+            "output_tokens": 55,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 2,
+            "task": "reply",
+            "gold": "disputed",
+            "prediction": "disputed",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 1.0,
+              "investigating": 0.0,
+              "noise": 0.0
+            },
+            "brier": 0.0,
+            "ms": 1458.46,
+            "cost": 5.22e-05,
+            "input_tokens": 217,
+            "output_tokens": 61,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 3,
+            "task": "reply",
+            "gold": "investigating",
+            "prediction": "investigating",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 0.0,
+              "investigating": 1.0,
+              "noise": 0.0
+            },
+            "brier": 0.0,
+            "ms": 1048.889,
+            "cost": 4.77e-05,
+            "input_tokens": 217,
+            "output_tokens": 52,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 4,
+            "task": "reply",
+            "gold": "noise",
+            "prediction": "noise",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 0.0,
+              "investigating": 0.0,
+              "noise": 1.0
+            },
+            "brier": 0.0,
+            "ms": 1046.53,
+            "cost": 4.49e-05,
+            "input_tokens": 214,
+            "output_tokens": 47,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 5,
+            "task": "reply",
+            "gold": "confirmed",
+            "prediction": "confirmed",
+            "probabilities": {
+              "confirmed": 1.0,
+              "disputed": 0.0,
+              "investigating": 0.0,
+              "noise": 0.0
+            },
+            "brier": 0.0,
+            "ms": 1049.798,
+            "cost": 5.11e-05,
+            "input_tokens": 221,
+            "output_tokens": 58,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 6,
+            "task": "reply",
+            "gold": "investigating",
+            "prediction": "investigating",
+            "probabilities": {
+              "confirmed": 0.01,
+              "disputed": 0.01,
+              "investigating": 0.97,
+              "noise": 0.01
+            },
+            "brier": 0.0012000000000000016,
+            "ms": 2660.124,
+            "cost": 5.7e-05,
+            "input_tokens": 220,
+            "output_tokens": 70,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 7,
+            "task": "reply",
+            "gold": "noise",
+            "prediction": "noise",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 0.0,
+              "investigating": 0.0,
+              "noise": 1.0
+            },
+            "brier": 0.0,
+            "ms": 1266.853,
+            "cost": 5.39e-05,
+            "input_tokens": 214,
+            "output_tokens": 65,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 8,
+            "task": "reply",
+            "gold": "disputed",
+            "prediction": "disputed",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 1.0,
+              "investigating": 0.0,
+              "noise": 0.0
+            },
+            "brier": 0.0,
+            "ms": 1841.12,
+            "cost": 5.08e-05,
+            "input_tokens": 223,
+            "output_tokens": 57,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 9,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 1.0,
+              "slop_or_buried_lede": 0.0
+            },
+            "brier": 0.0,
+            "ms": 1074.353,
+            "cost": 4.76e-05,
+            "input_tokens": 186,
+            "output_tokens": 58,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 10,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "slop_or_buried_lede",
+            "probabilities": {
+              "pass_clean": 0.0,
+              "slop_or_buried_lede": 1.0
+            },
+            "brier": 0.0,
+            "ms": 1019.27,
+            "cost": 4.58e-05,
+            "input_tokens": 188,
+            "output_tokens": 54,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 11,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 0.99,
+              "slop_or_buried_lede": 0.01
+            },
+            "brier": 0.0002000000000000002,
+            "ms": 1296.11,
+            "cost": 5.51e-05,
+            "input_tokens": 186,
+            "output_tokens": 73,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 12,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "slop_or_buried_lede",
+            "probabilities": {
+              "pass_clean": 0.08,
+              "slop_or_buried_lede": 0.92
+            },
+            "brier": 0.012799999999999994,
+            "ms": 1864.676,
+            "cost": 6.36e-05,
+            "input_tokens": 196,
+            "output_tokens": 88,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 13,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 0.98,
+              "slop_or_buried_lede": 0.02
+            },
+            "brier": 0.0008000000000000008,
+            "ms": 2080.782,
+            "cost": 6.75e-05,
+            "input_tokens": 190,
+            "output_tokens": 97,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 14,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "slop_or_buried_lede",
+            "probabilities": {
+              "pass_clean": 0.0,
+              "slop_or_buried_lede": 1.0
+            },
+            "brier": 0.0,
+            "ms": 1066.371,
+            "cost": 4.83e-05,
+            "input_tokens": 188,
+            "output_tokens": 59,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 15,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "slop_or_buried_lede",
+            "probabilities": {
+              "pass_clean": 0.08,
+              "slop_or_buried_lede": 0.92
+            },
+            "brier": 0.012799999999999994,
+            "ms": 2079.307,
+            "cost": 6.08e-05,
+            "input_tokens": 198,
+            "output_tokens": 82,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 16,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 0.98,
+              "slop_or_buried_lede": 0.02
+            },
+            "brier": 0.0008000000000000008,
+            "ms": 1047.286,
+            "cost": 4.8e-05,
+            "input_tokens": 185,
+            "output_tokens": 59,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 17,
+            "task": "queue",
+            "gold": "normal_queue",
+            "prediction": "normal_queue",
+            "probabilities": {
+              "preempt_flagship": 0.0,
+              "normal_queue": 1.0,
+              "hold_needs_fix": 0.0
+            },
+            "brier": 0.0,
+            "ms": 2244.099,
+            "cost": 5.27e-05,
+            "input_tokens": 212,
+            "output_tokens": 63,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 18,
+            "task": "queue",
+            "gold": "preempt_flagship",
+            "prediction": "preempt_flagship",
+            "probabilities": {
+              "preempt_flagship": 1.0,
+              "normal_queue": 0.0,
+              "hold_needs_fix": 0.0
+            },
+            "brier": 0.0,
+            "ms": 902.572,
+            "cost": 4.67e-05,
+            "input_tokens": 212,
+            "output_tokens": 51,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 19,
+            "task": "queue",
+            "gold": "hold_needs_fix",
+            "prediction": "hold_needs_fix",
+            "probabilities": {
+              "preempt_flagship": 0.0,
+              "normal_queue": 0.0,
+              "hold_needs_fix": 1.0
+            },
+            "brier": 0.0,
+            "ms": 1660.697,
+            "cost": 5.66e-05,
+            "input_tokens": 211,
+            "output_tokens": 71,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 20,
+            "task": "queue",
+            "gold": "normal_queue",
+            "prediction": "normal_queue",
+            "probabilities": {
+              "preempt_flagship": 0.0,
+              "normal_queue": 1.0,
+              "hold_needs_fix": 0.0
+            },
+            "brier": 0.0,
+            "ms": 1079.336,
+            "cost": 5.24e-05,
+            "input_tokens": 209,
+            "output_tokens": 63,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 21,
+            "task": "queue",
+            "gold": "hold_needs_fix",
+            "prediction": "hold_needs_fix",
+            "probabilities": {
+              "preempt_flagship": 0.0,
+              "normal_queue": 0.0,
+              "hold_needs_fix": 1.0
+            },
+            "brier": 0.0,
+            "ms": 1047.531,
+            "cost": 5.16e-05,
+            "input_tokens": 216,
+            "output_tokens": 60,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 22,
+            "task": "queue",
+            "gold": "preempt_flagship",
+            "prediction": "preempt_flagship",
+            "probabilities": {
+              "preempt_flagship": 0.99,
+              "normal_queue": 0.005,
+              "hold_needs_fix": 0.005
+            },
+            "brier": 0.00015000000000000018,
+            "ms": 1479.771,
+            "cost": 6.98e-05,
+            "input_tokens": 218,
+            "output_tokens": 96,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 23,
+            "task": "queue",
+            "gold": "normal_queue",
+            "prediction": "normal_queue",
+            "probabilities": {
+              "preempt_flagship": 0.0,
+              "normal_queue": 1.0,
+              "hold_needs_fix": 0.0
+            },
+            "brier": 0.0,
+            "ms": 2144.791,
+            "cost": 4.93e-05,
+            "input_tokens": 213,
+            "output_tokens": 56,
+            "served_model": "openai/gpt-6-luna"
+          },
+          {
+            "id": 24,
+            "task": "queue",
+            "gold": "hold_needs_fix",
+            "prediction": "hold_needs_fix",
+            "probabilities": {
+              "preempt_flagship": 0.0,
+              "normal_queue": 0.0,
+              "hold_needs_fix": 1.0
+            },
+            "brier": 0.0,
+            "ms": 1001.064,
+            "cost": 4.97e-05,
+            "input_tokens": 212,
+            "output_tokens": 57,
+            "served_model": "openai/gpt-6-luna"
+          }
+        ]
+      },
+      {
+        "provider": "gemini",
+        "model": "gemini-decision-1",
+        "status": "complete",
+        "attempts": 24,
+        "valid": 24,
+        "zero_output": 24,
+        "est_cost_usd": 0.0003769,
+        "unknown_cost_calls": 0,
+        "accuracy_pct": 100.0,
+        "brier": 0.003572083894660838,
+        "median_ms": 505.67949999999996,
+        "usd_per_1000": 0.01570416666666667,
+        "items": [
+          {
+            "id": 1,
+            "task": "reply",
+            "gold": "confirmed",
+            "prediction": "confirmed",
+            "probabilities": {
+              "confirmed": 0.9853362922986653,
+              "disputed": 0.0009941184115830914,
+              "investigating": 0.011912805635288314,
+              "noise": 0.0017567836544633525
+            },
+            "brier": 0.0003610138218791788,
+            "ms": 404.72,
+            "cost": 1.64e-05,
+            "input_tokens": 164,
+            "output_tokens": 0
+          },
+          {
+            "id": 2,
+            "task": "reply",
+            "gold": "disputed",
+            "prediction": "disputed",
+            "probabilities": {
+              "confirmed": 0.022404716630098364,
+              "disputed": 0.9058223583386976,
+              "investigating": 0.020188114205567424,
+              "noise": 0.05158481082563659
+            },
+            "brier": 0.01243995217925343,
+            "ms": 505.686,
+            "cost": 1.62e-05,
+            "input_tokens": 162,
+            "output_tokens": 0
+          },
+          {
+            "id": 3,
+            "task": "reply",
+            "gold": "investigating",
+            "prediction": "investigating",
+            "probabilities": {
+              "confirmed": 0.0008230599369385308,
+              "disputed": 0.001828317513520427,
+              "investigating": 0.9961112803373943,
+              "noise": 0.0012373422121469016
+            },
+            "brier": 2.0673328954335807e-05,
+            "ms": 504.047,
+            "cost": 1.63e-05,
+            "input_tokens": 163,
+            "output_tokens": 0
+          },
+          {
+            "id": 4,
+            "task": "reply",
+            "gold": "noise",
+            "prediction": "noise",
+            "probabilities": {
+              "confirmed": 0.00017196867251672893,
+              "disputed": 0.00041809137275653174,
+              "investigating": 0.004444623584727785,
+              "noise": 0.9949653163699991
+            },
+            "brier": 4.530709168441836e-05,
+            "ms": 509.348,
+            "cost": 1.6e-05,
+            "input_tokens": 160,
+            "output_tokens": 0
+          },
+          {
+            "id": 5,
+            "task": "reply",
+            "gold": "confirmed",
+            "prediction": "confirmed",
+            "probabilities": {
+              "confirmed": 0.9957057998522973,
+              "disputed": 0.000627076750641409,
+              "investigating": 0.0019685918402490214,
+              "noise": 0.0016985315568123756
+            },
+            "brier": 2.559374344270698e-05,
+            "ms": 507.692,
+            "cost": 1.67e-05,
+            "input_tokens": 167,
+            "output_tokens": 0
+          },
+          {
+            "id": 6,
+            "task": "reply",
+            "gold": "investigating",
+            "prediction": "investigating",
+            "probabilities": {
+              "confirmed": 0.005376593715017108,
+              "disputed": 0.016537148341730947,
+              "investigating": 0.9655781001553909,
+              "noise": 0.012508157787861079
+            },
+            "brier": 0.0016437062354111047,
+            "ms": 505.26,
+            "cost": 1.66e-05,
+            "input_tokens": 166,
+            "output_tokens": 0
+          },
+          {
+            "id": 7,
+            "task": "reply",
+            "gold": "noise",
+            "prediction": "noise",
+            "probabilities": {
+              "confirmed": 0.00045413392075786173,
+              "disputed": 0.0014858192333960397,
+              "investigating": 0.0022587217849246144,
+              "noise": 0.9958013250609214
+            },
+            "brier": 2.514459175805181e-05,
+            "ms": 503.956,
+            "cost": 1.6e-05,
+            "input_tokens": 160,
+            "output_tokens": 0
+          },
+          {
+            "id": 8,
+            "task": "reply",
+            "gold": "disputed",
+            "prediction": "disputed",
+            "probabilities": {
+              "confirmed": 0.002693677796733303,
+              "disputed": 0.9798688576370326,
+              "investigating": 0.009242583456754112,
+              "noise": 0.008194881109479898
+            },
+            "brier": 0.0005651002182642509,
+            "ms": 508.328,
+            "cost": 1.69e-05,
+            "input_tokens": 169,
+            "output_tokens": 0
+          },
+          {
+            "id": 9,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 0.8840269536456064,
+              "slop_or_buried_lede": 0.11597304635439368
+            },
+            "brier": 0.026899494961436683,
+            "ms": 503.147,
+            "cost": 1.39e-05,
+            "input_tokens": 139,
+            "output_tokens": 0
+          },
+          {
+            "id": 10,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "slop_or_buried_lede",
+            "probabilities": {
+              "pass_clean": 0.00271280198850605,
+              "slop_or_buried_lede": 0.9972871980114939
+            },
+            "brier": 1.4718589257685015e-05,
+            "ms": 505.765,
+            "cost": 1.45e-05,
+            "input_tokens": 145,
+            "output_tokens": 0
+          },
+          {
+            "id": 11,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 0.9745223040622384,
+              "slop_or_buried_lede": 0.025477695937761717
+            },
+            "brier": 0.0012982259805940743,
+            "ms": 510.787,
+            "cost": 1.38e-05,
+            "input_tokens": 138,
+            "output_tokens": 0
+          },
+          {
+            "id": 12,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "slop_or_buried_lede",
+            "probabilities": {
+              "pass_clean": 0.06378887260452643,
+              "slop_or_buried_lede": 0.9362111273954736
+            },
+            "brier": 0.008138040536312997,
+            "ms": 503.707,
+            "cost": 1.48e-05,
+            "input_tokens": 148,
+            "output_tokens": 0
+          },
+          {
+            "id": 13,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 0.9018003068571376,
+              "slop_or_buried_lede": 0.09819969314286242
+            },
+            "brier": 0.01928635946670467,
+            "ms": 510.001,
+            "cost": 1.42e-05,
+            "input_tokens": 142,
+            "output_tokens": 0
+          },
+          {
+            "id": 14,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "slop_or_buried_lede",
+            "probabilities": {
+              "pass_clean": 0.0014030576394673292,
+              "slop_or_buried_lede": 0.9985969423605328
+            },
+            "brier": 3.937141479335024e-06,
+            "ms": 505.673,
+            "cost": 1.43e-05,
+            "input_tokens": 143,
+            "output_tokens": 0
+          },
+          {
+            "id": 15,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "slop_or_buried_lede",
+            "probabilities": {
+              "pass_clean": 0.0722396765335565,
+              "slop_or_buried_lede": 0.9277603234664435
+            },
+            "brier": 0.010437141731345738,
+            "ms": 535.044,
+            "cost": 1.5e-05,
+            "input_tokens": 150,
+            "output_tokens": 0
+          },
+          {
+            "id": 16,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 0.9815785961775251,
+              "slop_or_buried_lede": 0.018421403822474973
+            },
+            "brier": 0.0006786962375813894,
+            "ms": 472.8,
+            "cost": 1.37e-05,
+            "input_tokens": 137,
+            "output_tokens": 0
+          },
+          {
+            "id": 17,
+            "task": "queue",
+            "gold": "normal_queue",
+            "prediction": "normal_queue",
+            "probabilities": {
+              "preempt_flagship": 0.0038528353126418154,
+              "normal_queue": 0.9929039028761187,
+              "hold_needs_fix": 0.003243261811239398
+            },
+            "brier": 7.571768151413954e-05,
+            "ms": 507.601,
+            "cost": 1.63e-05,
+            "input_tokens": 163,
+            "output_tokens": 0
+          },
+          {
+            "id": 18,
+            "task": "queue",
+            "gold": "preempt_flagship",
+            "prediction": "preempt_flagship",
+            "probabilities": {
+              "preempt_flagship": 0.9903590196829716,
+              "normal_queue": 0.005578668256607566,
+              "hold_needs_fix": 0.004062312060420888
+            },
+            "brier": 0.0001405724202668514,
+            "ms": 504.242,
+            "cost": 1.63e-05,
+            "input_tokens": 163,
+            "output_tokens": 0
+          },
+          {
+            "id": 19,
+            "task": "queue",
+            "gold": "hold_needs_fix",
+            "prediction": "hold_needs_fix",
+            "probabilities": {
+              "preempt_flagship": 0.025650663109468463,
+              "normal_queue": 0.005015079586893259,
+              "hold_needs_fix": 0.9693342573036383
+            },
+            "brier": 0.00162349531633778,
+            "ms": 226.063,
+            "cost": 1.62e-05,
+            "input_tokens": 162,
+            "output_tokens": 0
+          },
+          {
+            "id": 20,
+            "task": "queue",
+            "gold": "normal_queue",
+            "prediction": "normal_queue",
+            "probabilities": {
+              "preempt_flagship": 0.002641836647197691,
+              "normal_queue": 0.9942455090373884,
+              "hold_needs_fix": 0.0031126543154137614
+            },
+            "brier": 4.978208399651926e-05,
+            "ms": 494.963,
+            "cost": 1.6e-05,
+            "input_tokens": 160,
+            "output_tokens": 0
+          },
+          {
+            "id": 21,
+            "task": "queue",
+            "gold": "hold_needs_fix",
+            "prediction": "hold_needs_fix",
+            "probabilities": {
+              "preempt_flagship": 0.005919944391175404,
+              "normal_queue": 0.0025045163847871145,
+              "hold_needs_fix": 0.9915755392240375
+            },
+            "brier": 0.00011228988328200664,
+            "ms": 797.315,
+            "cost": 1.69e-05,
+            "input_tokens": 169,
+            "output_tokens": 0
+          },
+          {
+            "id": 22,
+            "task": "queue",
+            "gold": "preempt_flagship",
+            "prediction": "preempt_flagship",
+            "probabilities": {
+              "preempt_flagship": 0.979033075068442,
+              "normal_queue": 0.01193794982014007,
+              "hold_needs_fix": 0.00902897511141787
+            },
+            "brier": 0.0006636489785563762,
+            "ms": 503.733,
+            "cost": 1.72e-05,
+            "input_tokens": 172,
+            "output_tokens": 0
+          },
+          {
+            "id": 23,
+            "task": "queue",
+            "gold": "normal_queue",
+            "prediction": "normal_queue",
+            "probabilities": {
+              "preempt_flagship": 0.00458948239986188,
+              "normal_queue": 0.9896187084119298,
+              "hold_needs_fix": 0.005791809188208428
+            },
+            "brier": 0.000162379617407795,
+            "ms": 505.821,
+            "cost": 1.64e-05,
+            "input_tokens": 164,
+            "output_tokens": 0
+          },
+          {
+            "id": 24,
+            "task": "queue",
+            "gold": "hold_needs_fix",
+            "prediction": "hold_needs_fix",
+            "probabilities": {
+              "preempt_flagship": 0.016128697515143915,
+              "normal_queue": 0.00966725170369599,
+              "hold_needs_fix": 0.9742040507811601
+            },
+            "brier": 0.0010190216351385882,
+            "ms": 544.894,
+            "cost": 1.63e-05,
+            "input_tokens": 163,
+            "output_tokens": 0
+          }
+        ]
+      },
+      {
+        "provider": "openrouter",
+        "model": "typesafe/jev-router",
+        "status": "decision_error",
+        "attempts": 24,
+        "valid": 18,
+        "zero_output": 0,
+        "est_cost_usd": 0.000769798,
+        "unknown_cost_calls": 0,
+        "accuracy_pct": 88.88888888888889,
+        "brier": 0.14525555555555555,
+        "median_ms": 1572.62,
+        "usd_per_1000": 0.03207491666666667,
+        "items": [
+          {
+            "id": 1,
+            "task": "reply",
+            "gold": "confirmed",
+            "prediction": "confirmed",
+            "probabilities": {
+              "confirmed": 0.98,
+              "disputed": 0.01,
+              "investigating": 0.0,
+              "noise": 0.01
+            },
+            "brier": 0.0006000000000000007,
+            "ms": 2080.068,
+            "cost": 1.512e-05,
+            "input_tokens": 340,
+            "output_tokens": 41,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 2,
+            "task": "reply",
+            "gold": "disputed",
+            "prediction": "noise",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 0.0,
+              "investigating": 0.0,
+              "noise": 1.0
+            },
+            "brier": 2.0,
+            "ms": 2597.708,
+            "cost": 1.374e-05,
+            "input_tokens": 338,
+            "output_tokens": 30,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 3,
+            "task": "reply",
+            "gold": "investigating",
+            "prediction": "investigating",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 0.0,
+              "investigating": 1.0,
+              "noise": 0.0
+            },
+            "brier": 0.0,
+            "ms": 1073.528,
+            "cost": 6.858e-06,
+            "input_tokens": 339,
+            "output_tokens": 30,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 4,
+            "task": "reply",
+            "gold": "noise",
+            "prediction": "noise",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 0.0,
+              "investigating": 0.0,
+              "noise": 1.0
+            },
+            "brier": 0.0,
+            "ms": 1561.22,
+            "cost": 7.728e-06,
+            "input_tokens": 336,
+            "output_tokens": 38,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 5,
+            "task": "reply",
+            "gold": "confirmed",
+            "prediction": "confirmed",
+            "probabilities": {
+              "confirmed": 1.0,
+              "disputed": 0.0,
+              "investigating": 0.0,
+              "noise": 0.0
+            },
+            "brier": 0.0,
+            "ms": 710.492,
+            "cost": 1.389e-05,
+            "input_tokens": 343,
+            "output_tokens": 30,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 6,
+            "task": "reply",
+            "gold": "investigating",
+            "prediction": "investigating",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 0.0,
+              "investigating": 1.0,
+              "noise": 0.0
+            },
+            "brier": 0.0,
+            "ms": 2462.529,
+            "cost": 6.948e-06,
+            "input_tokens": 342,
+            "output_tokens": 30,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 7,
+            "task": "reply",
+            "gold": "noise",
+            "prediction": "noise",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 0.0,
+              "investigating": 0.0,
+              "noise": 1.0
+            },
+            "brier": 0.0,
+            "ms": 2077.8,
+            "cost": 1.368e-05,
+            "input_tokens": 336,
+            "output_tokens": 30,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 8,
+            "task": "reply",
+            "gold": "disputed",
+            "prediction": "disputed",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 0.97,
+              "investigating": 0.0,
+              "noise": 0.03
+            },
+            "brier": 0.0018000000000000017,
+            "ms": 2846.149,
+            "cost": 8.238e-06,
+            "input_tokens": 345,
+            "output_tokens": 40,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 9,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 0.99,
+              "slop_or_buried_lede": 0.01
+            },
+            "brier": 0.0002000000000000002,
+            "ms": 2543.901,
+            "cost": 0.00010176,
+            "input_tokens": 236,
+            "output_tokens": 87,
+            "served_model": "mistralai/mistral-5-flash"
+          },
+          {
+            "id": 10,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "slop_or_buried_lede",
+            "probabilities": {
+              "pass_clean": 0.0,
+              "slop_or_buried_lede": 1.0
+            },
+            "brier": 0.0,
+            "ms": 1439.859,
+            "cost": 1.23e-05,
+            "input_tokens": 310,
+            "output_tokens": 25,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 11,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 1.0,
+              "slop_or_buried_lede": 0.0
+            },
+            "brier": 0.0,
+            "ms": 1229.312,
+            "cost": 1.218e-05,
+            "input_tokens": 306,
+            "output_tokens": 25,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 12,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "slop_or_buried_lede",
+            "probabilities": {
+              "pass_clean": 0.0,
+              "slop_or_buried_lede": 1.0
+            },
+            "brier": 0.0,
+            "ms": 1875.447,
+            "cost": 1.248e-05,
+            "input_tokens": 316,
+            "output_tokens": 25,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 13,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 0.98,
+              "slop_or_buried_lede": 0.02
+            },
+            "brier": 0.0008000000000000008,
+            "ms": 2116.973,
+            "cost": 9.66e-05,
+            "input_tokens": 240,
+            "output_tokens": 77,
+            "served_model": "mistralai/mistral-5-flash"
+          },
+          {
+            "id": 14,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "slop_or_buried_lede",
+            "probabilities": {
+              "pass_clean": 0.0,
+              "slop_or_buried_lede": 1.0
+            },
+            "brier": 0.0,
+            "ms": 1029.571,
+            "cost": 1.227e-05,
+            "input_tokens": 309,
+            "output_tokens": 25,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 15,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 0.55,
+              "slop_or_buried_lede": 0.45
+            },
+            "brier": 0.6050000000000001,
+            "ms": 1046.234,
+            "cost": 1.326e-05,
+            "input_tokens": 318,
+            "output_tokens": 31,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 16,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 1.0,
+              "slop_or_buried_lede": 0.0
+            },
+            "brier": 0.0,
+            "ms": 1573.398,
+            "cost": 1.215e-05,
+            "input_tokens": 305,
+            "output_tokens": 25,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 17,
+            "task": "queue",
+            "gold": "normal_queue",
+            "error": "decision_error",
+            "cost": 6.265e-05,
+            "ms": 1571.731,
+            "input_tokens": 255,
+            "output_tokens": 128
+          },
+          {
+            "id": 18,
+            "task": "queue",
+            "gold": "preempt_flagship",
+            "prediction": "preempt_flagship",
+            "probabilities": {
+              "preempt_flagship": 0.94,
+              "normal_queue": 0.05,
+              "hold_needs_fix": 0.01
+            },
+            "brier": 0.006200000000000007,
+            "ms": 1571.842,
+            "cost": 6.39e-05,
+            "input_tokens": 324,
+            "output_tokens": 94,
+            "served_model": "deepseek/deepseek-v4.1-flash-1214"
+          },
+          {
+            "id": 19,
+            "task": "queue",
+            "gold": "hold_needs_fix",
+            "error": "decision_error",
+            "cost": 6.036e-05,
+            "ms": 1571.86,
+            "input_tokens": 183,
+            "output_tokens": 128
+          },
+          {
+            "id": 20,
+            "task": "queue",
+            "gold": "normal_queue",
+            "error": "decision_error",
+            "cost": 5.4622e-05,
+            "ms": 1573.355,
+            "input_tokens": 253,
+            "output_tokens": 128
+          },
+          {
+            "id": 21,
+            "task": "queue",
+            "gold": "hold_needs_fix",
+            "error": "decision_error",
+            "cost": 5.5042e-05,
+            "ms": 2119.196,
+            "input_tokens": 259,
+            "output_tokens": 128
+          },
+          {
+            "id": 22,
+            "task": "queue",
+            "gold": "preempt_flagship",
+            "error": "decision_error",
+            "cost": 4.501e-05,
+            "ms": 2231.809,
+            "input_tokens": 166,
+            "output_tokens": 128
+          },
+          {
+            "id": 23,
+            "task": "queue",
+            "gold": "normal_queue",
+            "prediction": "normal_queue",
+            "probabilities": {
+              "preempt_flagship": 0.0,
+              "normal_queue": 1.0,
+              "hold_needs_fix": 0.0
+            },
+            "brier": 0.0,
+            "ms": 890.063,
+            "cost": 1.425e-05,
+            "input_tokens": 335,
+            "output_tokens": 35,
+            "served_model": "upstage/solar-mini-4-5"
+          },
+          {
+            "id": 24,
+            "task": "queue",
+            "gold": "hold_needs_fix",
+            "error": "decision_error",
+            "cost": 5.4762e-05,
+            "ms": 1812.336,
+            "input_tokens": 255,
+            "output_tokens": 128
+          }
+        ]
+      },
+      {
+        "provider": "deterministic",
+        "model": "tier0",
+        "status": "complete",
+        "attempts": 24,
+        "valid": 24,
+        "zero_output": 24,
+        "est_cost_usd": 0.0,
+        "unknown_cost_calls": 0,
+        "accuracy_pct": 54.166666666666664,
+        "brier": 0.9166666666666666,
+        "median_ms": 0.0225,
+        "usd_per_1000": 0.0,
+        "items": [
+          {
+            "id": 1,
+            "task": "reply",
+            "gold": "confirmed",
+            "prediction": "confirmed",
+            "probabilities": {
+              "confirmed": 1.0,
+              "disputed": 0.0,
+              "investigating": 0.0,
+              "noise": 0.0
+            },
+            "brier": 0.0,
+            "ms": 13.626,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 2,
+            "task": "reply",
+            "gold": "disputed",
+            "prediction": "disputed",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 1.0,
+              "investigating": 0.0,
+              "noise": 0.0
+            },
+            "brier": 0.0,
+            "ms": 0.06,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 3,
+            "task": "reply",
+            "gold": "investigating",
+            "prediction": "investigating",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 0.0,
+              "investigating": 1.0,
+              "noise": 0.0
+            },
+            "brier": 0.0,
+            "ms": 0.015,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 4,
+            "task": "reply",
+            "gold": "noise",
+            "prediction": "noise",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 0.0,
+              "investigating": 0.0,
+              "noise": 1.0
+            },
+            "brier": 0.0,
+            "ms": 0.013,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 5,
+            "task": "reply",
+            "gold": "confirmed",
+            "prediction": "disputed",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 1.0,
+              "investigating": 0.0,
+              "noise": 0.0
+            },
+            "brier": 2.0,
+            "ms": 0.025,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 6,
+            "task": "reply",
+            "gold": "investigating",
+            "prediction": "disputed",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 1.0,
+              "investigating": 0.0,
+              "noise": 0.0
+            },
+            "brier": 2.0,
+            "ms": 0.02,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 7,
+            "task": "reply",
+            "gold": "noise",
+            "prediction": "disputed",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 1.0,
+              "investigating": 0.0,
+              "noise": 0.0
+            },
+            "brier": 2.0,
+            "ms": 0.012,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 8,
+            "task": "reply",
+            "gold": "disputed",
+            "prediction": "investigating",
+            "probabilities": {
+              "confirmed": 0.0,
+              "disputed": 0.0,
+              "investigating": 1.0,
+              "noise": 0.0
+            },
+            "brier": 2.0,
+            "ms": 0.015,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 9,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 1.0,
+              "slop_or_buried_lede": 0.0
+            },
+            "brier": 0.0,
+            "ms": 8.216,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 10,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 1.0,
+              "slop_or_buried_lede": 0.0
+            },
+            "brier": 2.0,
+            "ms": 0.051,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 11,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 1.0,
+              "slop_or_buried_lede": 0.0
+            },
+            "brier": 0.0,
+            "ms": 0.031,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 12,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 1.0,
+              "slop_or_buried_lede": 0.0
+            },
+            "brier": 2.0,
+            "ms": 0.057,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 13,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 1.0,
+              "slop_or_buried_lede": 0.0
+            },
+            "brier": 0.0,
+            "ms": 0.027,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 14,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 1.0,
+              "slop_or_buried_lede": 0.0
+            },
+            "brier": 2.0,
+            "ms": 0.038,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 15,
+            "task": "editorial",
+            "gold": "slop_or_buried_lede",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 1.0,
+              "slop_or_buried_lede": 0.0
+            },
+            "brier": 2.0,
+            "ms": 0.049,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 16,
+            "task": "editorial",
+            "gold": "pass_clean",
+            "prediction": "pass_clean",
+            "probabilities": {
+              "pass_clean": 1.0,
+              "slop_or_buried_lede": 0.0
+            },
+            "brier": 0.0,
+            "ms": 0.026,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 17,
+            "task": "queue",
+            "gold": "normal_queue",
+            "prediction": "normal_queue",
+            "probabilities": {
+              "preempt_flagship": 0.0,
+              "normal_queue": 1.0,
+              "hold_needs_fix": 0.0
+            },
+            "brier": 0.0,
+            "ms": 0.07,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 18,
+            "task": "queue",
+            "gold": "preempt_flagship",
+            "prediction": "preempt_flagship",
+            "probabilities": {
+              "preempt_flagship": 1.0,
+              "normal_queue": 0.0,
+              "hold_needs_fix": 0.0
+            },
+            "brier": 0.0,
+            "ms": 0.004,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 19,
+            "task": "queue",
+            "gold": "hold_needs_fix",
+            "prediction": "hold_needs_fix",
+            "probabilities": {
+              "preempt_flagship": 0.0,
+              "normal_queue": 0.0,
+              "hold_needs_fix": 1.0
+            },
+            "brier": 0.0,
+            "ms": 0.002,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 20,
+            "task": "queue",
+            "gold": "normal_queue",
+            "prediction": "normal_queue",
+            "probabilities": {
+              "preempt_flagship": 0.0,
+              "normal_queue": 1.0,
+              "hold_needs_fix": 0.0
+            },
+            "brier": 0.0,
+            "ms": 0.004,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 21,
+            "task": "queue",
+            "gold": "hold_needs_fix",
+            "prediction": "normal_queue",
+            "probabilities": {
+              "preempt_flagship": 0.0,
+              "normal_queue": 1.0,
+              "hold_needs_fix": 0.0
+            },
+            "brier": 2.0,
+            "ms": 0.004,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 22,
+            "task": "queue",
+            "gold": "preempt_flagship",
+            "prediction": "normal_queue",
+            "probabilities": {
+              "preempt_flagship": 0.0,
+              "normal_queue": 1.0,
+              "hold_needs_fix": 0.0
+            },
+            "brier": 2.0,
+            "ms": 0.005,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 23,
+            "task": "queue",
+            "gold": "normal_queue",
+            "prediction": "preempt_flagship",
+            "probabilities": {
+              "preempt_flagship": 1.0,
+              "normal_queue": 0.0,
+              "hold_needs_fix": 0.0
+            },
+            "brier": 2.0,
+            "ms": 0.004,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          },
+          {
+            "id": 24,
+            "task": "queue",
+            "gold": "hold_needs_fix",
+            "prediction": "hold_needs_fix",
+            "probabilities": {
+              "preempt_flagship": 0.0,
+              "normal_queue": 0.0,
+              "hold_needs_fix": 1.0
+            },
+            "brier": 0.0,
+            "ms": 0.003,
+            "cost": 0,
+            "input_tokens": 0,
+            "output_tokens": 0
+          }
+        ]
+      }
+    ],
+    "passes": 1,
+    "max_tokens": 128
+  },
+  "total_with_pilot_usd": 0.011222802
+}

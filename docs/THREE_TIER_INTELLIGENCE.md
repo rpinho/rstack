@@ -5,7 +5,7 @@ Run local checks first. Add a probability estimate when it helps prioritize revi
 | Tier | Work | Cost and latency |
 | --- | --- | --- |
 | 0. Deterministic | Lint drafts, validate packets and rank candidates locally | No API charge or model round trip |
-| 1. Calibrated Decision API | Ask several questions in one request to Google `gemini-decision-1` or OpenAI `gpt-6-luna` | Input may be billed. One network round trip per draft, packet or candidate, zero generated tokens |
+| 1. Decision API | Ask several questions in one request to Gemini, OpenRouter or explicitly selected OpenAI | Native decisions bill input. OpenRouter chat generates structured output and can bill reasoning tokens. |
 | 2. Frontier Reasoning | Investigate claims, check primary sources and resolve disagreements | Varies by harness and subscription. Generated answers and tool calls can add cost and latency |
 
 Tier 1 is advisory. Its probabilities describe the provider's estimates. Check calibration on representative labeled examples before relying on them for a new domain. These integrations never start a Tier 2 job, send outreach or publish content.
@@ -15,9 +15,69 @@ Tier 1 is advisory. Its probabilities describe the provider's estimates. Check c
 Editorial lint, enqueue and assembly line screening default to local checks. Calling the standalone prescreen explicitly requests Tier 1. Only enable scoring for material you can share with the selected provider.
 
 - Set `RSTACK_DECISION_API=0` to disable decision requests and Keychain lookups, even with an opt-in flag.
-- Automatic selection checks `GEMINI_API_KEY`, `GOOGLE_API_KEY`, the macOS `gemini-api` Keychain entry, then `OPENAI_API_KEY`. Set `RSTACK_DECISION_KEYCHAIN=0` to use environment keys only.
-- [The shared client](../tools/decision_client.py) exposes `is_available()` for local configuration checks. `try_decide()` and `safe_triage()` return `{"available": false, "skipped_reason": "no_api_key"}` when no key is present. They also skip on disablement, timeouts, provider failures or invalid responses. The default socket timeout is five seconds. Requests are never retried with another provider.
-- Skipping preserves the deterministic result, including any existing failures. A missing score is never treated as a negative finding.
+- Automatic selection prefers Gemini (`GEMINI_API_KEY`, `GOOGLE_API_KEY`, then the macOS `gemini-api` Keychain entry), followed by OpenRouter, then local rules. Set `RSTACK_DECISION_KEYCHAIN=0` to skip Keychain.
+- Direct OpenAI requires `--provider openai`, `provider="openai"` or `RSTACK_DECISION_PROVIDER=openai`. Its key comes from `OPENAI_API_KEY` or `~/.config/openai/api_key`. Having that paid key alone leaves automatic routing offline.
+- The [client](../tools/decision_client.py) supports local reply, editorial and queue [choices](../tools/decision_routing.py). Run `python3 tools/decision_client.py reply --provider deterministic --text "We will investigate."` to force local classification. A local label is a hard rule, with no measured probability of correctness.
+- For arbitrary questions without credentials, `try_decide()` and `safe_triage()` return `{"available": false, "skipped_reason": "no_api_key"}`. This preserves the calling tool's existing checks, warnings and eligibility decisions. `is_available()` checks live scoring without a network request. Optional calls default to a five-second timeout.
+
+## OpenRouter / Work-Laptop Setup
+
+Set `OPENROUTER_API_KEY` through your approved secret manager or use the existing
+`~/.config/openrouter/key` file. With only that key, auto selects `openai/gpt-6-luna`
+through OpenRouter. The direct OpenAI account is separate. Check the local selection
+without sending anything, then try a synthetic example.
+
+```sh
+python3 tools/decision_client.py detect
+python3 tools/decision_client.py triage --text "Three of the twelve sites lost power."
+```
+
+To pin a route on a machine that also has Gemini, set both variables.
+
+```sh
+export RSTACK_DECISION_PROVIDER=openrouter
+export RSTACK_DECISION_OPENROUTER_MODEL=typesafe/jev-router
+python3 tools/decision_client.py list-providers
+```
+
+Use `--provider openrouter --model openai/gpt-6-luna-pro` for a single override.
+OpenRouter needs a route that supports strict JSON Schema. Jev may choose a different
+downstream model for each request. Check organizational restrictions before sending
+any material. Detection checks configuration only. An account guardrail returns a
+safe error or a `guardrail` skip. Production calls never retry through another account.
+Only the explicitly requested live benchmark can try direct Luna on a policy block.
+
+## Measured routing performance
+
+Gemini and OpenRouter Luna both classified every item correctly across three passes.
+Gemini was faster and cheaper. Luna had the lower Brier score, the first tiebreaker.
+Jev failed validation on four of the eight queue items in every pass. Its accuracy
+covers valid answers only. These are 24 distinct synthetic examples, so the comparison
+is a routing check with limited evidence about production traffic.
+
+| Rank | Provider / model | Accuracy | Brier | Median ms | USD / 1,000 | Zero output | Valid |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | `openrouter:openai/gpt-6-luna` | 100.0% | 0.0007 | 1204.227 | 0.05218 | 0/72 | 72/72 |
+| 2 | `gemini:gemini-decision-1` | 100.0% | 0.0036 | 503.002 | 0.01570 | 72/72 | 72/72 |
+| 3 | `openrouter:typesafe/jev-router` | 96.7% | 0.0742 | 1623.715 | 0.05439 | 0/60 | 60/72 |
+| 4 | `deterministic:tier0` | 54.2% | 0.9167 | 0.015 | 0.00000 | 72/72 | 72/72 |
+
+See the [benchmark report](DECISION_API_BENCHMARK.md) for costs, the initial pass,
+scoring and reproduction instructions.
+
+## Local scorecard
+
+Each live attempt appends one JSON line to `~/.local/state/rstack/decision_api_log.jsonl`.
+Set `RSTACK_DECISION_LOG_PATH` to redirect it. Logs contain only routing metadata, a
+primary label and confidence, timing, token counts, estimated USD, fallback flag and
+error code. Custom choice names become indices. For multi-question calls the primary
+answer is the reply category, filler flag, outreach flag, audit priority or first answer.
+A failed call marks fallback to local handling. Offline work makes no entry.
+
+Run `python3 tools/decision_client.py stats` to see totals, cost, missing costs, median
+and nearest-rank p95 latency in milliseconds, errors and fallback fraction by model
+and task. Unreadable rows are counted separately. An unwritable log never blocks a
+decision. Treat costs as estimates because provider discounts and free tiers vary.
 
 ## Examples
 

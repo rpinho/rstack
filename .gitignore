@@ -17,6 +17,7 @@ __pycache__/
 !rstack/layers.skills.json
 !rstack/vendor/kdense/manifest.json
 !docs/onboarding/tracks.json
+!docs/DECISION_API_BENCHMARK.json
 !leaderboard/prices.json
 !leaderboard/plans.json
 !rstack/example/jobs/*.json

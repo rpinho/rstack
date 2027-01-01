@@ -60,7 +60,7 @@ def test_fallback_across_pipelines(reason, offline, monkeypatch, capsys, tmp_pat
         monkeypatch.setenv("GEMINI_API_KEY", "test-google")
         monkeypatch.setattr(client, "_gemini_key", Mock(side_effect=AssertionError("key lookup")))
     elif reason == "decision_error":
-        monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+        monkeypatch.setenv("OPENROUTER_API_KEY", "test-router")
         offline.side_effect = TimeoutError("private details")
     if reason != "decision_error":
         assert client.is_available() == (False, reason)
@@ -94,7 +94,9 @@ def test_fallback_across_pipelines(reason, offline, monkeypatch, capsys, tmp_pat
 
 def test_auto_selection_and_strict_offline(offline, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
-    assert client.is_available() == (True, "openai")
+    assert client.is_available() == (False, "no_api_key")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-router")
+    assert client.is_available() == (True, "openrouter")
     assert client.is_available("gemini") == (False, "no_api_key")
     monkeypatch.setenv("GEMINI_API_KEY", "test-google")
     assert client.is_available() == (True, "gemini")
@@ -193,6 +195,7 @@ def test_single_pass_factory(offline, monkeypatch, tmp_path):
 
 def test_openai_factory_and_reject_generated_tokens(offline, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+    monkeypatch.setenv("RSTACK_DECISION_PROVIDER", "openai")
     offline.side_effect = None
     offline.return_value = {
         "answers": [{"name": name, "type": "predicate", "probability": 0.82} for name in factory.QUESTIONS],

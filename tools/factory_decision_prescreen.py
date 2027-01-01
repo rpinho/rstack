@@ -55,7 +55,7 @@ def prescreen_candidate(title, abstract_or_text, *, media_paths=None):
     def build_input(provider):
         return _with_images(provider, text, media_paths) if media_paths else text
 
-    result = decision_client.try_decide(build_input, QUESTIONS)
+    result = decision_client.try_decide(build_input, QUESTIONS, task="factory")
     if not result["available"]:
         return {**result, "fallback": "tier0", "worth_frontier_audit": True,
                 "priority_score": None, "has_verifiable_numeric_claim": None,

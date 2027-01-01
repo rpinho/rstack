@@ -186,7 +186,10 @@ def refine_reply(reply):
     if label.casefold() not in AMBIGUOUS:
         return reply, None
     try:
-        answers = decision_client.classify_author_reply(subject, body, sender)["answers"]
+        result = decision_client.classify_author_reply(subject, body, sender)
+        if result.get("provider") == "deterministic":
+            return reply, {"decision_api_used": False}
+        answers = result["answers"]
         category = answers["reply_category"]
         confidence = category["confidence"]
         attention = answers["needs_owner_attention"]["noul"]
