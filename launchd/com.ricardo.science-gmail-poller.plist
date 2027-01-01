@@ -12,11 +12,14 @@
         <string>python3</string>
         <string>__REPO_ROOT__/tools/science_gmail_poller.py</string>
         <string>--once</string>
+        <string>--use-decision-api</string>
     </array>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
         <string>__HOME__/.local/bin:__HOME__/.gemini/antigravity/plugin_bin/gmail:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+        <key>SCIENCE_POLLER_USE_DECISION_API</key>
+        <string>1</string>
     </dict>
     <key>StartInterval</key>
     <integer>1800</integer>
