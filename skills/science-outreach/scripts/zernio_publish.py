@@ -481,6 +481,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Allow >400-char Instagram Reels caption",
     )
     parser.add_argument(
+        "--allow-minimal-portrait",
+        action="store_true",
+        help="Allow verified native 9:16 kinetic-typography portraits with intentional margins",
+    )
+    parser.add_argument(
         "--force",
         action="store_true",
         help="Override inter-post spacing guards (15m TikTok / 180m Instagram Reels)",
@@ -582,7 +587,7 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 2
-        if video_meta.get("is_letterboxed"):
+        if video_meta.get("is_letterboxed") and not args.allow_minimal_portrait:
             print(
                 f"ERROR: LETTERBOXED_LANDSCAPE_IN_PORTRAIT — {os.path.basename(video_path)} "
                 f"only fills {int(video_meta.get('active_height_ratio', 0)*100)}% of vertical height "
