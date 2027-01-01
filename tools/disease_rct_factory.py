@@ -12,6 +12,8 @@ Strictly read / audit / register / preempt-alert only: never posts to X or
 sends emails. Python 3 stdlib only (zero external dependencies).
 """
 
+from __future__ import annotations
+
 import argparse
 import datetime as dt
 import fcntl
@@ -28,6 +30,10 @@ from typing import Any
 
 TOOLS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = Path(os.environ.get("RSTACK_ROOT", TOOLS_DIR.parent))
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+from publish_queue import enqueue_verified_artifact  # noqa: E402
 FACTORY_STATE_DIR = Path(
     os.environ.get(
         "DISEASE_RCT_FACTORY_STATE_DIR",
@@ -364,7 +370,7 @@ def build_audit_prompt(slice_def: dict[str, Any], result_path: Path) -> str:
     queries_block = "\n".join(f"  - {q}" for q in slice_def["queries"])
     return f"""You are running an automated, primary-source clinical trial forensic audit for Factory 101.
 
-TARGET DISEASE SLICE: #{slice_def['rank']} — {slice_def['name']} (`{slice_def['slug']}`, category: {slice_def['category']})
+TARGET DISEASE SLICE: #{slice_def['rank']} - {slice_def['name']} (`{slice_def['slug']}`, category: {slice_def['category']})
 SUGGESTED PUBMED / CLINICALTRIALS QUERIES:
 {queries_block}
 
@@ -840,6 +846,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         reg_info = _run_backlog_register(backlog_entries, reg_file)
         run_record["backlog_registration"] = reg_info
 
+        # Step 4b: Enqueue verified L2/L3 findings into canonical publish queue
+        publish_enqueues: list[dict[str, Any]] = []
+        if backlog_entries and run_record["status"] == "OK":
+            publish_enqueues = _enqueue_verified_factory_run(slice_def, backlog_entries, run_file)
+        run_record["publish_queue"] = publish_enqueues
+
         # Step 5: Update state.json
         finished_at = _iso_utc()
         run_record["finished_at"] = finished_at
@@ -887,6 +899,58 @@ def cmd_run(args: argparse.Namespace) -> int:
         return 0
     finally:
         lock.release()
+
+
+def _enqueue_verified_factory_run(
+    slice_def: dict[str, Any],
+    backlog_entries: list[dict[str, Any]],
+    run_file: Path,
+) -> list[dict[str, Any]]:
+    """Run egress-gate and enqueue verified Factory 101 L2/L3 findings."""
+    results: list[dict[str, Any]] = []
+    slice_slug = str(slice_def.get("slug") or "rct-slice")
+    slice_name = str(slice_def.get("name") or slice_slug)
+    for idx, entry in enumerate(backlog_entries):
+        if not isinstance(entry, dict):
+            continue
+        eid = str(entry.get("id") or f"factory101-{slice_slug}-{idx + 1}")
+        title = str(entry.get("title") or f"{slice_name} Verified Finding #{idx + 1}").replace("\u2014", "-")
+        github_url = str(
+            entry.get("github_url")
+            or f"https://github.com/rpinho/science/tree/main/{slice_slug}"
+        ).strip()
+        zenodo_doi = str(entry.get("zenodo_doi") or "").strip()
+        summary = str(entry.get("summary") or entry.get("short_finding") or "").replace("\u2014", "-").strip()
+        if not summary:
+            summary = f"exact recomputation of published {slice_name} clinical trial tables uncovered a verified numerical discrepancy"
+        post1 = (
+            f"I audited open-access {slice_name} clinical trials and verified a published "
+            f"table discrepancy on independent recomputation: {summary}."
+        )
+        reply_parts = [f"Full verification bundle and reproduction code: {github_url}"]
+        if zenodo_doi and not zenodo_doi.upper().startswith("PENDING"):
+            doi_url = f"https://doi.org/{zenodo_doi}" if zenodo_doi.startswith("10.5281/") else zenodo_doi
+            reply_parts.append(f"Zenodo archive: {doi_url}")
+        reply1 = "\n".join(reply_parts)
+        try:
+            res = enqueue_verified_artifact(
+                packet_id=eid,
+                title=title,
+                source_factory="disease_rct_factory",
+                post1_text=post1,
+                reply1_text=reply1,
+                artifact_path=run_file,
+                github_url=github_url,
+                zenodo_doi=zenodo_doi,
+                platforms=["x"],
+                priority=70 if bool(entry.get("conclusion_reversal")) else 55,
+                no_zenodo=not bool(zenodo_doi and not zenodo_doi.upper().startswith("PENDING")),
+                replace=True,
+            )
+        except Exception as exc:
+            res = {"ok": False, "id": eid, "errors": [f"{type(exc).__name__}: {exc}"]}
+        results.append(res)
+    return results
 
 
 def main() -> int:

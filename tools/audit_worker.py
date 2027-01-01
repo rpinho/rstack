@@ -49,6 +49,7 @@ REPO_ROOT = Path(os.environ.get("RSTACK_ROOT", str(Path(__file__).resolve().pare
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 
 from work_queue import WorkQueue  # noqa: E402
+from publish_queue import enqueue_verified_artifact  # noqa: E402
 
 DEFAULT_STATE_DIR = Path(
     os.environ.get(
@@ -868,6 +869,56 @@ def emit_claim_vs_reality_draft(
     return out_path
 
 
+def _enqueue_confirmed_audit_draft(
+    draft_path: Path,
+    doi: str,
+    confirmation: dict[str, Any],
+    ledger_entry: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Run egress-gate + enqueue a verified author-confirmed audit into publish_queue."""
+    entry = ledger_entry or {}
+    journal = strip_em_dashes(str(entry.get("journal") or "a peer-reviewed journal")).strip()
+    severity = strip_em_dashes(str(entry.get("severity") or "Major")).strip()
+    finding = strip_em_dashes(scrub_emails(str(entry.get("short_finding") or ""))).strip()
+    if not finding:
+        finding = "exact recomputation uncovered a verifiable numerical discrepancy in the published table"
+    github_url = str(
+        entry.get("github_url")
+        or entry.get("study_url")
+        or "https://github.com/rpinho/science/blob/main/AUDIT_LEDGER.md"
+    ).strip()
+    zenodo_doi = str(entry.get("zenodo_doi") or "").strip()
+    post1 = (
+        f"Authors of a published paper in {journal} just confirmed a {severity.lower()} "
+        f"numerical error we flagged on independent recomputation: {finding}."
+    )
+    reply_parts = [
+        f"Verified paper DOI: https://doi.org/{doi}",
+        f"Ledger and reproduction code: {github_url}",
+    ]
+    if zenodo_doi and not zenodo_doi.upper().startswith("PENDING"):
+        doi_url = f"https://doi.org/{zenodo_doi}" if zenodo_doi.startswith("10.5281/") else zenodo_doi
+        reply_parts.append(f"Zenodo archive: {doi_url}")
+    reply1 = "\n".join(reply_parts)
+    try:
+        return enqueue_verified_artifact(
+            packet_id=f"audit-confirmed-{safe_slug(doi)}",
+            title=f"Confirmed {severity} Audit Fix ({journal}, {doi})",
+            source_factory="audit_worker",
+            post1_text=post1,
+            reply1_text=reply1,
+            artifact_path=draft_path,
+            github_url=github_url,
+            zenodo_doi=zenodo_doi,
+            platforms=["x"],
+            priority=75 if severity.lower() == "fatal" else 60,
+            no_zenodo=not bool(zenodo_doi and not zenodo_doi.upper().startswith("PENDING")),
+            replace=True,
+        )
+    except Exception as exc:
+        return {"ok": False, "id": f"audit-confirmed-{safe_slug(doi)}", "errors": [f"{type(exc).__name__}: {exc}"]}
+
+
 def watch_confirmations(
     state_dir: Path,
     ledger_dir: Path,
@@ -924,6 +975,7 @@ def watch_confirmations(
 
     new_items: list[dict[str, Any]] = []
     drafts_written: list[str] = []
+    enqueued_packets: list[dict[str, Any]] = []
     for msg in messages:
         if not isinstance(msg, dict):
             continue
@@ -949,10 +1001,13 @@ def watch_confirmations(
         new_items.append(rec)
         seen_ids.add(msg_id)
         if not dry_run and matched_doi:
+            ledger_entry = ledger_by_doi.get(matched_doi)
             dp = emit_claim_vs_reality_draft(
-                drafts_dir, matched_doi, rec, ledger_by_doi.get(matched_doi)
+                drafts_dir, matched_doi, rec, ledger_entry
             )
             drafts_written.append(str(dp))
+            enq_res = _enqueue_confirmed_audit_draft(dp, matched_doi, rec, ledger_entry)
+            enqueued_packets.append(enq_res)
 
     if new_items and not dry_run:
         state_dir.mkdir(parents=True, exist_ok=True)
@@ -967,6 +1022,7 @@ def watch_confirmations(
         "messages_scanned": len(messages),
         "new_confirmations": len(new_items),
         "drafts_written": drafts_written,
+        "enqueued_packets": enqueued_packets,
         "dry_run": dry_run,
     }
 

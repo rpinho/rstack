@@ -573,11 +573,108 @@ def collect_release_queue() -> dict[str, Any]:
     }
 
 
+def collect_publish_queue(lmap: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    rstack_dir = LOCAL_STATE / "rstack"
+    queue_data = safe_read_json(rstack_dir / "publish_queue.json") or {}
+    signals_data = safe_read_json(rstack_dir / "pending_approvals.json")
+    pending_signals = signals_data if isinstance(signals_data, list) else []
+
+    cadence_hours = float(queue_data.get("cadence_hours") or 3.0)
+    auto_publish = bool(queue_data.get("auto_publish", False))
+    hold = queue_data.get("hold")
+    packets = queue_data.get("packets") if isinstance(queue_data.get("packets"), list) else []
+
+    # Determine effective last_published_at (queue state + published packets + ledger roots)
+    ts_candidates: list[datetime] = []
+    q_last = parse_iso_dt(queue_data.get("last_published_at"))
+    if q_last:
+        ts_candidates.append(q_last)
+    for pkt in packets:
+        if isinstance(pkt, dict) and str(pkt.get("status") or "").upper() == "PUBLISHED":
+            p_ts = parse_iso_dt(pkt.get("published_at"))
+            if p_ts:
+                ts_candidates.append(p_ts)
+
+    ledger = safe_read_json(REPO_ROOT / "state" / "rpinho_sci_published_ledger.json")
+    if isinstance(ledger, dict):
+        for key in ("posts", "tweets"):
+            for item in ledger.get(key) or []:
+                if not isinstance(item, dict):
+                    continue
+                ptype = str(item.get("type") or "").lower()
+                if ptype in ("cold_reply", "own_thread_reply", "own_thread_crosslink", "solicited_reply", "reply"):
+                    continue
+                if item.get("in_reply_to") or item.get("in_reply_to_user_id"):
+                    continue
+                refs = item.get("referenced_tweets") or []
+                if isinstance(refs, list) and any(
+                    isinstance(r, dict) and str(r.get("type") or "").lower() == "replied_to"
+                    for r in refs
+                ):
+                    continue
+                txt = str(item.get("text") or "").strip()
+                if txt.startswith("https://x.com/") and " " not in txt:
+                    continue
+                ts = parse_iso_dt(item.get("posted_at") or item.get("created_at") or item.get("timestamp"))
+                if ts:
+                    ts_candidates.append(ts)
+
+    now = utc_now()
+    last_pub = max(ts_candidates) if ts_candidates else None
+    next_slot = (last_pub + timedelta(hours=cadence_hours)) if last_pub else now
+    secs_until = max(0, int((next_slot - now).total_seconds()))
+
+    ready_raw = [
+        p for p in packets
+        if isinstance(p, dict) and str(p.get("status") or "").upper() == "READY"
+    ]
+    ready_sorted = sorted(
+        ready_raw,
+        key=lambda p: (-int(p.get("priority", 0)), str(p.get("created_at") or ""), str(p.get("id") or "")),
+    )
+
+    counts = {"READY": 0, "PENDING_APPROVAL": 0, "PUBLISHED": 0, "HELD": 0, "REJECTED": 0}
+    for pkt in packets:
+        if isinstance(pkt, dict):
+            st = str(pkt.get("status") or "").upper()
+            if st in counts:
+                counts[st] += 1
+
+    return {
+        "mode": "AUTO-PUBLISH" if auto_publish else "HUMAN-IN-THE-LOOP",
+        "auto_publish": auto_publish,
+        "cadence_hours": cadence_hours,
+        "hold": hold,
+        "last_published_at": iso_utc(last_pub) if last_pub else None,
+        "next_slot_at": iso_utc(next_slot),
+        "seconds_until_next_slot": secs_until,
+        "counts": counts,
+        "pending_approvals": pending_signals,
+        "ready_packets": [
+            {
+                "slot": idx + 1,
+                "id": str(p.get("id") or ""),
+                "title": str(p.get("title") or p.get("id") or ""),
+                "priority": int(p.get("priority", 0)),
+                "platforms": p.get("platforms") or ["x"],
+                "source_factory": str(p.get("source_factory") or "manual"),
+                "github_url": str(p.get("github_url") or ""),
+                "zenodo_doi": str(p.get("zenodo_doi") or ""),
+                "created_at": p.get("created_at"),
+            }
+            for idx, p in enumerate(ready_sorted)
+        ],
+        "dispatcher_launchd": get_launchd_status(lmap, "com.ricardo.publish-queue-dispatcher"),
+        "updated_at": queue_data.get("updated_at"),
+    }
+
+
 def collect_telemetry() -> dict[str, Any]:
     lmap = get_launchctl_map()
     return {
         "generated_at_utc": iso_utc(),
         "host": socket.gethostname(),
+        "publish_queue": collect_publish_queue(lmap),
         "workers": {
             "audit_worker": collect_audit_worker(lmap),
             "disease_rct_factory": collect_disease_rct_factory(lmap),
@@ -935,6 +1032,36 @@ DASHBOARD_HTML = r"""<!doctype html>
       font-size: 11.5px;
       font-weight: 600;
     }
+    .signal-alert {
+      border: 2px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .signal-alert-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .signal-alert-title {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--ink);
+    }
+    .signal-alert-body {
+      font-size: 12.5px;
+      color: var(--ink);
+      white-space: pre-wrap;
+      margin: 6px 0 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
     footer {
       margin-top: 26px;
       text-align: center;
@@ -959,6 +1086,12 @@ DASHBOARD_HTML = r"""<!doctype html>
   </header>
 
   <main class="wrap">
+    <div class="section-head">
+      <h2>Publish Queue (3h Cadence)</h2>
+      <span class="section-sub" id="pq-updated">publish_queue.json</span>
+    </div>
+    <section class="card" id="pq-card"></section>
+
     <div class="section-head">
       <h2>Autonomous Workers</h2>
       <span class="section-sub" id="workers-summary">4 launchd services</span>
@@ -1260,6 +1393,98 @@ DASHBOARD_HTML = r"""<!doctype html>
       `;
     }
 
+    function fmtCountdown(sec) {
+      const s = Math.max(0, Math.floor(Number(sec) || 0));
+      if (s <= 0) return "DUE NOW";
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      if (h > 0) return h + "h " + String(m).padStart(2, "0") + "m " + String(r).padStart(2, "0") + "s";
+      return m + "m " + String(r).padStart(2, "0") + "s";
+    }
+
+    let pqNextSlotMs = null;
+
+    function renderPublishQueue(pq) {
+      if (!pq) return;
+      document.getElementById("pq-updated").textContent =
+        "Dispatcher: " + ((pq.dispatcher_launchd && pq.dispatcher_launchd.state) || "unknown") +
+        " · Updated " + relTime(pq.updated_at);
+
+      pqNextSlotMs = pq.next_slot_at ? new Date(pq.next_slot_at).getTime() : null;
+      const modeBadge = pq.auto_publish
+        ? '<span class="badge ok">AUTO-PUBLISH</span>'
+        : '<span class="badge info">HUMAN-IN-THE-LOOP</span>';
+      const holdBadge = pq.hold
+        ? '<span class="badge warn">HOLD: ' + esc(pq.hold.reason || "active") + '</span>'
+        : '<span class="badge ok">HOLD: NONE</span>';
+      const dispBadge = launchdBadge(pq.dispatcher_launchd);
+
+      const pending = pq.pending_approvals || [];
+      const pendingHtml = pending.map((sig) => {
+        const plats = (sig.platforms || ["x"]).join(", ");
+        const links = [sig.github_url, sig.zenodo_doi && !String(sig.zenodo_doi).startsWith("PENDING") ? sig.zenodo_doi : ""]
+          .filter(Boolean)
+          .map((u) => '<span class="mono">' + esc(u) + '</span>')
+          .join(" &middot; ");
+        return `
+          <div class="signal-alert">
+            <div class="signal-alert-head">
+              <span class="badge warn">PENDING APPROVAL SIGNAL</span>
+              <span class="mono" style="font-size:11.5px;">${esc(sig.id)} &middot; ${esc(plats)}</span>
+            </div>
+            <div class="signal-alert-title">${esc(sig.title || sig.id)}</div>
+            <div class="signal-alert-body">${esc((sig.post1_text || "").slice(0, 360))}${(sig.post1_text || "").length > 360 ? "..." : ""}</div>
+            ${links ? '<div class="item-sub">' + links + '</div>' : ''}
+          </div>
+        `;
+      }).join("");
+
+      const ready = pq.ready_packets || [];
+      const readyHtml = ready.map((pkt) => {
+        const plats = (pkt.platforms || ["x"]).join(", ");
+        return `
+          <li>
+            <div class="item-main">
+              <div class="item-title">#${fmtNum(pkt.slot)} ${esc(pkt.title)}</div>
+              <div class="item-sub">
+                <span class="mono">${esc(pkt.id)}</span>
+                &middot; platforms: <span class="mono">${esc(plats)}</span>
+                &middot; source: <span class="mono">${esc(pkt.source_factory)}</span>
+              </div>
+            </div>
+            <div class="item-right">
+              <span class="badge ok">READY</span>
+              <span>prio ${fmtNum(pkt.priority)}</span>
+            </div>
+          </li>
+        `;
+      }).join("") || '<li><div class="item-sub">No READY packets queued.</div></li>';
+
+      document.getElementById("pq-card").innerHTML = `
+        ${pendingHtml}
+        <div class="card-head" style="flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            ${modeBadge}
+            ${holdBadge}
+          </div>
+          ${dispBadge}
+        </div>
+        <div class="kpi-row">
+          <div class="kpi"><div class="kpi-val" id="pq-countdown">${esc(fmtCountdown(pq.seconds_until_next_slot))}</div><div class="kpi-lbl">Next 3h Slot</div></div>
+          <div class="kpi"><div class="kpi-val">${fmtNum(pending.length)}</div><div class="kpi-lbl">Pending Approval</div></div>
+          <div class="kpi"><div class="kpi-val">${fmtNum(ready.length)}</div><div class="kpi-lbl">Ready Queued</div></div>
+          <div class="kpi"><div class="kpi-val">${fmtNum((pq.counts && pq.counts.PUBLISHED) || 0)}</div><div class="kpi-lbl">Published</div></div>
+        </div>
+        <div class="meta-strip">
+          <span>Cadence: <strong>${esc(pq.cadence_hours)}h</strong></span>
+          <span>Last published: <strong>${esc(relTime(pq.last_published_at))}</strong></span>
+          <span>Next slot UTC: <strong>${esc(pq.next_slot_at || "now")}</strong></span>
+        </div>
+        <ul class="list">${readyHtml}</ul>
+      `;
+    }
+
     async function loadTelemetry() {
       const dot = document.getElementById("live-dot");
       const txt = document.getElementById("live-text");
@@ -1267,6 +1492,7 @@ DASHBOARD_HTML = r"""<!doctype html>
         const res = await fetch("/api/telemetry", { cache: "no-store" });
         if (!res.ok) throw new Error("HTTP " + res.status);
         const data = await res.json();
+        renderPublishQueue(data.publish_queue);
         renderWorkers(data.workers);
         renderX(data.x_distribution);
         renderQueue(data.release_queue);
@@ -1316,6 +1542,12 @@ DASHBOARD_HTML = r"""<!doctype html>
           const txt = document.getElementById("live-text");
           const base = txt.textContent.replace(/\s*\(\d+s\)$/, "");
           txt.textContent = base + " (" + countdown + "s)";
+        }
+        if (pqNextSlotMs !== null) {
+          const cdEl = document.getElementById("pq-countdown");
+          if (cdEl) {
+            cdEl.textContent = fmtCountdown((pqNextSlotMs - Date.now()) / 1000);
+          }
         }
       }, 1000);
       if ("serviceWorker" in navigator) {
