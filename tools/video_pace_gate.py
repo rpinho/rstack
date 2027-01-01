@@ -72,6 +72,31 @@ def resolve_benchmark_receipt_path(
     return None
 
 
+URL_IN_VO_PATTERNS = (
+    re.compile(r"https?://", re.I),
+    re.compile(r"\bwww\.[a-z0-9-]+", re.I),
+    re.compile(r"\b[a-z0-9-]+\.(?:github\.io|com|org|net|edu|gov|ai|io)\b", re.I),
+    re.compile(r"\bdot\s+(?:com|org|net|io|ai|github)\b", re.I),
+)
+
+
+def check_vo_urls(script_path: str) -> List[str]:
+    """Fail closed if a VO script asks the narrator to read or spell out a URL/domain."""
+    try:
+        script_text = open(script_path, encoding="utf-8").read()
+    except OSError:
+        return []
+    errs: List[str] = []
+    for pat in URL_IN_VO_PATTERNS:
+        m = pat.search(script_text)
+        if m:
+            errs.append(
+                f"SPELLED_URL_IN_VO: narrator must never read/spell URLs aloud ('{m.group(0)}'); "
+                "say 'link below' or 'link in bio' and show the URL visually on screen."
+            )
+    return errs
+
+
 def check_vo_slop(script_path: str, benchmark_receipt_path: Optional[str]) -> List[str]:
     """Run xlint.py --video-vo against the VO script and same-topic benchmark receipt."""
     xlint_path = os.path.abspath(
@@ -194,7 +219,8 @@ def main() -> int:
     prov_errs = check_provenance(prov_path) if prov_path else []
 
     br_path = resolve_benchmark_receipt_path(args.video, args.script, args.benchmark_receipt)
-    vo_errs = check_vo_slop(args.script, br_path)
+    vo_url_errs = check_vo_urls(args.script)
+    vo_errs = check_vo_slop(args.script, br_path) + vo_url_errs
 
     dur = probe_duration(args.video)
     active_height_ratio: Optional[float] = None
