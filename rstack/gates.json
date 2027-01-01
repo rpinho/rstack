@@ -4,6 +4,19 @@
  "principle": "rstack/principles/harness-never-in-the-way.md",
  "gates": [
   {
+   "gate": "consensus_cell_gate.py",
+   "files": [
+    "tools/consensus_cell_gate.py"
+   ],
+   "class": "fail-open",
+   "kind": "tool",
+   "added": "2027-01-01",
+   "why": "The standalone validator excludes cross-cell votes from consensus. It does not block harness work.",
+   "fix": "Re-adjudicate the frozen cell and record unrelated errors in incidental_findings.",
+   "sunset": true,
+   "last_changed_outcome": "2027-01-01"
+  },
+  {
    "gate": "gh.pr-unreviewed",
    "files": [
     "harness/tools/pr-create/pr-create",
