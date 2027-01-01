@@ -15,6 +15,8 @@ and live URLs:
      lossless `.png` (not `.jpg`) via vxtwitter.
   5. Same-topic circular cross-links (forward + backward) exist in ledger
      unless `--no-prior-same-topic` is explicitly passed.
+  6. Drafts with `--require-peer-outreach` need names of peers contacted or
+     a reason why outreach was unnecessary.
 
 Exit 0 = PASS, Exit 1 = FAIL (missing launch requirement).
 """
@@ -158,12 +160,40 @@ def check_links_in_text(
     return failures
 
 
+def peer_outreach_from_note(status: str, note: str | None) -> dict:
+    """Convert CLI input to the same decision format used by launch packets."""
+    note = (note or "").strip()
+    if status == "contacted":
+        names = [name.strip() for name in note.split(",") if name.strip()]
+        return {"status": status, "contacts": names}
+    return {"status": status, "reason": note}
+
+
+def normalize_peer_outreach(decision: object) -> dict | None:
+    """Treat incomplete decisions as unchecked, including on legacy queue reads."""
+    if not isinstance(decision, dict):
+        return None
+    status = decision.get("status")
+    contacts = decision.get("contacts", [])
+    reason = decision.get("reason", "")
+    if not isinstance(reason, str) or not isinstance(contacts, list):
+        return None
+    if not all(isinstance(name, str) and name.replace(",", "").strip() for name in contacts):
+        return None
+    if (status == "contacted" and contacts) or (status == "not_needed" and reason.strip()):
+        return {"status": status, "contacts": [name.strip() for name in contacts], "reason": reason.strip()}
+    return None
+
+
 def check_draft_text(
     draft_path: pathlib.Path,
     *,
     no_github: bool = False,
     no_zenodo: bool = False,
     verify_live_links: bool = False,
+    require_peer_outreach: bool = False,
+    peer_outreach_status: str = "unchecked",
+    peer_outreach_note: str | None = None,
 ) -> tuple[bool, list[str]]:
     text = draft_path.read_text(encoding="utf-8")
     failures = check_links_in_text(
@@ -172,6 +202,13 @@ def check_draft_text(
         no_zenodo=no_zenodo,
         verify_live_links=verify_live_links,
     )
+    if require_peer_outreach:
+        decision = peer_outreach_from_note(peer_outreach_status, peer_outreach_note)
+        if normalize_peer_outreach(decision) is None:
+            failures.append(
+                "PEER_OUTREACH_UNCHECKED (set --peer-outreach-status contacted or not_needed "
+                "and provide --peer-outreach-note with names or a reason to skip)"
+            )
     return len(failures) == 0, failures
 
 
@@ -249,6 +286,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("root_tweet_id", nargs="?", default=None, help="Root tweet ID of the launch")
     parser.add_argument("--ledger", type=pathlib.Path, default=DEFAULT_LEDGER)
     parser.add_argument("--draft-text", type=pathlib.Path, default=None, help="Pre-launch draft file to gate before posting")
+    parser.add_argument("--require-peer-outreach", action="store_true", help="Require a peer outreach decision for the draft")
+    parser.add_argument("--peer-outreach-status", choices=("contacted", "not_needed", "unchecked"), default="unchecked")
+    parser.add_argument("--peer-outreach-note", default="", help="Names contacted (comma-separated) or reason to skip outreach")
     parser.add_argument("--prior-same-topic-id", default=None)
     parser.add_argument("--no-prior-same-topic", action="store_true")
     parser.add_argument("--verify-live-png", action="store_true")
@@ -264,6 +304,9 @@ def main(argv: list[str] | None = None) -> int:
         label = str(args.draft_text)
         ok, failures = check_draft_text(
             args.draft_text,
+            require_peer_outreach=args.require_peer_outreach,
+            peer_outreach_status=args.peer_outreach_status,
+            peer_outreach_note=args.peer_outreach_note,
             no_github=args.no_github,
             no_zenodo=args.no_zenodo,
             verify_live_links=args.verify_live_links,

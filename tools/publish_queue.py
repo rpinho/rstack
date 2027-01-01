@@ -15,6 +15,9 @@ Ensures no autonomous factory output ever dies silently on disk:
       1. `tools/editorial_lint.py` (Post 1 plain-English + zero em dashes + PII)
       2. `tools/launch_postflight_gate.py --draft-text` (GitHub + Zenodo DOI)
       3. `tools/story_preservation_gate.py` (immutable `STORY_CONTRACT` guard when present)
+  - Peer outreach is advisory unless required by the packet or enqueue flag.
+    Record `peer_outreach` with status "contacted" and a list of contacts, or
+    "not_needed" and a reason. These details stay out of the public draft.
   - Exposes `enqueue_verified_artifact(...)` so autonomous factories
     (`audit_worker.py`, `disease_rct_factory.py`) run `egress-gate` and enqueue
     verified outputs automatically.
@@ -58,10 +61,15 @@ LAUNCH_POSTFLIGHT_SCRIPT = TOOLS_DIR / "launch_postflight_gate.py"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 import story_preservation_gate  # noqa: E402
+from launch_postflight_gate import normalize_peer_outreach, peer_outreach_from_note  # noqa: E402
 
 VALID_STATUSES = ("READY", "PENDING_APPROVAL", "PUBLISHED", "HELD", "REJECTED")
 VALID_PLATFORMS = ("x", "ig_reel", "tiktok")
 DEFAULT_CADENCE_HOURS = 3.0
+PEER_OUTREACH_WARNING = (
+    "[PEER_OUTREACH_UNCHECKED] Record peers contacted with --peer-outreach-contacted "
+    "or explain why outreach is unnecessary with --peer-outreach-skip-reason."
+)
 
 
 def utc_now() -> dt.datetime:
@@ -303,6 +311,8 @@ def _normalize_packet(raw: dict[str, Any]) -> dict[str, Any]:
         "published_urls": raw.get("published_urls") if isinstance(raw.get("published_urls"), dict) else {},
         "no_github": bool(raw.get("no_github", False)),
         "no_zenodo": bool(raw.get("no_zenodo", False)),
+        "peer_outreach": normalize_peer_outreach(raw.get("peer_outreach")),
+        "require_peer_outreach_check": raw.get("require_peer_outreach_check") is True,
         "story_contract": raw.get("story_contract") if isinstance(raw.get("story_contract"), dict) else None,
         "story_contract_path": str(raw.get("story_contract_path") or "").strip(),
         "owner_override": bool(raw.get("owner_override", False)),
@@ -314,6 +324,7 @@ def run_packet_gates(
     *,
     no_github: bool = False,
     no_zenodo: bool = False,
+    require_peer_outreach_check: bool = False,
 ) -> tuple[bool, list[str], dict[str, Any]]:
     """Run deterministic 0-LLM gates before a packet can enter publish_queue.json."""
     errors: list[str] = []
@@ -327,6 +338,10 @@ def run_packet_gates(
     bad_platforms = [p for p in packet.get("platforms", []) if p not in VALID_PLATFORMS]
     if bad_platforms:
         errors.append(f"INVALID_PLATFORMS: unsupported platforms {bad_platforms} (allowed: {list(VALID_PLATFORMS)})")
+
+    if require_peer_outreach_check or packet.get("require_peer_outreach_check") is True:
+        if normalize_peer_outreach(packet.get("peer_outreach")) is None:
+            errors.append(PEER_OUTREACH_WARNING)
 
     if errors:
         return False, errors, details
@@ -438,12 +453,15 @@ def enqueue_packet(
     state_dir: Path = DEFAULT_STATE_DIR,
     no_github: bool = False,
     no_zenodo: bool = False,
+    require_peer_outreach_check: bool = False,
     story_contract: dict[str, Any] | None = None,
     story_contract_path: str = "",
     replace: bool = False,
 ) -> dict[str, Any]:
     packet = _normalize_packet(raw_packet)
     packet["status"] = "READY"
+    if require_peer_outreach_check:
+        packet["require_peer_outreach_check"] = True
 
     ok, errors, gate_details = run_packet_gates(
         packet,
@@ -698,8 +716,22 @@ def tick_queue(
         }
 
 
+def _peer_outreach_warnings(queue: dict[str, Any]) -> list[str]:
+    return [
+        f"{packet.get('id')}: {PEER_OUTREACH_WARNING}"
+        for packet in queue["packets"]
+        if isinstance(packet, dict)
+        and str(packet.get("status")).upper() in ("READY", "PENDING_APPROVAL", "HELD")
+        and normalize_peer_outreach(packet.get("peer_outreach")) is None
+    ]
+
+
 def pop_signals(*, state_dir: Path = DEFAULT_STATE_DIR) -> list[dict[str, Any]]:
-    return load_signals(state_dir)
+    signals = load_signals(state_dir)
+    for signal in signals:
+        if isinstance(signal, dict) and normalize_peer_outreach(signal.get("peer_outreach")) is None:
+            signal["peer_outreach_warning"] = PEER_OUTREACH_WARNING
+    return signals
 
 
 def mark_published(
@@ -821,7 +853,7 @@ def get_status(
 ) -> dict[str, Any]:
     current = (now or utc_now()).astimezone(dt.timezone.utc)
     queue = load_queue(state_dir)
-    signals = load_signals(state_dir)
+    signals = pop_signals(state_dir=state_dir)
     cadence_hours = float(queue.get("cadence_hours", DEFAULT_CADENCE_HOURS))
     last_pub = effective_last_published_at(queue, ledger_path)
     next_slot_dt = (
@@ -851,6 +883,7 @@ def get_status(
         "next_slot_at": iso_utc(next_slot_dt),
         "seconds_until_next_slot": secs_remaining,
         "counts": counts,
+        "warnings": _peer_outreach_warnings(queue),
         "pending_approvals": signals,
         "ready_queue": [
             {
@@ -862,6 +895,7 @@ def get_status(
                 "source_factory": p.get("source_factory"),
                 "github_url": p.get("github_url"),
                 "zenodo_doi": p.get("zenodo_doi"),
+                "peer_outreach": p.get("peer_outreach"),
                 "created_at": p.get("created_at"),
             }
             for idx, p in enumerate(ready)
@@ -900,6 +934,8 @@ def enqueue_verified_artifact(
     priority: int = 50,
     no_github: bool = False,
     no_zenodo: bool = False,
+    peer_outreach: dict[str, Any] | None = None,
+    require_peer_outreach_check: bool = False,
     story_contract: dict[str, Any] | None = None,
     story_contract_path: str = "",
     replace: bool = False,
@@ -966,6 +1002,8 @@ def enqueue_verified_artifact(
         "source_factory": source_factory,
         "no_github": no_github,
         "no_zenodo": no_zenodo,
+        "peer_outreach": peer_outreach,
+        "require_peer_outreach_check": require_peer_outreach_check,
         "story_contract": story_contract,
         "story_contract_path": story_contract_path,
     }
@@ -1009,6 +1047,8 @@ def _print_status_human(st: dict[str, Any]) -> None:
         f"  Counts:          READY={counts['READY']}  PENDING_APPROVAL={counts['PENDING_APPROVAL']}  "
         f"PUBLISHED={counts['PUBLISHED']}  HELD={counts['HELD']}  REJECTED={counts['REJECTED']}"
     )
+    for warning in st["warnings"]:
+        print(f"  {warning}")
     pending = st.get("pending_approvals") or []
     if pending:
         print("  Pending Approval Signals:")
@@ -1052,6 +1092,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_enq.add_argument("--packet", required=True, help="Path to packet JSON file (or '-' for stdin)")
     p_enq.add_argument("--no-github", action="store_true", help="Allow packet without github_url")
     p_enq.add_argument("--no-zenodo", action="store_true", help="Allow packet without zenodo_doi")
+    p_enq.add_argument("--require-peer-outreach-check", action="store_true", help="Reject packets without a peer outreach decision")
+    outreach = p_enq.add_mutually_exclusive_group()
+    outreach.add_argument("--peer-outreach-contacted", metavar="NAMES", help="Comma-separated names of peers contacted")
+    outreach.add_argument("--peer-outreach-skip-reason", metavar="REASON", help="Why peer outreach is unnecessary")
     p_enq.add_argument("--replace", action="store_true", help="Overwrite existing non-published packet with same id")
     p_enq.add_argument("--json", action="store_true", dest="as_json")
 
@@ -1110,11 +1154,16 @@ def main(argv: list[str] | None = None) -> int:
             err = {"ok": False, "errors": [f"INVALID_JSON: {exc}"]}
             print(json.dumps(err, indent=2) if args.as_json else f"FAIL: {err['errors'][0]}", file=sys.stderr)
             return 1
+        if args.peer_outreach_contacted is not None:
+            raw["peer_outreach"] = peer_outreach_from_note("contacted", args.peer_outreach_contacted)
+        elif args.peer_outreach_skip_reason is not None:
+            raw["peer_outreach"] = peer_outreach_from_note("not_needed", args.peer_outreach_skip_reason)
         res = enqueue_packet(
             raw,
             state_dir=state_dir,
             no_github=args.no_github,
             no_zenodo=args.no_zenodo,
+            require_peer_outreach_check=args.require_peer_outreach_check,
             replace=args.replace,
         )
         if args.as_json:
@@ -1154,6 +1203,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "pop-signals":
+        # Keep stdout a JSON list even when unchecked packets have not been promoted yet.
+        for warning in _peer_outreach_warnings(load_queue(state_dir)):
+            print(warning, file=sys.stderr)
         sigs = pop_signals(state_dir=state_dir)
         print(json.dumps(sigs, indent=2))
         return 0
