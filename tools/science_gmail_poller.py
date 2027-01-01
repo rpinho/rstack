@@ -4,6 +4,9 @@
 Use --once under launchd or --dry-run for a single read-only preview. The first
 poll includes all matching IDs in the two-day window. Labels are triage hints,
 not verification of the sender's identity or the underlying science.
+
+With Decisions enabled, science_gmail_decisions.json records the most recent
+opt-in digest's ambiguous messages by Gmail ID. The seen-ID format is unchanged.
 """
 
 import argparse
@@ -21,8 +24,20 @@ import tempfile
 import textwrap
 import time
 
+if __package__:
+    from . import decision_client
+else:
+    import decision_client
+
 QUERY = '(in:inbox OR label:"Open Science") newer_than:2d -from:me'
 INTERVAL = 1800
+AMBIGUOUS = {"clarification_or_dispute", "replied_other", "unknown"}
+DECISION_LABELS = {
+    "confirmed_error": "CONFIRMED",
+    "investigating": "INVESTIGATING",
+    "disputed": "DISPUTED",
+    "out_of_office": "OUT_OF_OFFICE",
+}
 AUTOMATED_SENDER = re.compile(
     r"\b(?:mailer-daemon|postmaster|(?:do[-_.]?)?no(?:t)?[-_.]?reply|bounces?|notifications?)\b", re.I
 )
@@ -165,13 +180,48 @@ def read_reply(mid, alias):
     return classify(sender, subject, body), sender, subject, body
 
 
-def digest(replies):
+def refine_reply(reply):
+    """Only send ambiguous replies. Keep the original label on any failure."""
+    label, sender, subject, body = reply
+    if label.casefold() not in AMBIGUOUS:
+        return reply, None
+    try:
+        answers = decision_client.classify_author_reply(subject, body, sender)["answers"]
+        category = answers["reply_category"]
+        confidence = category["confidence"]
+        attention = answers["needs_owner_attention"]["noul"]
+        phishing = answers["likely_scam_or_phishing"]["noul"]
+        if confidence >= 0.75:
+            label = DECISION_LABELS.get(category["choice"], label)
+        metadata = {
+            "label": label,
+            "decision_api_used": True,
+            "decision_confidence": confidence,
+            "reply_category": category["choice"],
+            "needs_owner_attention": attention >= 0.5,
+            "likely_scam_or_phishing": phishing >= 0.5,
+        }
+        return (label, sender, subject, body), metadata
+    except (decision_client.DecisionError, OSError, KeyError, TypeError, ValueError, RuntimeError):
+        return reply, {"label": label, "decision_api_used": False}
+
+
+def digest(replies, decisions=None):
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     noun = "message" if len(replies) == 1 else "messages"
     lines = ["# Science Gmail", "", f"{stamp} · {len(replies)} new human {noun}", ""]
     for mid, (label, sender, subject, body) in replies:
         # Keep untrusted mail text literal, including any embedded Markdown.
         lines.extend([f"## {label}", ""])
+        if decisions and mid in decisions:
+            decision = decisions[mid]
+            if decision["decision_api_used"]:
+                lines.extend([f"Gemini suggested {decision['reply_category']} "
+                              f"({decision['decision_confidence']:.1%} confidence). "
+                              f"Owner review {'yes' if decision['needs_owner_attention'] else 'no'}. "
+                              f"Possible fraud {'yes' if decision['likely_scam_or_phishing'] else 'no'}.", ""])
+            else:
+                lines.extend(["Gemini unavailable. Kept the local label.", ""])
         excerpt = body[:500] + ("…" if len(body) > 500 else "")
         for line in (subject or "(no subject)", f"From {sender}", "", excerpt or "(no text)"):
             lines.append(textwrap.indent(textwrap.fill(" ".join(line.split()), width=80), "    "))
@@ -186,7 +236,7 @@ def save(path, content):
     os.replace(tmp.name, path)
 
 
-def poll(dry_run=False):
+def poll(dry_run=False, use_decision_api=False):
     root = Path.home() / ".local/state/rstack"
     seen_file = root / "science_gmail_seen.json"
     alias_file = Path.home() / ".config/rstack/audit_from_email"
@@ -197,6 +247,7 @@ def poll(dry_run=False):
     seen = set(stored)
     initial_count = len(seen)
     replies = []
+    decisions = {}
     failed = 0
     for mid in search_ids():
         if mid in seen:
@@ -207,15 +258,21 @@ def poll(dry_run=False):
             failed += 1
             continue  # Leave transient failures unseen for the next poll.
         if reply:
+            if use_decision_api:
+                reply, metadata = refine_reply(reply)
+                if metadata:
+                    decisions[mid] = metadata
             replies.append((mid, reply))
         seen.add(mid)
 
     if dry_run:
-        print(digest(replies) if replies else "No new human messages.")
+        print(digest(replies, decisions) if replies else "No new human messages.")
     elif len(seen) > initial_count:
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
         if replies:
-            save(root / "science_gmail_latest.md", digest(replies))
+            save(root / "science_gmail_latest.md", digest(replies, decisions))
+            if use_decision_api:
+                save(root / "science_gmail_decisions.json", json.dumps(decisions) + "\n")
         save(seen_file, json.dumps(sorted(seen)) + "\n")
     if failed:
         print(f"Could not read {failed} messages. Will retry on the next poll.", file=sys.stderr)
@@ -226,10 +283,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--once", action="store_true", help="poll once and exit")
     parser.add_argument("--dry-run", action="store_true", help="preview once without writing files")
+    parser.add_argument("--use-decision-api", action="store_true",
+                        default=os.environ.get("SCIENCE_POLLER_USE_DECISION_API") == "1",
+                        help="send ambiguous sender, subject and unquoted reply to Gemini, including "
+                             "in previews (also SCIENCE_POLLER_USE_DECISION_API=1)")
     args = parser.parse_args(argv)
     while True:
         try:
-            status = poll(args.dry_run)
+            status = poll(args.dry_run, args.use_decision_api)
         except (subprocess.SubprocessError, OSError, ValueError) as exc:
             # CLI output can include private message data or auth details.
             print(f"Poll failed ({type(exc).__name__}). Check Gmail CLI access and local state.", file=sys.stderr)
