@@ -180,6 +180,61 @@ def is_academic_recipient(recipient_text):
     return False
 
 
+GREETING_LINE_RE = re.compile(
+    r'^(dear|hi|hello|hey|good\s+(morning|afternoon|evening))\b[^\n]{0,80}[,:!]\s*$',
+    re.IGNORECASE,
+)
+META_PROCESS_OPENER_RE = re.compile(
+    r'\b(i\s+(just\s+)?(put\s+together|compiled|built|created|wrote|finished|wrapped\s+up|am\s+writing\s+to)|'
+    r'we\s+(just\s+)?(put\s+together|compiled|built|created|finished|wrapped\s+up)|'
+    r'hope\s+this\s+(email|note|message)\s+finds\s+you)\b',
+    re.IGNORECASE,
+)
+CONCLUSION_SIGNAL_RE = re.compile(
+    r'(%|\bin\s+100\b|\bout\s+of\s+\d+|\bper\s+100\b|\bp\s*[<=>]\s*0?\.\d+|\b\d+(?:\.\d+)?x\b|'
+    r'\b(estimates?|finds?|found|shows?|showed|caught|flagged|flipped|reverses?|shifted|mismatches?|'
+    r'discrepanc(?:y|ies)|error\s+rate|fraud\s+rate|median\s+of|confirm(?:s|ed))\b)',
+    re.IGNORECASE,
+)
+
+
+def check_zero_em_dash(body_text):
+    """Return an error message if body_text contains an em dash (U+2014), else None."""
+    if '\u2014' in strip_quoted_history(body_text):
+        return 'EM_DASH_FORBIDDEN: remove all em dashes (U+2014) before sending'
+    return None
+
+
+def _first_content_paragraph(body_text):
+    """Return the first non-greeting body paragraph."""
+    cleaned = strip_quoted_history(body_text).strip()
+    if not cleaned:
+        return ''
+    paragraphs = [p.strip() for p in re.split(r'\n\s*\n', cleaned) if p.strip()]
+    for para in paragraphs:
+        lines = [l.strip() for l in para.splitlines() if l.strip()]
+        while lines and GREETING_LINE_RE.match(lines[0]):
+            lines.pop(0)
+        if lines:
+            return ' '.join(lines)
+    return ''
+
+
+def check_opening_lede(body_text, require_lede=False, reply_casual=False):
+    """Block cold outreach/feedback drafts that open with process preamble without stating the conclusion/numbers."""
+    if not require_lede or reply_casual:
+        return None
+    p1 = _first_content_paragraph(body_text)
+    if not p1:
+        return None
+    if META_PROCESS_OPENER_RE.search(p1) and not CONCLUSION_SIGNAL_RE.search(p1):
+        return (
+            'BURIED_LEDE: opening paragraph starts with process preamble without stating your headline '
+            'conclusion or key numbers up front (lead with the takeaway so the recipient can gut-check in 5 seconds)'
+        )
+    return None
+
+
 def check_phd_signature(body_text, recipients=(), academic=False, reply_casual=False):
     """Return an error message if a cold academic recipient lacks the exact PhD signature, else None."""
     if reply_casual:
@@ -198,7 +253,9 @@ def run_cli(argv):
     parser.add_argument('file', nargs='?', help='Path to email draft file (reads stdin if omitted or -).')
     parser.add_argument('--file', dest='file_opt', help='Path to email draft file.')
     parser.add_argument('--to', action='append', default=[], help='Recipient email address or To: header.')
-    parser.add_argument('--academic', action='store_true', help='Require the exact academic PhD signature.')
+    parser.add_argument('--academic', action='store_true', help='Require the exact academic PhD signature and lede-first opening.')
+    parser.add_argument('--require-lede', action='store_true', help='Require cold outreach/DM opening paragraph to lead with the conclusion/numbers.')
+    parser.add_argument('--no-lede-check', action='store_true', help='Skip opening-lede check (for pure scheduling/logistics emails).')
     parser.add_argument('--reply-casual', action='store_true', help='Warm reply reciprocating a casual correspondent sign-off (e.g. "cheers, Francesco").')
     args = parser.parse_args(argv)
     path = args.file_opt or args.file
@@ -208,9 +265,19 @@ def run_cli(argv):
         raw_text = sys.stdin.read()
     header_recipients, body_text = split_email_headers(raw_text)
     all_recipients = list(args.to) + header_recipients
-    err = check_phd_signature(body_text, all_recipients, academic=args.academic, reply_casual=args.reply_casual)
-    if err:
-        print(f'FAIL: {err}', file=sys.stderr)
+    checks = [
+        check_zero_em_dash(body_text),
+        check_phd_signature(body_text, all_recipients, academic=args.academic, reply_casual=args.reply_casual),
+        check_opening_lede(
+            body_text,
+            require_lede=(args.require_lede or (args.academic and not args.no_lede_check)),
+            reply_casual=args.reply_casual,
+        ),
+    ]
+    errs = [e for e in checks if e]
+    if errs:
+        for e in errs:
+            print(f'FAIL: {e}', file=sys.stderr)
         return 1
     print('PASS: email-voice-gate')
     return 0
@@ -232,9 +299,19 @@ def main(argv=None):
     tool_input = event.get('tool_input') or {}
     text = body_of(tool_input)
     header_recipients, body_only = split_email_headers(text)
-    phd_err = check_phd_signature(body_only, recipients_of(tool_input) + header_recipients)
+    all_rcpts = recipients_of(tool_input) + header_recipients
+    em_err = check_zero_em_dash(body_only)
+    if em_err:
+        decision('Email voice gate: ' + em_err + '.')
+        return 0
+    phd_err = check_phd_signature(body_only, all_rcpts)
     if phd_err:
         decision('Email voice gate: ' + phd_err + '.')
+        return 0
+    is_cold_academic = any(is_academic_recipient(r) for r in all_rcpts) and not str(tool_input.get('subject', '')).lower().startswith('re:')
+    lede_err = check_opening_lede(body_only, require_lede=is_cold_academic)
+    if lede_err:
+        decision('Email voice gate: ' + lede_err + '.')
         return 0
     try:
         # 12-02: --doc, an email is not an X post; xlint's X reach rules (receipt posts, question posts) stay off.
