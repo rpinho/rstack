@@ -774,7 +774,7 @@ def compute_shipped_throughput_24h(
     packets_24h = 0
     for pkt in queue.get("packets", []):
         if isinstance(pkt, dict) and str(pkt.get("status") or "").upper() == "PUBLISHED":
-            ts = parse_iso_utc(pkt.get("published_at"))
+            ts = parse_iso_dt(pkt.get("published_at"))
             if ts is not None and ts >= cutoff:
                 packets_24h += 1
 
@@ -791,7 +791,7 @@ def compute_shipped_throughput_24h(
                     tid = str(item.get("id") or item.get("tweet_id") or "")
                     if tid and tid in seen:
                         continue
-                    ts = parse_iso_utc(
+                    ts = parse_iso_dt(
                         item.get("posted_at_utc") or item.get("created_at") or item.get("timestamp")
                     )
                     if ts is not None and ts >= cutoff:
