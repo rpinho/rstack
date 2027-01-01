@@ -14,6 +14,7 @@ Ensures no autonomous factory output ever dies silently on disk:
   - Every `enqueue` is strictly gated by:
       1. `tools/editorial_lint.py` (Post 1 plain-English + zero em dashes + PII)
       2. `tools/launch_postflight_gate.py --draft-text` (GitHub + Zenodo DOI)
+      3. `tools/story_preservation_gate.py` (immutable `STORY_CONTRACT` guard when present)
   - Exposes `enqueue_verified_artifact(...)` so autonomous factories
     (`audit_worker.py`, `disease_rct_factory.py`) run `egress-gate` and enqueue
     verified outputs automatically.
@@ -53,6 +54,10 @@ DEFAULT_LEDGER_PATH = Path(
 
 EDITORIAL_LINT_SCRIPT = TOOLS_DIR / "editorial_lint.py"
 LAUNCH_POSTFLIGHT_SCRIPT = TOOLS_DIR / "launch_postflight_gate.py"
+
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+import story_preservation_gate  # noqa: E402
 
 VALID_STATUSES = ("READY", "PENDING_APPROVAL", "PUBLISHED", "HELD", "REJECTED")
 VALID_PLATFORMS = ("x", "ig_reel", "tiktok")
@@ -298,6 +303,9 @@ def _normalize_packet(raw: dict[str, Any]) -> dict[str, Any]:
         "published_urls": raw.get("published_urls") if isinstance(raw.get("published_urls"), dict) else {},
         "no_github": bool(raw.get("no_github", False)),
         "no_zenodo": bool(raw.get("no_zenodo", False)),
+        "story_contract": raw.get("story_contract") if isinstance(raw.get("story_contract"), dict) else None,
+        "story_contract_path": str(raw.get("story_contract_path") or "").strip(),
+        "owner_override": bool(raw.get("owner_override", False)),
     }
 
 
@@ -398,6 +406,29 @@ def run_packet_gates(
     else:
         errors.append(f"MISSING_GATE_SCRIPT: {LAUNCH_POSTFLIGHT_SCRIPT}")
 
+    # 3. story_preservation_gate.py when story_contract or story_contract_path is present
+    contract_obj = packet.get("story_contract")
+    contract_path = packet.get("story_contract_path")
+    if contract_obj is not None or contract_path:
+        try:
+            contract = (
+                story_preservation_gate.StoryContract.from_dict(contract_obj)
+                if contract_obj is not None
+                else story_preservation_gate.StoryContract.from_file(contract_path)
+            )
+            sp_res = story_preservation_gate.check_text(
+                packet["post1_text"],
+                contract,
+                owner_override=bool(packet.get("owner_override", False)),
+            )
+            details["story_preservation_rc"] = 0 if sp_res["ok"] else 1
+            if not sp_res["ok"]:
+                summary = "; ".join(v["message"] for v in sp_res["violations"])
+                errors.append(f"STORY_PRESERVATION_FAIL: {summary}")
+        except Exception as exc:
+            details["story_preservation_rc"] = 1
+            errors.append(f"STORY_CONTRACT_INVALID: {exc}")
+
     return len(errors) == 0, errors, details
 
 
@@ -407,6 +438,8 @@ def enqueue_packet(
     state_dir: Path = DEFAULT_STATE_DIR,
     no_github: bool = False,
     no_zenodo: bool = False,
+    story_contract: dict[str, Any] | None = None,
+    story_contract_path: str = "",
     replace: bool = False,
 ) -> dict[str, Any]:
     packet = _normalize_packet(raw_packet)
@@ -815,6 +848,8 @@ def enqueue_verified_artifact(
     priority: int = 50,
     no_github: bool = False,
     no_zenodo: bool = False,
+    story_contract: dict[str, Any] | None = None,
+    story_contract_path: str = "",
     replace: bool = False,
     state_dir: Path = DEFAULT_STATE_DIR,
     run_egress_gate: bool = True,
@@ -879,6 +914,8 @@ def enqueue_verified_artifact(
         "source_factory": source_factory,
         "no_github": no_github,
         "no_zenodo": no_zenodo,
+        "story_contract": story_contract,
+        "story_contract_path": story_contract_path,
     }
     return enqueue_packet(
         packet,
