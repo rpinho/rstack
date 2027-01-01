@@ -219,6 +219,9 @@
     "harness/x_route.py",
     "rstack/tools/xurl-policy",
     "rstack/tools/x-route",
+    "rstack/tools/_grok_post.py",
+    "rstack/tools/x-media-gate",
+    "tools/gtm_launch_packet.py",
     "rstack/tools/x-reply-review",
     "harness/lane_registry.py"
    ],
@@ -639,6 +642,7 @@
   "rstack/tools/x-log": "ledger validator: refuses a malformed X log row",
   "rstack/tools/ui-golden": "screenshot test tool",
   "rstack/tools/_grok_ask.py": "response parser",
+  "tools/lede_audit.py": "Standalone draft lint. The refusal vocabulary is a topic classifier. Only explicit --strict requests an exit code for a buried lede.",
   "rstack/tools/event-watch": "mentions refusals in docs only",
   "rstack/tools/job-health": "reports failures; refuses nothing",
   "rstack/tools/tell-session": "message sender: declining to type into a one-key menu is the send failing (nothing sent, exit 2), not a gate on work; its callers log it and retry next run",

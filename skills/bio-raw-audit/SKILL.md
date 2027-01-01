@@ -36,7 +36,7 @@ Create a bounded lane (`rh lane new <lane>`) with:
 Before calling any paper or catalog claim "wrong", "artifact", or "overstated":
 1. **Blue Team (Author's Defense Counsel):** steelman the original claim and try to break your own refutation (check strain differences, annotation versions, tissue specificity, read-depth limits).
 2. **Red Team (Traceable Re-Verifier):** save every decisive count, alignment, and accession as a permanent non-prose JSON/TSV receipt under `results/`.
-3. **Cross-Model Final Arbiter:** run on a different model family under `clean-room` and enforce `rstack/tools/criticism-trace-gate.py`.
+3. **Cross-Model Final Arbiter:** run on a different model family under `clean-room` and enforce `tools/criticism-trace-gate.py`.
 
 ## 4. CRO Economics (Decisive Wet-Lab Scoping)
 

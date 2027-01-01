@@ -62,6 +62,8 @@ def test_a_newer_snapshot_replaces_the_older_and_the_item_is_filed(tmp_path):
 
 
 def test_a_laptop_feed_raises_the_combined_count_keeps_the_split_and_skips_unknown_ids(tmp_path, monkeypatch):
+    # Keep the November snapshot inside the public page's rolling 30-day window.
+    monkeypatch.setattr(mr, "now", lambda: mr.parse_ts("2026-11-22T12:00:00Z"))
     ledger = tmp_path / 'ledger.jsonl'
     astra = 'openai/gpt-6.2-astra'
     rows = [mr.obs('receipt-everyday', 'job-%d' % i, astra, 'review', 'held', '2026-11-20', ['fixture'], 'everyday')

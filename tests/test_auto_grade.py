@@ -65,7 +65,8 @@ def test_without_checks_the_lanes_reviewing_model_grades_and_is_recorded(tmp_pat
     auto_grade.main(['--receipt', str(receipt), '--log', str(log), '--dir', str(work), '--spec', str(spec),
                      '--roles-file', str(roles)])
     row = graded(tmp_path)
-    assert (row['grade'], row['grader'], row['producer']) == ('partial', 'claude-opus-5-5', 'google/gemini-4-argon-low')
+    # Stale routing snapshots resolve retired model IDs to their current successor.
+    assert (row['grade'], row['grader'], row['producer']) == ('partial', 'claude-opus-5-6', 'google/gemini-4-argon-low')
 
 
 def test_a_grader_that_cannot_answer_leaves_the_job_ungraded(tmp_path, monkeypatch):

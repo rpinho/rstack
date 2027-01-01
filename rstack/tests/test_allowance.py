@@ -266,6 +266,8 @@ def test_the_home_walk_skips_privacy_folders_and_stops_on_its_budget(tmp_path, m
     # 12-02 (math): a review launch sat 25+ min in model selection; a stat under ~/Documents blocked on macOS
     # privacy control (TCC). Those folders are never walked, and the walk keeps what it found when time runs out.
     monkeypatch.setattr(allowance.Path, 'home', lambda: tmp_path)
+    monkeypatch.delenv('CODEX_HOME', raising=False)
+    monkeypatch.delenv('CODEX_HOMES', raising=False)
     for d in ('.codex-clean/sessions', 'Documents/old/.codex/sessions', 'dev/deep/agent/sessions'):
         (tmp_path / d).mkdir(parents=True)
     found = set(allowance.homes())

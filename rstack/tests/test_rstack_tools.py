@@ -572,15 +572,17 @@ def test_egress_gate_keeps_its_module_api_for_importers(tmp_path, monkeypatch):
     import importlib.machinery, importlib.util
     d = tmp_path / 'egress'
     d.mkdir()
-    (d / 'patterns.txt').write_text('# comment\nemail\tsomeone@example\\.org\n')
+    (d / 'patterns.txt').write_text('# comment\nfixture\tsomeone@example\\.org\n')
     monkeypatch.setenv('RSTACK_EGRESS_DIR', str(d))
     loader = importlib.machinery.SourceFileLoader('gate_under_import', str(TOOLS / 'egress-gate'))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     mod = importlib.util.module_from_spec(spec)
     loader.exec_module(mod)
     pats = mod.load_patterns()
-    assert [label for label, _ in pats] == ['email']          # file rules only, no built-in shapes
-    assert mod.hits_in('write to someone@example.org', pats) == [('email', 'someone@example.org')]
+    assert [label for label, _ in pats] == ['fixture']          # file rules only, no built-in shapes
+    assert mod.hits_in('write to someone@example.org', pats) == [('fixture', 'someone@example.org')]
+    # The built-in email label additionally filters reserved example domains.
+    assert mod.hits_in('write to someone@example.org', [('email', pats[0][1])]) == []
     assert mod.PATTERNS == d / 'patterns.txt'
     (d / 'agent-files.gitignore').write_text('# x\nCLAUDE.md\n.claude/\n')
     assert mod.load_agent_files() == ['claude.md', '.claude/']

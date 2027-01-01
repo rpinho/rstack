@@ -20,7 +20,7 @@ Every `skills/<name>-factory/` implements the same 6 stages:
    └─ Primary data, bookmarks, archives, registries, or release-queue items
 2. Domain Line
    └─ Deterministic scanners, solvers, verifiers, or renderers (code > prose)
-3. Ground-Truth Precision/Recall Calibration (`gold_set.json` + `scripts/eval_factory.py`)
+3. Ground-Truth Precision/Recall Calibration (`gold_set.json` + `skills/<domain>-factory/scripts/eval_factory.py`)
    └─ Scored via `factory_core.eval_precision_recall()` on real past hits + clean controls
 4. Universal QA Gate (`factory_core.qa_gate()`)
    └─ Cross-lab blind referee (2+ independent labs `ACCEPT`) + `egress-gate` + `editorial_review_gate.py`
@@ -70,7 +70,7 @@ Populate `positives` and `negatives` from **actual historical cases**:
 - Keep `positives` and `negatives` strictly disjoint (enforced by `factory_core.eval_precision_recall()`).
 - Keep every record **100% egress-clean** (no absolute local home or external volume paths, no private names or credentials).
 
-### Step 3: Wire Deterministic Rules in `scripts/eval_factory.py`
+### Step 3: Wire Deterministic Rules in `skills/<domain>-factory/scripts/eval_factory.py`
 
 Implement `predict_positive(item: dict) -> tuple[bool, list[str]]` using the real deterministic checks from your domain tools (never hardcode IDs!). Return both the boolean decision and human-readable trigger reasons so every False Positive and False Negative is immediately diagnosable.
 
