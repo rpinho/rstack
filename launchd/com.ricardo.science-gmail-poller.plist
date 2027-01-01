@@ -12,7 +12,6 @@
         <string>python3</string>
         <string>__REPO_ROOT__/tools/science_gmail_poller.py</string>
         <string>--once</string>
-        <string>--use-decision-api</string>
     </array>
     <key>EnvironmentVariables</key>
     <dict>

@@ -16,6 +16,8 @@ Connects the entire @rpinho_sci launch lifecycle in one code-gated pipeline:
      - Updates rpinho_sci_published_ledger.json and marks backlog_ranker.py published
      - Outputs the exact human-speed Reply-Guy schedule governed by xurl-sci
 """
+from __future__ import annotations
+
 import argparse
 import datetime as dt
 import json
