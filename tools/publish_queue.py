@@ -764,6 +764,55 @@ def reject_packet(
     return {"ok": True, "id": packet_id, "status": "REJECTED", "rejected_at": ts}
 
 
+def compute_shipped_throughput_24h(
+    queue: dict[str, Any],
+    ledger_path: Path | None,
+    now: dt.datetime,
+) -> dict[str, Any]:
+    """Count actual shipped output in the last 24h (published queue packets + X ledger posts/replies)."""
+    cutoff = now - dt.timedelta(hours=24)
+    packets_24h = 0
+    for pkt in queue.get("packets", []):
+        if isinstance(pkt, dict) and str(pkt.get("status") or "").upper() == "PUBLISHED":
+            ts = parse_iso_utc(pkt.get("published_at"))
+            if ts is not None and ts >= cutoff:
+                packets_24h += 1
+
+    x_roots_24h = 0
+    x_replies_24h = 0
+    if ledger_path and ledger_path.exists():
+        try:
+            ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+            seen: set[str] = set()
+            for bucket in ("posts", "tweets"):
+                for item in ledger.get(bucket, []) if isinstance(ledger.get(bucket), list) else []:
+                    if not isinstance(item, dict):
+                        continue
+                    tid = str(item.get("id") or item.get("tweet_id") or "")
+                    if tid and tid in seen:
+                        continue
+                    ts = parse_iso_utc(
+                        item.get("posted_at_utc") or item.get("created_at") or item.get("timestamp")
+                    )
+                    if ts is not None and ts >= cutoff:
+                        if tid:
+                            seen.add(tid)
+                        if str(item.get("type") or "").lower() == "reply" or item.get("in_reply_to"):
+                            x_replies_24h += 1
+                        else:
+                            x_roots_24h += 1
+        except (OSError, ValueError):
+            pass
+
+    return {
+        "window_hours": 24,
+        "published_packets": packets_24h,
+        "x_roots": x_roots_24h,
+        "x_replies": x_replies_24h,
+        "total_shipped": packets_24h + x_roots_24h + x_replies_24h,
+    }
+
+
 def get_status(
     *,
     state_dir: Path = DEFAULT_STATE_DIR,
@@ -790,9 +839,12 @@ def get_status(
             if st in counts:
                 counts[st] += 1
 
+    shipped_24h = compute_shipped_throughput_24h(queue, ledger_path, current)
+
     return {
         "mode": "AUTO-PUBLISH" if queue.get("auto_publish") else "HUMAN-IN-THE-LOOP",
         "auto_publish": bool(queue.get("auto_publish", False)),
+        "shipped_24h": shipped_24h,
         "cadence_hours": cadence_hours,
         "hold": queue.get("hold"),
         "last_published_at": iso_utc(last_pub) if last_pub else None,
@@ -941,12 +993,18 @@ def _format_duration(seconds: int) -> str:
 def _print_status_human(st: dict[str, Any]) -> None:
     hold = st.get("hold")
     hold_str = f"HELD ({hold.get('reason')})" if isinstance(hold, dict) else "NONE"
+    s24 = st.get("shipped_24h") or {}
+    counts = st["counts"]
     print(f"Publish Queue Status ({st['mode']})")
+    print(
+        f"  Shipped Throughput (24h): {s24.get('published_packets', 0)} published packets | "
+        f"{s24.get('x_roots', 0)} X roots | {s24.get('x_replies', 0)} X replies  "
+        f"[WIP: READY={counts['READY']}, HELD={counts['HELD']}]"
+    )
     print(f"  Cadence:         {st['cadence_hours']}h")
     print(f"  Hold:            {hold_str}")
     print(f"  Last published:  {st['last_published_at'] or 'never'}")
     print(f"  Next 3h slot:    {st['next_slot_at']} ({_format_duration(st['seconds_until_next_slot'])})")
-    counts = st["counts"]
     print(
         f"  Counts:          READY={counts['READY']}  PENDING_APPROVAL={counts['PENDING_APPROVAL']}  "
         f"PUBLISHED={counts['PUBLISHED']}  HELD={counts['HELD']}  REJECTED={counts['REJECTED']}"
