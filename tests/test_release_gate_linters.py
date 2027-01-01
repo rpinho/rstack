@@ -20,6 +20,7 @@ TOOLS_DIR = REPO_ROOT / "tools"
 sys.path.insert(0, str(TOOLS_DIR))
 
 import editorial_lint  # noqa: E402
+import launch_postflight_gate  # noqa: E402
 import visual_lint  # noqa: E402
 import zernio_publish  # noqa: E402
 
@@ -624,3 +625,164 @@ class TestVisualLint:
         rules = {f["rule"] for f in res_bad.failures}
         assert "VIDEO_AUDIO" in rules
         assert "VIDEO_FRAME0_LIVE" in rules
+
+
+# ===========================================================================
+# 3. launch_postflight_gate.py tests
+# ===========================================================================
+
+
+class TestLaunchPostflightGate:
+    @staticmethod
+    def _soccer_bench_base_posts() -> list[dict]:
+        """Reproduces the initial SOCCER-BENCH launch state before Reply 2 added links."""
+        return [
+            {
+                "tweet_id": "2138705095722209591",
+                "type": "root",
+                "in_reply_to": None,
+                "topic": "ricardo-bench-launch-post1",
+            },
+            {
+                "tweet_id": "2138796656908738836",
+                "type": "launch_root",
+                "in_reply_to": None,
+                "topic": "soccer-bench-v1",
+                "text": "We pitted 16 AI models in 5v5 3D physics soccer.",
+            },
+            {
+                "tweet_id": "2138796670087311649",
+                "type": "launch_reply_1",
+                "in_reply_to": "2138796656908738836",
+                "topic": "soccer-bench-v1",
+                "text": "Full leaderboard table attached.",
+            },
+            {
+                "tweet_id": "2138796690169602519",
+                "type": "own_thread_crosslink",
+                "in_reply_to": "2138796670087311649",
+                "topic": "soccer-bench-to-ricardo-bench-backward",
+            },
+            {
+                "tweet_id": "2138796704480501809",
+                "type": "own_thread_crosslink",
+                "in_reply_to": "2138705095722209591",
+                "topic": "ricardo-bench-to-soccer-bench-forward",
+            },
+        ]
+
+    def test_launch_postflight_blocks_missing_github_and_zenodo(self, tmp_path: Path):
+        ledger = tmp_path / "ledger.json"
+        ledger.write_text(json.dumps({"posts": self._soccer_bench_base_posts()}), encoding="utf-8")
+
+        ok, failures = launch_postflight_gate.check_launch(
+            ledger,
+            "2138796656908738836",
+            prior_same_topic_id="2138705095722209591",
+        )
+        assert not ok
+        assert any("MISSING_GITHUB_LINK" in f for f in failures)
+        assert any("MISSING_ZENODO_DOI" in f for f in failures)
+
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(TOOLS_DIR / "launch_postflight_gate.py"),
+                "2138796656908738836",
+                "--ledger",
+                str(ledger),
+                "--prior-same-topic-id",
+                "2138705095722209591",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc.returncode == 1
+        assert "MISSING_GITHUB_LINK" in proc.stdout
+        assert "MISSING_ZENODO_DOI" in proc.stdout
+
+    def test_launch_postflight_passes_with_github_and_zenodo_in_reply(self, tmp_path: Path):
+        posts = self._soccer_bench_base_posts() + [
+            {
+                "tweet_id": "2138803459235152183",
+                "kind": "own_thread_reply",
+                "in_reply_to": "2138796670087311649",
+                "topic": "soccer_bench_v1_github_zenodo_links",
+                "text": (
+                    "Full 3D physics engine, all 16 AI controllers, 224 match logs, and tests:\n\n"
+                    "Code: https://github.com/rpinho/physics/tree/main/soccer_bench\n"
+                    "Zenodo archive: https://doi.org/10.5281/zenodo.25855450"
+                ),
+            }
+        ]
+        ledger = tmp_path / "ledger.json"
+        ledger.write_text(json.dumps({"posts": posts}), encoding="utf-8")
+
+        ok, failures = launch_postflight_gate.check_launch(
+            ledger,
+            "2138796656908738836",
+            prior_same_topic_id="2138705095722209591",
+        )
+        assert ok, f"Expected PASS, got failures: {failures}"
+        assert failures == []
+
+    def test_launch_postflight_draft_preflight_mode(self, tmp_path: Path):
+        bad_draft = tmp_path / "draft_missing.md"
+        bad_draft.write_text(
+            "Post 1: We pitted 16 AI models in 5v5 3D soccer.\nReply 1: Leaderboard attached.\n",
+            encoding="utf-8",
+        )
+        proc_fail = subprocess.run(
+            [
+                sys.executable,
+                str(TOOLS_DIR / "launch_postflight_gate.py"),
+                "--draft-text",
+                str(bad_draft),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_fail.returncode == 1
+        assert "MISSING_GITHUB_LINK" in proc_fail.stdout
+        assert "MISSING_ZENODO_DOI" in proc_fail.stdout
+
+        good_draft = tmp_path / "draft_complete.md"
+        good_draft.write_text(
+            "Post 1: We pitted 16 AI models in 5v5 3D soccer.\n"
+            "Reply 2: Code https://github.com/rpinho/physics/tree/main/soccer_bench "
+            "and archive https://zenodo.org/records/25855450\n",
+            encoding="utf-8",
+        )
+        proc_ok = subprocess.run(
+            [
+                sys.executable,
+                str(TOOLS_DIR / "launch_postflight_gate.py"),
+                "--draft-text",
+                str(good_draft),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_ok.returncode == 0, proc_ok.stdout + proc_ok.stderr
+
+    def test_launch_postflight_allows_explicit_opt_out(self, tmp_path: Path):
+        ledger = tmp_path / "ledger.json"
+        ledger.write_text(json.dumps({"posts": self._soccer_bench_base_posts()}), encoding="utf-8")
+
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(TOOLS_DIR / "launch_postflight_gate.py"),
+                "2138796656908738836",
+                "--ledger",
+                str(ledger),
+                "--prior-same-topic-id",
+                "2138705095722209591",
+                "--no-github",
+                "--no-zenodo",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert "PASS launch_postflight" in proc.stdout
