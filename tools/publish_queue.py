@@ -348,8 +348,11 @@ def run_packet_gates(
 
     # 1. editorial_lint.py on post1_text (--mode post1)
     if EDITORIAL_LINT_SCRIPT.is_file():
+        # Only enqueue may request a decision, once all packet gates pass.
+        lint_env = {**os.environ, "RSTACK_USE_DECISION_API": "0"}
         proc = subprocess.run(
             [sys.executable, str(EDITORIAL_LINT_SCRIPT), "--mode", "post1", "--json", "--text", packet["post1_text"]],
+            env=lint_env,
             capture_output=True,
             text=True,
             timeout=30,
@@ -363,6 +366,7 @@ def run_packet_gates(
         if packet.get("reply1_text"):
             proc_rep = subprocess.run(
                 [sys.executable, str(EDITORIAL_LINT_SCRIPT), "--mode", "reply", "--json", "--text", packet["reply1_text"]],
+                env=lint_env,
                 capture_output=True,
                 text=True,
                 timeout=30,
@@ -447,6 +451,20 @@ def run_packet_gates(
     return len(errors) == 0, errors, details
 
 
+def _peer_outreach_advisory(packet: dict[str, Any]) -> dict[str, Any]:
+    if __package__:
+        from . import decision_client
+    else:
+        import decision_client
+
+    draft = "\n\n".join(filter(None, (packet["post1_text"], packet["reply1_text"])))
+    result = decision_client.safe_triage(draft, context="Pre-publish peer outreach")
+    if not result["available"]:
+        return result
+    probability = result["answers"]["needs_peer_outreach"]["noul"]
+    return {"available": True, "probability": probability, "recommended": probability >= 0.5}
+
+
 def enqueue_packet(
     raw_packet: dict[str, Any],
     *,
@@ -457,6 +475,7 @@ def enqueue_packet(
     story_contract: dict[str, Any] | None = None,
     story_contract_path: str = "",
     replace: bool = False,
+    use_decision_api: bool = False,
 ) -> dict[str, Any]:
     packet = _normalize_packet(raw_packet)
     packet["status"] = "READY"
@@ -481,6 +500,9 @@ def enqueue_packet(
         "checked_at": iso_utc(),
         **gate_details,
     }
+
+    if packet["peer_outreach"] is None and (use_decision_api or os.getenv("RSTACK_USE_DECISION_API") == "1"):
+        packet["peer_outreach_advisory"] = _peer_outreach_advisory(packet)
 
     with QueueLock(state_dir):
         queue = load_queue(state_dir)
@@ -510,13 +532,17 @@ def enqueue_packet(
         save_queue(state_dir, queue)
         sync_signals_file(state_dir, queue)
 
-    return {
+    result = {
         "ok": True,
         "id": packet["id"],
         "status": packet["status"],
         "priority": packet["priority"],
         "gate_details": gate_details,
     }
+    if "peer_outreach_advisory" in packet:
+        result["peer_outreach_advisory"] = packet["peer_outreach_advisory"]
+        result["peer_outreach_warning"] = PEER_OUTREACH_WARNING
+    return result
 
 
 def preempt_packet(
@@ -896,6 +922,7 @@ def get_status(
                 "github_url": p.get("github_url"),
                 "zenodo_doi": p.get("zenodo_doi"),
                 "peer_outreach": p.get("peer_outreach"),
+                **({"peer_outreach_advisory": p["peer_outreach_advisory"]} if "peer_outreach_advisory" in p else {}),
                 "created_at": p.get("created_at"),
             }
             for idx, p in enumerate(ready)
@@ -1093,6 +1120,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_enq.add_argument("--no-github", action="store_true", help="Allow packet without github_url")
     p_enq.add_argument("--no-zenodo", action="store_true", help="Allow packet without zenodo_doi")
     p_enq.add_argument("--require-peer-outreach-check", action="store_true", help="Reject packets without a peer outreach decision")
+    p_enq.add_argument("--use-decision-api", action="store_true",
+                       help="Send unchecked draft text for optional peer outreach advice")
     outreach = p_enq.add_mutually_exclusive_group()
     outreach.add_argument("--peer-outreach-contacted", metavar="NAMES", help="Comma-separated names of peers contacted")
     outreach.add_argument("--peer-outreach-skip-reason", metavar="REASON", help="Why peer outreach is unnecessary")
@@ -1164,6 +1193,7 @@ def main(argv: list[str] | None = None) -> int:
             no_github=args.no_github,
             no_zenodo=args.no_zenodo,
             require_peer_outreach_check=args.require_peer_outreach_check,
+            use_decision_api=args.use_decision_api,
             replace=args.replace,
         )
         if args.as_json:
@@ -1171,6 +1201,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             if res["ok"]:
                 print(f"ENQUEUED: {res['id']} (priority={res['priority']}, status={res['status']})")
+                if "peer_outreach_advisory" in res:
+                    print(res["peer_outreach_warning"], file=sys.stderr)
+                    print("Peer outreach advisory:", json.dumps(res["peer_outreach_advisory"]))
             else:
                 for e in res.get("errors", []):
                     print(f"REJECTED: {e}", file=sys.stderr)

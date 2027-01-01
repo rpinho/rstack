@@ -26,9 +26,15 @@ class DecisionError(Exception):
     """Safe to display. Never include credentials, input or raw HTTP errors."""
 
 
+class _Unavailable(DecisionError):
+    def __init__(self, reason, message):
+        super().__init__(message)
+        self.reason = reason
+
+
 def _gemini_key():
-    key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
-    if key or sys.platform != "darwin":
+    key = os.getenv("GEMINI_API_KEY", "").strip() or os.getenv("GOOGLE_API_KEY", "").strip()
+    if key or sys.platform != "darwin" or os.getenv("RSTACK_DECISION_KEYCHAIN") == "0":
         return key
     try:
         result = subprocess.run(
@@ -44,6 +50,32 @@ def _gemini_key():
         return value.decode().strip()
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
+
+
+def _credentials(provider):
+    if os.getenv("RSTACK_DECISION_API") == "0":
+        raise _Unavailable("disabled", "Decision API disabled.")
+    if provider not in ("auto", "gemini", "openai"):
+        raise _Unavailable("unsupported_provider", "Unsupported decision provider.")
+    if provider in ("auto", "gemini"):
+        key = _gemini_key()
+        if key:
+            return "gemini", key
+        if provider == "gemini":
+            raise _Unavailable("no_api_key", "Set GEMINI_API_KEY, GOOGLE_API_KEY or the gemini-api Keychain entry.")
+    key = os.getenv("OPENAI_API_KEY", "").strip()
+    if key:
+        return "openai", key
+    raise _Unavailable("no_api_key", "Set OPENAI_API_KEY or configure Gemini.")
+
+
+def is_available(provider="auto") -> tuple[bool, str]:
+    """Return (True, provider) or (False, skip reason) without making an API call."""
+    try:
+        selected, _ = _credentials(provider)
+        return True, selected
+    except _Unavailable as exc:
+        return False, exc.reason
 
 
 def _post(host, path, headers, payload, timeout):
@@ -158,13 +190,15 @@ def decide(input_text_or_parts, questions, *, model=GEMINI_MODEL, provider="gemi
     "instructions": "Is this a greeting?"}})["answers"]["greeting"]["noul"]
     returns P(yes). OpenAI predicate confidence is max(P(yes), P(no)).
     """
-    if provider not in ("gemini", "openai"):
-        raise DecisionError("Unsupported decision provider.")
+    provider, key = _credentials(provider)
     google = provider == "gemini"
     if not google and model == GEMINI_MODEL:
         model = OPENAI_MODEL
     if model != (GEMINI_MODEL if google else OPENAI_MODEL):
         raise DecisionError("Unsupported decision model for provider.")
+    # Defer reading media until a provider is selected and credentials exist.
+    if callable(input_text_or_parts):
+        input_text_or_parts = input_text_or_parts(provider)
     if not isinstance(input_text_or_parts, (str, list)) or not input_text_or_parts:
         raise DecisionError("Supply input text or content blocks.")
     if not isinstance(questions, dict) or not 1 <= len(questions) <= (1000 if google else 400):
@@ -181,16 +215,10 @@ def decide(input_text_or_parts, questions, *, model=GEMINI_MODEL, provider="gemi
     if google:
         host, path = "generativelanguage.googleapis.com", "/v1beta/decisions"
         payload = {"model": model, "input": input_text_or_parts, "questions": questions}
-        key = _gemini_key()
-        if not key:
-            raise DecisionError("Set GEMINI_API_KEY, GOOGLE_API_KEY or the gemini-api Keychain entry.")
         headers = {"x-goog-api-key": key}
     else:
         host, path = "api.openai.com", "/v1/decisions"
         payload = _openai_request(input_text_or_parts, questions)
-        key = os.environ.get("OPENAI_API_KEY")
-        if not key:
-            raise DecisionError("Set OPENAI_API_KEY.")
         headers = {"Authorization": f"Bearer {key}"}
 
     start = time.monotonic()
@@ -250,10 +278,37 @@ def classify_author_reply(subject, body, sender="", *, provider="gemini"):
                   _REPLY, provider=provider)
 
 
-def triage_launch_or_dm(text, *, context="", provider="gemini"):
+def triage_launch_or_dm(text, *, context="", provider="gemini", timeout=20):
     """Evaluate a draft or inbound message without publishing or replying."""
     return decide(json.dumps({"context": context, "text": text}, ensure_ascii=False),
-                  _TRIAGE, provider=provider)
+                  _TRIAGE, provider=provider, timeout=timeout)
+
+
+def _optional_call(operation, *args, **kwargs):
+    """Keep optional calls fail-open. Never forward exception text to callers."""
+    try:
+        result = operation(*args, **kwargs)
+        if result["usage"]["total_output_tokens"] != 0:
+            return {"available": False, "skipped_reason": "unexpected_output_tokens"}
+        return {"available": True, **result}
+    except _Unavailable as exc:
+        return {"available": False, "skipped_reason": exc.reason}
+    except (DecisionError, OSError, http.client.HTTPException, subprocess.SubprocessError,
+            ValueError, TypeError, KeyError, RuntimeError, OverflowError):
+        return {"available": False, "skipped_reason": "decision_error"}
+
+
+def try_decide(input_text_or_parts, questions, *, provider="auto", timeout=5):
+    """Like decide, with automatic selection and a nonfatal skip on failure.
+
+    Input may also be a function of the selected provider returning native parts.
+    """
+    return _optional_call(decide, input_text_or_parts, questions, provider=provider, timeout=timeout)
+
+
+def safe_triage(text, *, context="", provider="auto", timeout=5):
+    """Return the typed triage answers or an explicit skip, without retrying."""
+    return _optional_call(triage_launch_or_dm, text, context=context, provider=provider, timeout=timeout)
 
 
 def main(argv=None):

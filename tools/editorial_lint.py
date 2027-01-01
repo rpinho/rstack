@@ -51,6 +51,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -577,36 +578,52 @@ def lint_files(
     mode: str = "general",
     allow_question: bool = False,
     allow_long_caption: bool = False,
+    drafts: list[tuple[str, str]] | None = None,
 ) -> tuple[list[Violation], int]:
     all_violations: list[Violation] = []
     for raw_path in paths:
         if raw_path == "-":
-            text = sys.stdin.read()
-            all_violations.extend(
-                lint_text(
-                    text,
-                    mode=mode,
-                    source="<stdin>",
-                    allow_question=allow_question,
-                    allow_long_caption=allow_long_caption,
-                )
-            )
+            source, text = "<stdin>", sys.stdin.read()
         else:
             p = Path(raw_path)
             if not p.is_file():
                 print(f"ERROR: file not found: {raw_path}", file=sys.stderr)
                 return all_violations, 2
-            text = p.read_text(encoding="utf-8", errors="replace")
-            all_violations.extend(
-                lint_text(
-                    text,
-                    mode=mode,
-                    source=str(p),
-                    allow_question=allow_question,
-                    allow_long_caption=allow_long_caption,
-                )
-            )
+            source, text = str(p), p.read_text(encoding="utf-8", errors="replace")
+        all_violations.extend(lint_text(
+            text, mode=mode, source=source, allow_question=allow_question,
+            allow_long_caption=allow_long_caption,
+        ))
+        if drafts is not None:
+            drafts.append((source, text))
     return all_violations, (1 if all_violations else 0)
+
+
+def _decision_review(source: str, text: str, mode: str) -> dict:
+    if __package__:
+        from . import decision_client
+    else:
+        import decision_client
+
+    result = decision_client.safe_triage(text, context=mode)
+    if not result["available"]:
+        reason = result["skipped_reason"]
+        print(f"{source}: decision_api: skipped ({'no key' if reason == 'no_api_key' else reason})",
+              file=sys.stderr)
+        return {"source": source, **result}
+
+    answers = result["answers"]
+    slop = answers["has_ai_slop"]["noul"]
+    clarity = answers["is_eli5_clear"]["noul"]
+    warnings = {}
+    if slop >= 0.80:
+        warnings["DECISION_API_SLOP"] = slop
+    if clarity <= 0.25:
+        warnings["DECISION_API_ELI5_LOW"] = clarity
+    for rule, probability in warnings.items():
+        print(f"{source}: WARNING [{rule}] probability={probability}", file=sys.stderr)
+    return {"source": source, "available": True, "has_ai_slop": slop,
+            "is_eli5_clear": clarity, "warnings": warnings}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -645,7 +662,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         dest="as_json",
         help="Emit machine-readable JSON output.",
     )
+    parser.add_argument(
+        "--use-decision-api", action="store_true",
+        default=os.getenv("RSTACK_USE_DECISION_API") == "1",
+        help="Send passing drafts for optional clarity and filler warnings.",
+    )
     args = parser.parse_args(argv)
+    drafts = [] if args.use_decision_api else None
 
     if args.text is not None:
         violations = lint_text(
@@ -656,9 +679,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             allow_long_caption=args.allow_long_caption,
         )
         exit_code = 1 if violations else 0
+        if drafts is not None:
+            drafts.append(("<text>", args.text))
     elif args.files:
         violations, exit_code = lint_files(
             args.files,
+            drafts=drafts,
             mode=args.mode,
             allow_question=args.allow_question,
             allow_long_caption=args.allow_long_caption,
@@ -667,6 +693,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help(sys.stderr)
         return 2
 
+    reviews = []
+    if exit_code == 0 and drafts:
+        reviews = [_decision_review(source, text, args.mode) for source, text in drafts]
+
     if args.as_json:
         payload = {
             "status": "PASS" if exit_code == 0 else "FAIL",
@@ -674,6 +704,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             "violation_count": len(violations),
             "violations": [asdict(v) for v in violations],
         }
+        if reviews:
+            payload["decision_api"] = reviews
         print(json.dumps(payload, indent=2))
     else:
         if exit_code == 0:

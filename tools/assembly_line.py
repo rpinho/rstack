@@ -14,6 +14,8 @@ Stages:
 Zero external dependencies (Python 3 stdlib only).
 """
 
+from __future__ import annotations
+
 import argparse
 import datetime as dt
 import json
@@ -540,6 +542,9 @@ def _print_summary(manifest: dict[str, Any]) -> None:
         f"(runner={s1['ideas_runner_source']}) | top5="
         + ", ".join(f"{x['id']}({x['weighted_score']})" for x in s1["top5"])
     )
+    for idea in s1["top5"]:
+        if "decision_prescreen" in idea:
+            print(f"    {idea['id']} prescreen: {json.dumps(idea['decision_prescreen'])}")
     print(
         f"  Stage 2 [story]: {s2['ready_count']} ready ({s2['complete_bundle_count']} complete bundles) "
         f"| dex_gaps={len(s2['dex_unsubmitted_ready'])} | audit={s2['audit_file']}"
@@ -574,6 +579,8 @@ def main() -> int:
     mode.add_argument("--run", action="store_true", help="Run all 3 stages, persist latest.json, log on change")
     mode.add_argument("--status", action="store_true", help="Show live status (read-only, no state mutation)")
     ap.add_argument("--json", action="store_true", help="Emit full JSON manifest to stdout")
+    ap.add_argument("--use-decision-prescreen", action="store_true",
+                    help="Send the top five idea titles and hooks for optional audit prioritization")
     ap.add_argument(
         "--approved",
         action="store_true",
@@ -605,6 +612,14 @@ def main() -> int:
 
     roots = _load_ledger_roots()
     stage1 = run_stage1_ideas(roots, run_refresh=do_run)
+    if args.use_decision_prescreen:
+        if __package__:
+            from .factory_decision_prescreen import prescreen_candidate
+        else:
+            from factory_decision_prescreen import prescreen_candidate
+
+        for idea in stage1["top5"]:
+            idea["decision_prescreen"] = prescreen_candidate(idea["title"], idea["hook"])
     stage2, backlog = run_stage2_story(persist_scores=do_run)
     stage3 = run_stage3_publish(
         roots,
