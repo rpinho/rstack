@@ -39,12 +39,14 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
                     "genre": "Health & Medicine",
                     "status": "READY",
                     "ready_to_publish": "YES",
-                    "tam": 84,
-                    "x_tam": 84,
-                    "x_debate": 80,
-                    "qt_magnet": 80,
-                    "visual_05s": 80,
-                    "prestige": 85,
+                    "conclusion_reversal": True,
+                    "author_gate_override": True,
+                    "tam": 90,
+                    "x_tam": 90,
+                    "x_debate": 88,
+                    "qt_magnet": 88,
+                    "visual_05s": 82,
+                    "prestige": 88,
                 },
                 {
                     "id": "ai-bench-next",
@@ -184,6 +186,7 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
                 fetcher=failing_vx,
                 zernio_fetcher=failing_zernio,
                 sync_rstate_enabled=False,
+                min_ready_score=0.0,
                 now=datetime(2027, 1, 2, 14, 15, tzinfo=timezone.utc),
             )
             self.assertEqual(snap["live_refresh"]["vxtwitter_ok"], 0)
@@ -225,6 +228,86 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
             self.assertEqual(active, 2)
             # 1h-old physics bookmark (~0.98 weight) must strongly outweigh 72h-old space bookmark (0.25 weight)
             self.assertGreater(heat["physics"], heat["space"] * 3.0)
+
+    def test_min_ready_floor_and_top3_auto_enqueue_invariant(self):
+        with tempfile.TemporaryDirectory() as td:
+            state_dir = Path(td)
+            backlog = {
+                "updated_at": "2027-01-02T00:00:00Z",
+                "items": [
+                    {
+                        "id": "unpackaged-top-flagship",
+                        "title": "Previously Unreported Black-Hole Galaxy Flare Across 10,000 Stars",
+                        "genre": "Astronomy & Space",
+                        "status": "READY",
+                        "ready_to_publish": "NO",
+                        "novelty_discovery": True,
+                        "whats_missing": "9:16 video + X thread draft + Zenodo DOI",
+                        "tam": 92, "x_tam": 92, "x_debate": 90, "qt_magnet": 90,
+                        "visual_05s": 90, "visual_cinema": 92, "prestige": 92, "text_heavy": 0, "sfw_clean": 1,
+                    },
+                    {
+                        "id": "held-embargo-item",
+                        "title": "MH370 Sonar Gap 100M-Sample Posterior Synthesis",
+                        "genre": "MH370",
+                        "status": "SOCIAL_EMBARGO",
+                        "social_hold": True,
+                        "ready_to_publish": "NO",
+                        "tam": 90, "x_tam": 90, "x_debate": 90, "qt_magnet": 90,
+                        "visual_05s": 90, "visual_cinema": 92, "prestige": 92, "text_heavy": 0, "sfw_clean": 1,
+                    },
+                    {
+                        "id": "ready-sub-floor-filler",
+                        "title": "Routine Single-Note Calibration Check",
+                        "genre": "Science",
+                        "status": "READY_TO_PUBLISH",
+                        "ready_to_publish": "YES",
+                        "tam": 55, "x_tam": 55, "x_debate": 52, "qt_magnet": 50,
+                        "visual_05s": 50, "visual_cinema": 45, "prestige": 65, "text_heavy": 1, "sfw_clean": 1,
+                    },
+                ],
+            }
+            (state_dir / "publish_backlog.json").write_text(json.dumps(backlog), encoding="utf-8")
+            (state_dir / "rpinho_sci_published_ledger.json").write_text(
+                json.dumps({"account": "@rpinho_sci", "tweets": [], "posts": []}),
+                encoding="utf-8",
+            )
+
+            snap = daemon.run_cycle(
+                state_dir=state_dir,
+                bookmarks_dir=None,
+                skip_network=True,
+                sync_rstate_enabled=False,
+                now=datetime(2027, 1, 2, 15, 0, tzinfo=timezone.utc),
+            )
+            # Sub-65 filler must NOT appear in top5.x_ready, must be in below_floor.x_ready
+            self.assertEqual(snap["top5"]["x_ready"], [])
+            self.assertEqual([r["id"] for r in snap["below_floor"]["x_ready"]], ["ready-sub-floor-filler"])
+
+            # Unpackaged Top-3 flagship must be auto-enqueued; social_hold item must NOT be enqueued
+            q_path = state_dir / "publish_packet_queue.json"
+            self.assertTrue(q_path.exists())
+            q_doc = json.loads(q_path.read_text(encoding="utf-8"))
+            enqueued_ids = [r["id"] for r in q_doc["items"]]
+            self.assertIn("unpackaged-top-flagship", enqueued_ids)
+            self.assertNotIn("held-embargo-item", enqueued_ids)
+            self.assertNotIn("ready-sub-floor-filler", enqueued_ids)
+            entry = next(r for r in q_doc["items"] if r["id"] == "unpackaged-top-flagship")
+            self.assertEqual(entry["status"], "pending")
+            self.assertIn("video", entry["missing_artifacts"])
+            self.assertIn("zenodo_doi", entry["missing_artifacts"])
+
+            # Re-running cycle must NOT duplicate already in-flight pending item
+            snap2 = daemon.run_cycle(
+                state_dir=state_dir,
+                bookmarks_dir=None,
+                skip_network=True,
+                sync_rstate_enabled=False,
+                now=datetime(2027, 1, 2, 16, 0, tzinfo=timezone.utc),
+            )
+            self.assertEqual(snap2["packet_queue_enqueued"], [])
+            q_doc2 = json.loads(q_path.read_text(encoding="utf-8"))
+            self.assertEqual(len(q_doc2["items"]), 1)
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@ LEDGER_PATH = str(STATE / "rpinho_sci_published_ledger.json")
 TREND_HEAT_PATH = str(STATE / "trend_heat.json")
 MD_OUT = str(STATE / "PUBLISH_BACKLOG.md")
 READY_STATUSES = {"READY", "READY_TO_LAUNCH", "READY_TO_PUBLISH", "CARDS_READY", "SCHEDULED"}
+MIN_READY_SCORE = 65.0
 TREND_MAX_BOOST = 4.0
 MMR_STREAK_DECAY = 0.82
 MMR_WINDOW_DECAY = 0.92
@@ -610,13 +611,65 @@ def compute_x_score(it, priors=None, model=None, recent_genres=None, trend_heat=
     return round(max(0.0, min(100.0, pred)), 1)
 
 
+def is_dry_statistical_audit(it):
+    """Identify dry null / subthreshold / calibration / statistical audits that lack visual cinema.
+
+    Distinct from visual discoveries (black-hole flares, rogue waves, Kilauea, supertask GR
+    simulations, GOAT 3D sports, or high-TAM 'Are We Alone?' mega-syntheses).
+    """
+    if it.get("visual_discovery") is True:
+        return False
+    hay = " ".join(
+        str(it.get(k) or "") for k in ("id", "title", "genre", "category", "notes")
+    ).lower().replace("-", " ").replace("_", " ")
+    # Explicit dry-audit / subthreshold / calibration / resweep / glitch / null-pilot cues
+    if re.search(
+        r"\b(sub ?threshold|marginal triggers?|glitch morphology|calibration study|"
+        r"retroactive\b.*\bresweep|baseline randomization|xml injection|"
+        r"coadd failure|pilot tno\b.*\b0 new|coincident trigger|trigger\b.*\baudit|"
+        r"null audit|statistical audit|open strain sub ?threshold)\b",
+        hay,
+    ):
+        return True
+    # Text-heavy generic audits without visual/discovery/dramatic-story hooks
+    if int(it.get("text_heavy") or 0) == 1 and re.search(r"\baudit\b|\bresweep\b|\bcalibration\b", hay):
+        if not re.search(
+            r"\b(are we alone|alien|dyson|black hole|supertask|paradox|rogue wave|"
+            r"volcano|kilauea|hurricane|lightning|sinkhole|shipwreck|sonar|goat|"
+            r"3d biomechanics|eclipse|supergiant|mid ir flare|bermuda triangle)\b",
+            hay,
+        ):
+            return True
+    return False
+
+
+def is_visual_discovery_story(it):
+    """Identify genuine visual-discovery, dramatic-story, or GOAT-sports items for IG Reels & TikTok."""
+    if is_dry_statistical_audit(it):
+        return False
+    if it.get("novelty_discovery") or it.get("visual_discovery"):
+        return True
+    hay = " ".join(
+        str(it.get(k) or "") for k in ("id", "title", "genre", "category", "notes")
+    ).lower().replace("-", " ").replace("_", " ")
+    return re.search(
+        r"\b(black hole|mid ir flare|supertask|paradox|are we alone|dyson sphere|exoplanet|"
+        r"rogue wave|kilauea|volcano|eruption|hurricane|lightning|sinkhole|blue holes?|"
+        r"shipwreck|bathymetry|sonar|goat bench|3d biomechanics|supergiant|eclipse)\b",
+        hay,
+    ) is not None
+
+
 def _motion_story_bonus(it):
     """Bonus for <=30s visual-motion storytelling hooks (cinema, simulation, natural hazards, biomechanics)."""
+    if is_dry_statistical_audit(it):
+        return 0.0
     hay = " ".join(str(it.get(k) or "") for k in ("title", "genre", "category", "assets", "notes")).lower().replace("-", " ")
     bonus = 0.0
     if re.search(
         r"\b(black hole|flare|rogue wave|sinkhole|volcano|eruption|hurricane|lightning|"
-        r"biomechanics|simulation|supertask|paradox|gravitational|eclipse|shipwreck|sonar|plunge)\b",
+        r"biomechanics|simulation|supertask|paradox|gravitational|eclipse|shipwreck|sonar|plunge|"
+        r"are we alone|dyson|exoplanet|goat bench)\b",
         hay,
     ):
         bonus += 3.0
@@ -627,7 +680,7 @@ def _motion_story_bonus(it):
 
 def heuristic_ig_reels_score(it):
     """Heuristic IG Reels score: visual cinema (45%) + universal human TAM (25%) + DM shareability (20%)
-    + 0.5s scroll-stop (10%) + genre cinema & <=30s motion storytelling, minus text-heavy/RCT/SFW penalties.
+    + 0.5s scroll-stop (10%) + genre cinema & <=30s motion storytelling, minus text-heavy/dry-audit/RCT/SFW penalties.
     """
     tam = it.get("tam", 70)
     dm = it.get("dm_shareability", 70)
@@ -641,24 +694,32 @@ def heuristic_ig_reels_score(it):
         + 0.10 * vis
     )
     adj = IG_GENRE_CINEMA_ADJ.get(g, 0.0) + _motion_story_bonus(it)
+    if is_visual_discovery_story(it):
+        adj += 4.0
     pen = (10.0 if it.get("text_heavy", 0) else 0.0) + (0.0 if it.get("sfw_clean", 1) else 8.0)
     if is_single_paper_audit(it):
         pen += 8.0
+    if is_dry_statistical_audit(it):
+        pen += 14.0
     return round(max(0.0, min(100.0, base + adj - pen)), 1)
 
 
 def heuristic_tiktok_score(it):
     """Heuristic TikTok score: pure <=30s visual cinema (65%) + 0.5s hook clarity (35%)
-    + genre cinema & motion storytelling, minus heavy text-heavy/RCT and strict SFW penalties.
+    + genre cinema & motion storytelling, minus heavy text-heavy/dry-audit/RCT and strict SFW penalties.
     """
     vis = it.get("visual_05s", 70)
     visual_cinema = it.get("visual_cinema", vis)
     g = x_genre(it)
     base = 0.65 * visual_cinema + 0.35 * vis
     adj = TIKTOK_GENRE_CINEMA_ADJ.get(g, 0.0) + _motion_story_bonus(it)
+    if is_visual_discovery_story(it):
+        adj += 4.0
     pen = (16.0 if it.get("text_heavy", 0) else 0.0) + (0.0 if it.get("sfw_clean", 1) else 14.0)
     if is_single_paper_audit(it):
         pen += 10.0
+    if is_dry_statistical_audit(it):
+        pen += 16.0
     return round(max(0.0, min(100.0, base + adj - pen)), 1)
 
 
@@ -674,11 +735,27 @@ def _predict_video_ridge(it, mdl, heur_val):
     ]
     xs = [(feats[j] - mdl["mu"][j]) / (mdl["sd"][j] or 1.0) for j in range(len(feats))]
     pred = mdl["y_mean"] + sum(mdl["w"][j] * xs[j] for j in range(len(feats)))
+    if is_visual_discovery_story(it):
+        pred += 4.0
+    if is_dry_statistical_audit(it):
+        pred -= 14.0
     if is_single_paper_audit(it):
         pred -= 8.0
     if not it.get("sfw_clean", 1):
         pred -= 10.0
     return round(max(0.0, min(100.0, pred)), 1)
+
+
+def partition_by_ready_floor(items, score_key="x_score", min_score=MIN_READY_SCORE):
+    """Split ready items into (above_floor, below_floor) using the >= min_score quality floor."""
+    above, below = [], []
+    for it in items:
+        val = float(it.get(score_key) or 0.0)
+        if val >= float(min_score):
+            above.append(it)
+        else:
+            below.append(it)
+    return above, below
 
 
 def compute_ig_reels_score(it, model=None):
@@ -1013,7 +1090,7 @@ def sort_key_for_channel(channel):
     raise ValueError(f"Unknown channel: {channel}")
 
 
-def render_md(data, channel="x", ready_only=False, use_mmr=True):
+def render_md(data, channel="x", ready_only=False, use_mmr=True, min_ready_score=MIN_READY_SCORE):
     items = [it for it in data["items"] if it.get("status") != "PUBLISHED"]
     total_unpublished = len(items)
     ready_count = sum(1 for it in items if it.get("ready_to_publish") == "YES")
@@ -1024,7 +1101,18 @@ def render_md(data, channel="x", ready_only=False, use_mmr=True):
     else:
         items.sort(key=sort_key_for_channel(channel))
 
-    filter_note = " | Filter: **`READY ONLY`**" if ready_only else ""
+    below_floor = []
+    if ready_only and min_ready_score is not None and min_ready_score > 0:
+        score_key = {
+            "x": "x_score",
+            "reels": "ig_reels_score",
+            "tiktok": "tiktok_score",
+            "prestige": "prestige",
+            "virality": "overall_virality",
+        }[channel]
+        items, below_floor = partition_by_ready_floor(items, score_key=score_key, min_score=min_ready_score)
+
+    filter_note = f" | Filter: **`READY ONLY (>= {min_ready_score:.0f})`**" if ready_only else ""
     recent_note = ", ".join(data.get("recent_published_genres") or []) or "none"
     lines = [
         "# Master Running Publication Backlog (X vs IG Reels vs TikTok vs Virality vs Prestige)",
@@ -1034,20 +1122,33 @@ def render_md(data, channel="x", ready_only=False, use_mmr=True):
         f"X priority (v3 HeavyRanker) uses a Nested Empirical-Bayes + Ridge model fitted on multi-action quality-adjusted reach "
         f"(`views + likes + bookmarks + retweets + replies + quotes`), live 36h half-life trend-heat boosts (`state/trend_heat.json`), "
         f"recency-weighted decay against the last 5 published roots (`{recent_note}`), and MMR exponential topic-diversity re-ranking. "
-        f"IG Reels and TikTok use separate Zernio multi-action LOOCV Ridge models. "
+        f"IG Reels and TikTok use separate Zernio multi-action LOOCV Ridge models with visual-discovery vs dry-audit separation. "
         f"[See the backtest and limitations](BACKLOG_RANKER_BACKTEST.md).",
         "",
         "| Rank | X | IG Reels | TikTok | Viral | RG Fit | TAM | Prest | Ready | Genre | Best Window (ET) | Hub | Repo | Zenodo DOI | What's Missing | ID | Title |",
         "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|---|:---:|---|---|",
     ]
-    for i, it in enumerate(items, 1):
+    def _row_md(rank_idx, it):
         window = f"{it.get('best_day', 'TBD')} {it.get('best_time_et', '')}".strip()
-        lines.append(
-            f"| {i} | **{it['x_score']:.1f}** | **{it['ig_reels_score']:.1f}** | **{it['tiktok_score']:.1f}** | {it['overall_virality']:.1f} | "
+        return (
+            f"| {rank_idx} | **{it['x_score']:.1f}** | **{it['ig_reels_score']:.1f}** | **{it['tiktok_score']:.1f}** | {it['overall_virality']:.1f} | "
             f"{it.get('reply_guy_fit', 70)} | {it.get('tam', 70)} | {it.get('prestige', 50)} | `{it.get('ready_to_publish', 'NO')}` | "
             f"{it.get('genre') or it.get('category') or it.get('x_genre', '')} | {window} | `{it.get('hub_repo', '')}` | `{it.get('repo', '')}` | `{it.get('zenodo_doi', '')}` | "
             f"{it.get('whats_missing', '')} | `{it['id']}` | {it['title']} |"
         )
+    for i, it in enumerate(items, 1):
+        lines.append(_row_md(i, it))
+
+    if below_floor:
+        lines += [
+            "",
+            f"## Ready Backlog Below Publish Floor (< {min_ready_score:.0f})",
+            "",
+            "| Rank | X | IG Reels | TikTok | Viral | RG Fit | TAM | Prest | Ready | Genre | Best Window (ET) | Hub | Repo | Zenodo DOI | What's Missing | ID | Title |",
+            "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|---|:---:|---|---|",
+        ]
+        for i, it in enumerate(below_floor, 1):
+            lines.append(_row_md(i, it))
 
     if data.get("empirical_backtest"):
         lines += [

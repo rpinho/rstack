@@ -65,7 +65,9 @@ def _default_bookmarks_dir() -> Path | None:
 
 DEFAULT_STATE_DIR = REPO_ROOT / "state"
 DEFAULT_SNAPSHOT_NAME = "offline_algorithm_snapshot.json"
+DEFAULT_PACKET_QUEUE_NAME = "publish_packet_queue.json"
 DEFAULT_BOOKMARKS_DIR = _default_bookmarks_dir()
+TOP_K_READINESS_INVARIANT = 3
 VXTWITTER_TIMEOUT_S = 10.0
 DEFAULT_MAX_ROOTS = 25
 DEFAULT_DELAY_S = 0.25
@@ -362,6 +364,149 @@ def _compact_top5(items: list[dict], score_key: str) -> list[dict]:
     return out
 
 
+def _is_social_hold(item: dict) -> bool:
+    """Return True if an item must not be auto-packaged for social release."""
+    if item.get("social_hold") is True:
+        return True
+    status = str(item.get("status") or "").strip().upper()
+    if status in {"SOCIAL_EMBARGO", "PRIVATE_HOLD", "PRIVATE_HOLD_ASSETS_READY", "BLOCKED_GATE_FAIL", "BLOCKED_GATE_ERROR"}:
+        return True
+    if "EMBARGO" in status or "PRIVATE" in status:
+        return True
+    repo = str(item.get("repo") or item.get("hub_repo") or "").lower()
+    if "private" in repo or "ricardo-bench" in repo:
+        return True
+    return False
+
+
+def infer_missing_artifacts(item: dict, platforms: list[str] | None = None) -> list[str]:
+    """Infer concrete missing publish-packet artifacts from backlog metadata."""
+    missing: list[str] = []
+    wm = str(item.get("whats_missing") or "").lower()
+    assets = str(item.get("assets") or "").lower()
+    doi = str(item.get("zenodo_doi") or "").strip()
+    status = str(item.get("status") or "").strip().upper()
+    ref_status = str(item.get("referee_status") or "").lower()
+
+    if not doi or doi.upper().startswith("PENDING") or not doi.startswith("10.5281/zenodo."):
+        missing.append("zenodo_doi")
+    if (
+        "video" in wm
+        or "9:16" in wm
+        or "16:9" in wm
+        or "animation" in wm
+        or "reel" in wm
+        or (not any(tok in assets for tok in (".mp4", "9:16", "16:9", "video", "reel", "animation")))
+    ):
+        missing.append("video")
+    if (
+        "card" in wm
+        or "png" in wm
+        or "figure" in wm
+        or (not any(tok in assets for tok in (".png", "card", "figure")) and not item.get("card_path"))
+    ):
+        missing.append("hero_png")
+    if "referee" in wm or (
+        "accept" not in ref_status
+        and "referee" not in assets
+        and "referee accept" not in wm
+        and "double_accept" not in ref_status
+    ):
+        missing.append("dual_lab_referee")
+    if "draft" in wm or "thread" in wm or status not in {"READY_TO_LAUNCH", "SCHEDULED"}:
+        missing.append("x_draft")
+    if status == "AWAITING_AUTHOR_REPLY" or "author_right_of_reply" in wm:
+        missing.append("author_reply_wait")
+    if not missing:
+        missing.append("final_packaging_check")
+    return list(dict.fromkeys(missing))
+
+
+def enqueue_unpackaged_top_k(
+    *,
+    queue_path: Path,
+    x_all: list[dict],
+    ig_all: list[dict],
+    tt_all: list[dict],
+    now_iso: str,
+    top_k: int = TOP_K_READINESS_INVARIANT,
+) -> list[dict]:
+    """Ensure every unpackaged Top-K item across X, IG Reels, and TikTok is queued in publish_packet_queue.json."""
+    existing_doc = {"schema_version": 1, "updated_at_utc": now_iso, "items": []}
+    if queue_path.exists():
+        try:
+            loaded = json.loads(queue_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict) and isinstance(loaded.get("items"), list):
+                existing_doc = loaded
+        except (OSError, ValueError):
+            pass
+
+    active_ids = {
+        str(row.get("id") or "")
+        for row in existing_doc["items"]
+        if str(row.get("status") or "").lower() in {"pending", "in_progress", "completed"}
+    }
+
+    candidates: dict[str, dict] = {}
+    channel_specs = (
+        ("x", x_all[:top_k], "x_mmr_score"),
+        ("ig_reels", ig_all[:top_k], "ig_reels_score"),
+        ("tiktok", tt_all[:top_k], "tiktok_score"),
+    )
+    for platform, rows, score_key in channel_specs:
+        for rank_idx, it in enumerate(rows, 1):
+            iid = str(it.get("id") or "")
+            if not iid:
+                continue
+            if str(it.get("ready_to_publish") or "").upper() == "YES":
+                continue
+            if _is_social_hold(it):
+                continue
+            if iid in active_ids:
+                continue
+            score_val = round(float(it.get(score_key) or it.get("x_score") or 0.0), 1)
+            if iid not in candidates:
+                candidates[iid] = {
+                    "id": iid,
+                    "title": it.get("title", ""),
+                    "status": "pending",
+                    "priority_rank": rank_idx,
+                    "platform": platform,
+                    "platforms": [platform],
+                    "score": score_val,
+                    "x_score": round(float(it.get("x_score") or 0.0), 1),
+                    "ig_reels_score": round(float(it.get("ig_reels_score") or 0.0), 1),
+                    "tiktok_score": round(float(it.get("tiktok_score") or 0.0), 1),
+                    "genre": it.get("x_genre") or ranker.x_genre(it),
+                    "backlog_status": it.get("status", ""),
+                    "hub_repo": it.get("hub_repo") or it.get("hub") or "",
+                    "repo": it.get("repo") or "",
+                    "zenodo_doi": it.get("zenodo_doi") or "",
+                    "whats_missing": it.get("whats_missing") or "",
+                    "missing_artifacts": infer_missing_artifacts(it, [platform]),
+                    "enqueued_at_utc": now_iso,
+                    "attempts": 0,
+                }
+            else:
+                entry = candidates[iid]
+                if platform not in entry["platforms"]:
+                    entry["platforms"].append(platform)
+                if rank_idx < entry["priority_rank"]:
+                    entry["priority_rank"] = rank_idx
+                    entry["platform"] = platform
+                entry["score"] = max(entry["score"], score_val)
+
+    newly_enqueued = sorted(
+        candidates.values(),
+        key=lambda r: (r["priority_rank"], -r["score"], r["id"]),
+    )
+    if newly_enqueued or not queue_path.exists():
+        existing_doc["items"].extend(newly_enqueued)
+        existing_doc["updated_at_utc"] = now_iso
+        _atomic_write_json(queue_path, existing_doc)
+    return newly_enqueued
+
+
 def run_cycle(
     *,
     state_dir: Path = DEFAULT_STATE_DIR,
@@ -374,6 +519,7 @@ def run_cycle(
     fetcher=fetch_vxtwitter_status,
     zernio_fetcher=None,
     sync_rstate_enabled: bool = True,
+    min_ready_score: float = ranker.MIN_READY_SCORE,
     now: datetime | None = None,
 ) -> dict:
     """Execute one full 0-LLM offline algorithm refresh + sequence-aware re-ranking cycle."""
@@ -507,11 +653,24 @@ def run_cycle(
     ready_items = [it for it in unpublished if str(it.get("ready_to_publish", "")).upper() == "YES"]
 
     x_all = ranker.mmr_rerank([dict(it) for it in unpublished], channel="x", recent_buckets=recent_buckets)
-    x_ready = ranker.mmr_rerank([dict(it) for it in ready_items], channel="x", recent_buckets=recent_buckets)
+    x_ready_all = ranker.mmr_rerank([dict(it) for it in ready_items], channel="x", recent_buckets=recent_buckets)
+    x_ready, x_ready_below = ranker.partition_by_ready_floor(x_ready_all, score_key="x_score", min_score=min_ready_score)
     ig_all = sorted(unpublished, key=ranker.sort_key_for_channel("reels"))
-    ig_ready = sorted(ready_items, key=ranker.sort_key_for_channel("reels"))
+    ig_ready_all = sorted(ready_items, key=ranker.sort_key_for_channel("reels"))
+    ig_ready, ig_ready_below = ranker.partition_by_ready_floor(ig_ready_all, score_key="ig_reels_score", min_score=min_ready_score)
     tt_all = sorted(unpublished, key=ranker.sort_key_for_channel("tiktok"))
-    tt_ready = sorted(ready_items, key=ranker.sort_key_for_channel("tiktok"))
+    tt_ready_all = sorted(ready_items, key=ranker.sort_key_for_channel("tiktok"))
+    tt_ready, tt_ready_below = ranker.partition_by_ready_floor(tt_ready_all, score_key="tiktok_score", min_score=min_ready_score)
+
+    packet_queue_path = state_dir / DEFAULT_PACKET_QUEUE_NAME
+    newly_enqueued = enqueue_unpackaged_top_k(
+        queue_path=packet_queue_path,
+        x_all=x_all,
+        ig_all=ig_all,
+        tt_all=tt_all,
+        now_iso=now_iso,
+        top_k=TOP_K_READINESS_INVARIANT,
+    )
 
     recent_summary = []
     for r in recent_5:
@@ -550,6 +709,8 @@ def run_cycle(
         "recent_published_roots": recent_summary,
         "active_momentum": momentum,
         "trend_heat_boosts": trend_heat.get("genre_boost") or {},
+        "min_ready_score": float(min_ready_score),
+        "packet_queue_enqueued": newly_enqueued,
         "top5": {
             "x_all": _compact_top5(x_all, "x_mmr_score"),
             "x_ready": _compact_top5(x_ready, "x_mmr_score"),
@@ -557,6 +718,11 @@ def run_cycle(
             "ig_reels_ready": _compact_top5(ig_ready, "ig_reels_score"),
             "tiktok_all": _compact_top5(tt_all, "tiktok_score"),
             "tiktok_ready": _compact_top5(tt_ready, "tiktok_score"),
+        },
+        "below_floor": {
+            "x_ready": _compact_top5(x_ready_below, "x_mmr_score"),
+            "ig_reels_ready": _compact_top5(ig_ready_below, "ig_reels_score"),
+            "tiktok_ready": _compact_top5(tt_ready_below, "tiktok_score"),
         },
         "tracked_roots": tracked_roots,
     }

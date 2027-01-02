@@ -287,3 +287,48 @@ def test_3platform_loocv_and_mmr_diversity_regression_floor():
     ]
     ranked = br.mmr_rerank(sample)
     assert ranked[0]["genre"] != ranked[1]["genre"]
+
+
+def test_visual_discovery_beats_dry_subthreshold_audit_on_ig_and_tiktok():
+    gwosc_dry = br.auto_score_item({
+        "id": "gwosc-subthreshold-audit-2026",
+        "title": "LIGO GWOSC Open Strain Sub-Threshold Coincident Trigger & Glitch-Morphology Audit (O1-O3b, All 22 Marginal Triggers)",
+        "genre": "Physics & Space",
+        "category": "gravitational-waves",
+        "tam": 70, "dm_shareability": 52, "visual_05s": 76, "ig_tam": 62,
+        "visual_cinema": 72, "text_heavy": 1, "sfw_clean": 1,
+    })
+    nba_goat = br.auto_score_item({
+        "id": "goat-bench-nba",
+        "title": "GOAT-BENCH NBA: Blind 3D Biomechanics vs. Named Reputation",
+        "genre": "Sports GOAT",
+        "category": "sports-goat",
+        "tam": 88, "dm_shareability": 86, "visual_05s": 86, "ig_tam": 88,
+        "visual_cinema": 82, "text_heavy": 0, "sfw_clean": 1,
+    })
+    gw_comp = br.auto_score_item({
+        "id": "gravitational_wave_computer_2027",
+        "title": "Collapsing Wave-Packet Supertask Computer (1+1D Spherical GR): The Error-Correction Black-Hole Paradox",
+        "genre": "Physics & Space",
+        "novelty_discovery": True,
+        "tam": 90, "dm_shareability": 86, "visual_05s": 90, "ig_tam": 88,
+        "visual_cinema": 92, "text_heavy": 0, "sfw_clean": 1,
+    })
+    assert br.is_dry_statistical_audit(gwosc_dry)
+    assert not br.is_dry_statistical_audit(nba_goat)
+    assert not br.is_dry_statistical_audit(gw_comp)
+    assert br.is_visual_discovery_story(gw_comp)
+    assert br.compute_ig_reels_score(gw_comp) > br.compute_ig_reels_score(gwosc_dry) + 15
+    assert br.compute_ig_reels_score(nba_goat) > br.compute_ig_reels_score(gwosc_dry) + 10
+    assert br.compute_tiktok_score(gw_comp) > br.compute_tiktok_score(gwosc_dry) + 15
+
+
+def test_partition_by_ready_floor_separates_sub_65_filler():
+    items = [
+        {"id": "flagship", "x_score": 78.5},
+        {"id": "borderline", "x_score": 65.0},
+        {"id": "filler", "x_score": 57.4},
+    ]
+    above, below = br.partition_by_ready_floor(items, score_key="x_score")
+    assert [it["id"] for it in above] == ["flagship", "borderline"]
+    assert [it["id"] for it in below] == ["filler"]
