@@ -41,6 +41,7 @@ DEFAULT_CRITICAL_DAEMONS = (
     "com.ricardo.publish-packet-factory",
     "com.ricardo.pilot-runner",
     "com.ricardo.x-bookmark-sync",
+    "com.ricardo.x-reply-poller",
     "com.ricardo.daemon-health-audit",
     "com.ricardo.publish-queue-dispatcher",
     "com.ricardo.telemetry-watchdog",
