@@ -47,6 +47,11 @@ try:
 except Exception:
     rstate = None
 
+try:
+    import reply_ranker
+except Exception:
+    reply_ranker = None
+
 
 def _default_bookmarks_dir() -> Path | None:
     env_dir = os.environ.get("RSTACK_BOOKMARKS_DIR")
@@ -67,6 +72,7 @@ def _default_bookmarks_dir() -> Path | None:
 DEFAULT_STATE_DIR = REPO_ROOT / "state"
 DEFAULT_SNAPSHOT_NAME = "offline_algorithm_snapshot.json"
 DEFAULT_PACKET_QUEUE_NAME = "publish_packet_queue.json"
+DEFAULT_REPLY_QUEUE_NAME = "reply_guy_queue.json"
 DEFAULT_BOOKMARKS_DIR = _default_bookmarks_dir()
 TOP_K_READINESS_INVARIANT = 3
 VXTWITTER_TIMEOUT_S = 10.0
@@ -487,6 +493,11 @@ def run_cycle(
     skip_zernio: bool = False,
     fetcher=fetch_vxtwitter_status,
     zernio_fetcher=None,
+    reply_forecast_log: Path | None = None,
+    reply_outcomes_log: Path | None = None,
+    hot_watch_source: Path | None = None,
+    reply_ranker_evaluator=None,
+    reply_queue_builder=None,
     sync_rstate_enabled: bool = True,
     explore_seed: int | None = None,
     now: datetime | None = None,
@@ -638,6 +649,66 @@ def run_cycle(
     top_video_all = _compact_top(video_all, "ig_reels_score", limit=5)
     top_video_ready = _compact_top(video_ready, "ig_reels_score", limit=5)
 
+    # 5. Closed-loop 24h reply outcome evaluation (0 API calls when nothing new matured >= 24h)
+    reply_ranker_24h: dict = {"skipped": True}
+    if not skip_network and (reply_ranker_evaluator is not None or reply_ranker is not None):
+        try:
+            if reply_ranker_evaluator is not None:
+                rr_rep = reply_ranker_evaluator()
+            else:
+                rr_rep = reply_ranker.evaluate_outcomes(
+                    forecast_log=reply_forecast_log or reply_ranker.DEFAULT_FORECAST_LOG,
+                    outcomes_log=reply_outcomes_log or reply_ranker.DEFAULT_OUTCOMES_LOG,
+                    now_utc=now,
+                )
+            reply_ranker_24h = {
+                "skipped": False,
+                "primary_metric": rr_rep.get("primary_metric", "log1p(views)"),
+                "n_evaluated": rr_rep.get("n_evaluated", 0),
+                "n_with_views": rr_rep.get("n_with_views", 0),
+                "newly_fetched": rr_rep.get("newly_fetched", 0),
+                "n_fetched_x_v2": rr_rep.get("n_fetched_x_v2", 0),
+                "n_fetched_vxtwitter_fallback": rr_rep.get("n_fetched_vxtwitter_fallback", 0),
+                "spearman_rho_views": rr_rep.get("spearman_rho_views"),
+                "top20_precision_views": rr_rep.get("top20_precision_views"),
+                "ready_for_ml_refit": bool(rr_rep.get("ready_for_ml_refit", False)),
+                "refit_status": rr_rep.get("refit_status", ""),
+                "fetch_errors_count": len(rr_rep.get("fetch_errors") or []),
+            }
+        except Exception as exc:
+            reply_ranker_24h = {"skipped": False, "error": str(exc)}
+
+    # 6. Live Top-5 Reply-Guy Queue from x-hot-watch (<6h candidates)
+    reply_guy_queue_summary: dict = {"skipped": True}
+    if reply_queue_builder is not None or reply_ranker is not None:
+        reply_queue_path = state_dir / DEFAULT_REPLY_QUEUE_NAME
+        try:
+            if reply_queue_builder is not None:
+                rq_doc = reply_queue_builder()
+            else:
+                rq_doc = reply_ranker.build_live_reply_queue(
+                    hot_watch_source=hot_watch_source if hot_watch_source is not None else reply_ranker.DEFAULT_HOT_WATCH_DIR,
+                    output_path=reply_queue_path,
+                    ledger_path=ledger_path,
+                    forecast_log=reply_forecast_log or reply_ranker.DEFAULT_FORECAST_LOG,
+                    seed=cycle_seed,
+                    now_utc=now,
+                    skip_network=skip_network,
+                )
+            rq_items = rq_doc.get("queue") or []
+            reply_guy_queue_summary = {
+                "skipped": False,
+                "queue_path": str(reply_queue_path),
+                "candidates_loaded": rq_doc.get("candidates_loaded", 0),
+                "candidates_enriched": rq_doc.get("candidates_enriched", 0),
+                "eligible_count": rq_doc.get("eligible_count", 0),
+                "top_k_count": len(rq_items),
+                "top_ids": [r.get("tweet_id") for r in rq_items],
+                "enrich_error": rq_doc.get("enrich_error"),
+            }
+        except Exception as exc:
+            reply_guy_queue_summary = {"skipped": False, "error": str(exc)}
+
     snapshot = {
         "updated_at_utc": now_iso,
         "daemon": "com.ricardo.offline-algorithm",
@@ -661,6 +732,8 @@ def run_cycle(
         "recent_published_roots": recent_summary,
         "active_momentum": momentum,
         "packet_queue_enqueued": newly_enqueued,
+        "reply_ranker_24h": reply_ranker_24h,
+        "reply_guy_queue": reply_guy_queue_summary,
         "top5": {
             "x_all": _compact_top(x_all, "x_score", limit=5),
             "x_ready": _compact_top(x_ready, "x_score", limit=5),

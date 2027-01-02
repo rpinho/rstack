@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
+import subprocess
+from unittest.mock import patch
 
 from tools.reply_ranker import (
     ML_REFIT_MIN_N,
+    build_live_reply_queue,
     evaluate_outcomes,
+    fetch_x_v2_metrics,
     filter_eligible_candidates,
     log_forecast,
     score_reply_candidate,
@@ -199,3 +204,196 @@ def test_ready_for_ml_refit_flag_at_80_mature(tmp_path):
     assert report["spearman_rho_views"] is None
     assert report["ready_for_ml_refit"] is True
     assert "READY_FOR_ML_REFIT" in report["refit_status"]
+
+
+def test_fetch_x_v2_metrics_batched_chunks_and_exact_fields(tmp_path):
+    """fetch_x_v2_metrics chunks up to 100 IDs, passes XURL_ALLOW_REASON, and parses views/bookmarks/quotes."""
+    calls = []
+
+    def fake_run(cmd, capture_output, text, timeout, env):
+        calls.append((cmd, env.get("XURL_ALLOW_REASON")))
+        # Extract IDs from endpoint
+        endpoint = cmd[1]
+        ids_part = endpoint.split("ids=")[1].split("&")[0]
+        ids = ids_part.split(",")
+        data = [
+            {
+                "id": tid,
+                "created_at": "2027-01-01T10:00:00.000Z",
+                "public_metrics": {
+                    "impression_count": 1000 + int(tid),
+                    "bookmark_count": 5,
+                    "like_count": 12,
+                    "reply_count": 2,
+                    "retweet_count": 1,
+                    "quote_count": 3,
+                },
+            }
+            for tid in ids
+        ]
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"data": data}), stderr="")
+
+    all_ids = [str(i) for i in range(1, 106)]  # 105 IDs -> 2 chunks (100 + 5)
+    with patch("tools.reply_ranker.subprocess.run", side_effect=fake_run):
+        res = fetch_x_v2_metrics(all_ids, xurl_sci_path=tmp_path / "xurl-sci")
+
+    assert len(calls) == 2
+    assert all(reason == "reply_ranker_24h_views" for _, reason in calls)
+    assert len(res) == 105
+    assert res["1"]["views"] == 1001
+    assert res["1"]["bookmarks"] == 5
+    assert res["1"]["likes"] == 12
+    assert res["1"]["replies"] == 2
+    assert res["1"]["retweets"] == 1
+    assert res["1"]["quotes"] == 3
+    assert res["1"]["source"] == "x_v2"
+
+
+def test_evaluate_outcomes_x_v2_primary_with_vxtwitter_fallback(tmp_path):
+    """evaluate_outcomes batch-fetches via X v2 in 1 call, falls back to vxtwitter for omitted IDs, preserves views=None."""
+    flog = tmp_path / "forecasts.jsonl"
+    olog = tmp_path / "outcomes.jsonl"
+    now = dt.datetime(2027, 1, 5, 12, 0, 0, tzinfo=dt.timezone.utc)
+
+    specs = [
+        ("t1", 92.0, 18119, 9, 14),
+        ("t2", 80.0, 1220, 2, 3),
+        ("t3", 70.0, 126, 0, 1),
+        ("t4", 60.0, 55, 0, 0),
+        ("t5", 45.0, 9, 0, 0),
+        ("t_omitted", 30.0, None, None, 0),  # omitted by X v2 -> vxtwitter fallback with views=None
+    ]
+    for idx, (tid, score, _, _, _) in enumerate(specs):
+        log_forecast(
+            tweet_id=tid,
+            target_id=f"p_{tid}",
+            predicted_score=score,
+            slot_type="exploit",
+            selection_prob=1.0,
+            parent_age_h=1.0,
+            parent_likes=100,
+            parent_replies=10,
+            parent_followers=5_000,
+            parent_views=10_000,
+            posted_at=(now - dt.timedelta(hours=30 + idx)).isoformat().replace("+00:00", "Z"),
+            forecast_log=flog,
+        )
+
+    batch_calls = []
+
+    def fake_batch(ids):
+        batch_calls.append(list(ids))
+        return {
+            tid: {
+                "views": v,
+                "bookmarks": b,
+                "likes": lk,
+                "replies": 0,
+                "retweets": 0,
+                "quotes": 0,
+                "source": "x_v2",
+            }
+            for tid, _, v, b, lk in specs
+            if tid != "t_omitted"
+        }
+
+    fallback_calls = []
+
+    def fake_fallback(tid):
+        fallback_calls.append(tid)
+        return {"views": None, "bookmarks": None, "likes": 1, "replies": 0, "retweets": 0, "quotes": None, "source": "vxtwitter"}
+
+    report = evaluate_outcomes(
+        forecast_log=flog,
+        outcomes_log=olog,
+        now_utc=now,
+        batch_fetcher=fake_batch,
+        fetcher=fake_fallback,
+        pace_seconds=0.0,
+    )
+    assert len(batch_calls) == 1
+    assert len(batch_calls[0]) == 6
+    assert fallback_calls == ["t_omitted"]
+    assert report["primary_metric"] == "log1p(views)"
+    assert report["n_evaluated"] == 6
+    assert report["n_with_views"] == 5
+    assert report["n_fetched_x_v2"] == 5
+    assert report["n_fetched_vxtwitter_fallback"] == 1
+    assert report["spearman_rho"] == 1.0
+    assert report["spearman_rho_views"] == 1.0
+    assert report["top20_precision"] == 1.0
+    assert report["top20_precision_views"] == 1.0
+
+    # Verify cached bookmarks + views=None preserved on disk
+    saved = {json.loads(line)["tweet_id"]: json.loads(line) for line in olog.read_text().splitlines()}
+    assert saved["t1"]["views"] == 18119
+    assert saved["t1"]["bookmarks"] == 9
+    assert saved["t_omitted"]["views"] is None
+    assert saved["t_omitted"]["source"] == "vxtwitter"
+
+    # Second run makes 0 API calls when nothing new matured
+    report2 = evaluate_outcomes(
+        forecast_log=flog,
+        outcomes_log=olog,
+        now_utc=now,
+        batch_fetcher=lambda ids: (_ for _ in ()).throw(AssertionError("should not call X v2 when cached")),
+        fetcher=lambda tid: (_ for _ in ()).throw(AssertionError("should not call fallback when cached")),
+        pace_seconds=0.0,
+    )
+    assert report2["newly_fetched"] == 0
+    assert report2["spearman_rho_views"] == 1.0
+
+
+def test_build_live_reply_queue_from_hot_watch_with_batched_enrichment(tmp_path):
+    """--scout-queue reads fresh <6h hot-watch JSONL, batch-enriches <=25 candidates, and writes Top-5 queue."""
+    hot_dir = tmp_path / "x-hot-watch"
+    hot_dir.mkdir()
+    now = dt.datetime(2027, 1, 2, 16, 0, 0, tzinfo=dt.timezone.utc)
+
+    # 5 fresh (<6h) candidates + 1 stale (>6h) candidate in hot.jsonl
+    rows = [
+        {"post_id": "1001", "author": "creator1", "queued_utc": (now - dt.timedelta(hours=1)).isoformat().replace("+00:00", "Z")},
+        {"post_id": "1002", "author": "creator2", "queued_utc": (now - dt.timedelta(hours=1.5)).isoformat().replace("+00:00", "Z")},
+        {"post_id": "1003", "author": "creator3", "queued_utc": (now - dt.timedelta(hours=2)).isoformat().replace("+00:00", "Z")},
+        {"post_id": "1004", "author": "creator4", "queued_utc": (now - dt.timedelta(hours=2.5)).isoformat().replace("+00:00", "Z")},
+        {"post_id": "1005", "author": "creator5", "queued_utc": (now - dt.timedelta(hours=3)).isoformat().replace("+00:00", "Z")},
+        {"post_id": "9999", "author": "stale_old", "queued_utc": (now - dt.timedelta(hours=12)).isoformat().replace("+00:00", "Z")},
+    ]
+    (hot_dir / "hot.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+    enriched_calls = []
+
+    def fake_enrich(ids):
+        enriched_calls.append(list(ids))
+        return {
+            "1001": {"created_at": (now - dt.timedelta(hours=0.8)).isoformat().replace("+00:00", "Z"), "likes": 300, "replies": 12, "views": 80_000, "followers": 4_000, "is_root": True, "text": "Hot rising science root"},
+            "1002": {"created_at": (now - dt.timedelta(hours=1.0)).isoformat().replace("+00:00", "Z"), "likes": 180, "replies": 10, "views": 40_000, "followers": 20_000, "is_root": True, "text": "Second rising root"},
+            "1003": {"created_at": (now - dt.timedelta(hours=1.2)).isoformat().replace("+00:00", "Z"), "likes": 140, "replies": 9, "views": 30_000, "followers": 25_000, "is_root": True, "text": "Third rising root"},
+            "1004": {"created_at": (now - dt.timedelta(hours=1.5)).isoformat().replace("+00:00", "Z"), "likes": 120, "replies": 8, "views": 25_000, "followers": 30_000, "is_root": True, "text": "Fourth rising root"},
+            "1005": {"created_at": (now - dt.timedelta(hours=2.0)).isoformat().replace("+00:00", "Z"), "likes": 50, "replies": 24, "views": 8_000, "followers": 2_000, "is_root": True, "text": "Underrepresented explore bucket"},
+        }
+
+    out_path = tmp_path / "reply_guy_queue.json"
+    flog = tmp_path / "forecasts.jsonl"
+    doc = build_live_reply_queue(
+        hot_watch_source=hot_dir,
+        output_path=out_path,
+        ledger_path=None,
+        forecast_log=flog,
+        top_k=5,
+        seed=42,
+        now_utc=now,
+        enrich_fetcher=fake_enrich,
+    )
+
+    assert len(enriched_calls) == 1
+    assert set(enriched_calls[0]) == {"1001", "1002", "1003", "1004", "1005"}  # 9999 filtered out as >6h
+    assert doc["candidates_loaded"] == 5
+    assert doc["candidates_enriched"] == 5
+    assert doc["eligible_count"] == 5
+    assert len(doc["queue"]) == 5
+    assert [q["slot_type"] for q in doc["queue"]] == ["exploit", "exploit", "exploit", "explore", "exploit"]
+    assert doc["queue"][0]["tweet_id"] == "1001"
+    assert out_path.exists()
+    persisted = json.loads(out_path.read_text(encoding="utf-8"))
+    assert len(persisted["queue"]) == 5

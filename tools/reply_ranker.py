@@ -18,15 +18,19 @@ import argparse
 import datetime as dt
 import json
 import math
+import os
 import pathlib
 import random
+import subprocess
 import sys
+from tempfile import NamedTemporaryFile
 import time
 import urllib.request
 from collections import Counter
 from typing import Callable
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
@@ -34,6 +38,9 @@ from reply_target_gate import DEFAULT_LEDGER, evaluate_target, load_replied_ids
 
 DEFAULT_FORECAST_LOG = pathlib.Path.home() / ".local/state/rstack/reply_ranker_forecasts.jsonl"
 DEFAULT_OUTCOMES_LOG = pathlib.Path.home() / ".local/state/rstack/reply_ranker_outcomes.jsonl"
+DEFAULT_HOT_WATCH_DIR = pathlib.Path.home() / ".local/state/x-hot-watch"
+DEFAULT_REPLY_QUEUE_PATH = REPO_ROOT / "state" / "reply_guy_queue.json"
+XURL_SCI_PATH = pathlib.Path.home() / ".local/bin/xurl-sci"
 USER_AGENT = "rstack-reply-ranker/1.0"
 SELF_USER_ID = "2112278721507864576"
 
@@ -41,6 +48,8 @@ EXPLORE_SLOT_CADENCE = 4
 EXPLORE_HISTORY_WINDOW = 40
 ML_REFIT_MIN_N = 80
 MATURITY_HOURS = 24.0
+X_V2_BATCH_SIZE = 100
+SCOUT_ENRICH_MAX_CANDIDATES = 25
 
 
 def _parse_iso_utc(ts: str | None) -> dt.datetime | None:
@@ -507,8 +516,140 @@ def top_k_precision(predicted: list[float], actual: list[float], frac: float = 0
     return round(len(pred_top & act_top) / k, 4)
 
 
+def _atomic_write_json(path: pathlib.Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False) as tmp:
+        json.dump(payload, tmp, indent=2, ensure_ascii=False, allow_nan=False)
+        tmp.write("\n")
+        tmp_name = tmp.name
+    pathlib.Path(tmp_name).replace(path)
+
+
+def fetch_x_v2_metrics(
+    tweet_ids: list[str],
+    *,
+    xurl_sci_path: pathlib.Path = XURL_SCI_PATH,
+    timeout: float = 30.0,
+) -> dict[str, dict]:
+    """Batch-fetch exact X API v2 metrics (views/bookmarks/likes/replies/retweets/quotes).
+
+    Chunks up to 100 tweet IDs per request via ~/.local/bin/xurl-sci.
+    Never coerces missing impression_count/bookmark_count/quote_count to 0.
+    """
+    unique_ids = list(dict.fromkeys(str(tid).strip() for tid in tweet_ids if str(tid).strip()))
+    if not unique_ids:
+        return {}
+
+    now_iso = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    env = {**os.environ, "XURL_ALLOW_REASON": "reply_ranker_24h_views"}
+    results: dict[str, dict] = {}
+
+    for i in range(0, len(unique_ids), X_V2_BATCH_SIZE):
+        chunk = unique_ids[i : i + X_V2_BATCH_SIZE]
+        endpoint = f"/2/tweets?ids={','.join(chunk)}&tweet.fields=public_metrics,created_at"
+        proc = subprocess.run(
+            [str(xurl_sci_path), endpoint],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+        )
+        if proc.returncode != 0:
+            err_msg = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
+            raise RuntimeError(f"xurl-sci failed ({proc.returncode}): {err_msg}")
+        payload = json.loads(proc.stdout)
+        for tw in payload.get("data") or []:
+            if not isinstance(tw, dict) or not tw.get("id"):
+                continue
+            tid = str(tw["id"])
+            pm = tw.get("public_metrics") or {}
+            raw_views = pm.get("impression_count")
+            raw_bookmarks = pm.get("bookmark_count")
+            raw_quotes = pm.get("quote_count")
+            results[tid] = {
+                "views": int(raw_views) if raw_views is not None else None,
+                "bookmarks": int(raw_bookmarks) if raw_bookmarks is not None else None,
+                "likes": int(pm.get("like_count") or 0),
+                "replies": int(pm.get("reply_count") or 0),
+                "retweets": int(pm.get("retweet_count") or 0),
+                "quotes": int(raw_quotes) if raw_quotes is not None else None,
+                "created_at": tw.get("created_at"),
+                "source": "x_v2",
+                "fetched_at": now_iso,
+            }
+    return results
+
+
+def fetch_x_v2_candidates(
+    tweet_ids: list[str],
+    *,
+    xurl_sci_path: pathlib.Path = XURL_SCI_PATH,
+    timeout: float = 30.0,
+) -> dict[str, dict]:
+    """Batch-fetch candidate tweet + author metadata via X API v2 (up to 100 IDs/call)."""
+    unique_ids = list(dict.fromkeys(str(tid).strip() for tid in tweet_ids if str(tid).strip()))
+    if not unique_ids:
+        return {}
+
+    env = {**os.environ, "XURL_ALLOW_REASON": "reply_ranker_scout_queue"}
+    results: dict[str, dict] = {}
+
+    for i in range(0, len(unique_ids), X_V2_BATCH_SIZE):
+        chunk = unique_ids[i : i + X_V2_BATCH_SIZE]
+        endpoint = (
+            f"/2/tweets?ids={','.join(chunk)}"
+            "&tweet.fields=public_metrics,created_at,author_id,conversation_id"
+            "&expansions=author_id&user.fields=public_metrics,username"
+        )
+        proc = subprocess.run(
+            [str(xurl_sci_path), endpoint],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+        )
+        if proc.returncode != 0:
+            err_msg = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
+            raise RuntimeError(f"xurl-sci failed ({proc.returncode}): {err_msg}")
+        payload = json.loads(proc.stdout)
+        users = {
+            str(u["id"]): u
+            for u in ((payload.get("includes") or {}).get("users") or [])
+            if isinstance(u, dict) and u.get("id")
+        }
+        for tw in payload.get("data") or []:
+            if not isinstance(tw, dict) or not tw.get("id"):
+                continue
+            tid = str(tw["id"])
+            pm = tw.get("public_metrics") or {}
+            author_obj = users.get(str(tw.get("author_id") or "")) or {}
+            upm = author_obj.get("public_metrics") or {}
+            username = author_obj.get("username")
+            raw_views = pm.get("impression_count")
+            raw_fol = upm.get("followers_count")
+            text = str(tw.get("text") or "")
+            conv_id = str(tw.get("conversation_id") or "")
+            results[tid] = {
+                "tweet_id": tid,
+                "author": username,
+                "url": f"https://x.com/{username}/status/{tid}" if username else f"https://x.com/i/status/{tid}",
+                "created_at": tw.get("created_at"),
+                "is_root": (conv_id == tid) if conv_id else True,
+                "is_retweet": text.lstrip().startswith("RT @"),
+                "text": text,
+                "views": int(raw_views) if raw_views is not None else None,
+                "likes": int(pm.get("like_count") or 0),
+                "replies": int(pm.get("reply_count") or 0),
+                "retweets": int(pm.get("retweet_count") or 0),
+                "bookmarks": int(pm["bookmark_count"]) if pm.get("bookmark_count") is not None else None,
+                "quotes": int(pm["quote_count"]) if pm.get("quote_count") is not None else None,
+                "followers": int(raw_fol) if raw_fol is not None else None,
+            }
+    return results
+
+
 def fetch_reply_metrics_vxtwitter(tweet_id: str, handle: str = "rpinho_sci", timeout: float = 10.0) -> dict:
-    """Fetch live reply metrics via $0 api.vxtwitter.com (preserves views=None if absent)."""
+    """Fallback live reply metrics via $0 api.vxtwitter.com (preserves views=None if absent)."""
     url = f"https://api.vxtwitter.com/{handle.lstrip('@')}/status/{tweet_id}"
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -516,9 +657,12 @@ def fetch_reply_metrics_vxtwitter(tweet_id: str, handle: str = "rpinho_sci", tim
     raw_views = d.get("views")
     return {
         "views": int(raw_views) if raw_views is not None else None,
+        "bookmarks": None,
         "likes": int(d.get("likes") or 0),
         "replies": int(d.get("replies") or 0),
         "retweets": int(d.get("retweets") or 0),
+        "quotes": None,
+        "source": "vxtwitter",
         "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
     }
 
@@ -529,12 +673,16 @@ def evaluate_outcomes(
     outcomes_log: pathlib.Path = DEFAULT_OUTCOMES_LOG,
     min_maturity_hours: float = MATURITY_HOURS,
     now_utc: dt.datetime | None = None,
+    batch_fetcher: Callable[[list[str]], dict[str, dict]] | None = None,
     fetcher: Callable[[str], dict] | None = None,
     pace_seconds: float = 0.25,
     handle: str = "rpinho_sci",
 ) -> dict:
     """Evaluate mature (>= 24h) prospective reply forecasts out-of-time.
 
+    Batch-fetches all newly mature unevaluated forecasts in ONE X API v2 `xurl-sci` call
+    for exact `impression_count` (views) and `bookmark_count`, falling back to `api.vxtwitter.com`
+    only if X v2 fails or omits a tweet. Makes 0 API calls when nothing new has matured.
     Never mutates the append-only forecast log; writes fetched outcomes to `outcomes_log`.
     Flags `ready_for_ml_refit = True` once `n >= 80` mature prospective replies are evaluated.
     """
@@ -556,69 +704,120 @@ def evaluate_outcomes(
             except json.JSONDecodeError:
                 continue
 
-    fetch_fn = fetcher or (lambda tid: fetch_reply_metrics_vxtwitter(tid, handle=handle, timeout=10.0))
-    evaluated: list[dict] = []
-    fetch_errors: list[dict] = []
-    newly_fetched = 0
-
+    mature_rows: list[dict] = []
+    uncached_rows: list[dict] = []
     for row in forecasts:
         ts = _parse_iso_utc(row.get("posted_at"))
         if ts is None or (now - ts).total_seconds() < min_maturity_hours * 3600.0:
             continue
+        mature_rows.append(row)
         tid = str(row["tweet_id"])
-        if tid in cached_outcomes:
-            outcome = cached_outcomes[tid]
-        else:
+        if tid not in cached_outcomes:
+            uncached_rows.append(row)
+
+    # Determine fetch strategy:
+    # - Default (neither batch_fetcher nor fetcher passed): X v2 batch primary, vxtwitter fallback
+    # - Explicit batch_fetcher passed: batch_fetcher primary, fetcher or vxtwitter fallback
+    # - Only legacy single-tweet fetcher passed: use fetcher directly without calling real xurl-sci
+    use_batch_fn: Callable[[list[str]], dict[str, dict]] | None
+    if batch_fetcher is not None:
+        use_batch_fn = batch_fetcher
+    elif fetcher is None:
+        use_batch_fn = fetch_x_v2_metrics
+    else:
+        use_batch_fn = None
+
+    fallback_fn = fetcher or (lambda tid: fetch_reply_metrics_vxtwitter(tid, handle=handle, timeout=10.0))
+
+    fetch_errors: list[dict] = []
+    batch_results: dict[str, dict] = {}
+    if uncached_rows and use_batch_fn is not None:
+        uncached_ids = [str(r["tweet_id"]) for r in uncached_rows]
+        try:
+            batch_results = use_batch_fn(uncached_ids) or {}
+        except Exception as exc:
+            fetch_errors.append({"tweet_id": "batch_x_v2", "error": str(exc)})
+            batch_results = {}
+
+    newly_fetched = 0
+    n_fetched_x_v2 = 0
+    n_fetched_fallback = 0
+    for row in uncached_rows:
+        tid = str(row["tweet_id"])
+        metrics = batch_results.get(tid)
+        used_fallback = False
+        if metrics is None:
             try:
-                metrics = fetch_fn(tid)
-                outcome = {
-                    "tweet_id": tid,
-                    "target_id": row.get("target_id"),
-                    "views": metrics.get("views"),
-                    "likes": int(metrics.get("likes") or 0),
-                    "replies": int(metrics.get("replies") or 0),
-                    "retweets": int(metrics.get("retweets") or 0),
-                    "fetched_at": metrics.get(
-                        "fetched_at",
-                        now.isoformat(timespec="seconds").replace("+00:00", "Z"),
-                    ),
-                }
-                outcomes_log.parent.mkdir(parents=True, exist_ok=True)
-                with outcomes_log.open("a", encoding="utf-8") as fh:
-                    fh.write(json.dumps(outcome, sort_keys=True) + "\n")
-                cached_outcomes[tid] = outcome
-                newly_fetched += 1
+                metrics = fallback_fn(tid)
+                used_fallback = True
                 if pace_seconds > 0:
                     time.sleep(pace_seconds)
             except Exception as exc:
                 fetch_errors.append({"tweet_id": tid, "error": str(exc)})
                 continue
 
+        raw_views = metrics.get("views")
+        raw_bookmarks = metrics.get("bookmarks")
+        raw_quotes = metrics.get("quotes")
+        outcome = {
+            "tweet_id": tid,
+            "target_id": row.get("target_id"),
+            "views": int(raw_views) if raw_views is not None else None,
+            "bookmarks": int(raw_bookmarks) if raw_bookmarks is not None else None,
+            "likes": int(metrics.get("likes") or 0),
+            "replies": int(metrics.get("replies") or 0),
+            "retweets": int(metrics.get("retweets") or 0),
+            "quotes": int(raw_quotes) if raw_quotes is not None else None,
+            "source": metrics.get("source") or ("vxtwitter" if used_fallback else "x_v2"),
+            "fetched_at": metrics.get(
+                "fetched_at",
+                now.isoformat(timespec="seconds").replace("+00:00", "Z"),
+            ),
+        }
+        outcomes_log.parent.mkdir(parents=True, exist_ok=True)
+        with outcomes_log.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(outcome, sort_keys=True) + "\n")
+        cached_outcomes[tid] = outcome
+        newly_fetched += 1
+        if used_fallback:
+            n_fetched_fallback += 1
+        else:
+            n_fetched_x_v2 += 1
+
+    evaluated: list[dict] = []
+    for row in mature_rows:
+        tid = str(row["tweet_id"])
+        outcome = cached_outcomes.get(tid)
+        if outcome is None:
+            continue
         eng = outcome["likes"] + 3 * outcome["replies"] + 2 * outcome["retweets"]
         evaluated.append(
             {
                 **row,
-                "actual_views": outcome["views"],
+                "actual_views": outcome.get("views"),
+                "actual_bookmarks": outcome.get("bookmarks"),
                 "actual_likes": outcome["likes"],
                 "actual_replies": outcome["replies"],
                 "actual_retweets": outcome["retweets"],
+                "actual_quotes": outcome.get("quotes"),
                 "actual_engagement": eng,
+                "outcome_source": outcome.get("source"),
             }
         )
 
     # Strict chronological ordering for reporting
     evaluated.sort(key=lambda r: (str(r.get("posted_at") or ""), str(r.get("tweet_id") or "")))
 
-    preds_all = [float(r["predicted_score"]) for r in evaluated]
-    eng_all = [math.log1p(float(r["actual_engagement"])) for r in evaluated]
-    rho_eng = spearman_rho(preds_all, eng_all)
-    top20_eng = top_k_precision(preds_all, eng_all, frac=0.20)
-
     with_views = [r for r in evaluated if r["actual_views"] is not None]
     preds_v = [float(r["predicted_score"]) for r in with_views]
     views_v = [math.log1p(float(r["actual_views"])) for r in with_views]
     rho_views = spearman_rho(preds_v, views_v)
     top20_views = top_k_precision(preds_v, views_v, frac=0.20)
+
+    preds_all = [float(r["predicted_score"]) for r in evaluated]
+    eng_all = [math.log1p(float(r["actual_engagement"])) for r in evaluated]
+    rho_eng = spearman_rho(preds_all, eng_all)
+    top20_eng = top_k_precision(preds_all, eng_all, frac=0.20)
 
     n_eval = len(evaluated)
     ready_for_refit = n_eval >= ML_REFIT_MIN_N
@@ -632,18 +831,248 @@ def evaluate_outcomes(
 
     return {
         "hygiene": hygiene,
+        "primary_metric": "log1p(views)",
+        "spearman_rho": rho_views,
+        "top20_precision": top20_views,
         "n_evaluated": n_eval,
         "n_with_views": len(with_views),
         "newly_fetched": newly_fetched,
+        "n_fetched_x_v2": n_fetched_x_v2,
+        "n_fetched_vxtwitter_fallback": n_fetched_fallback,
         "fetch_errors": fetch_errors,
-        "spearman_rho_engagement": rho_eng,
-        "top20_precision_engagement": top20_eng,
         "spearman_rho_views": rho_views,
         "top20_precision_views": top20_views,
+        "spearman_rho_engagement": rho_eng,
+        "top20_precision_engagement": top20_eng,
         "ready_for_ml_refit": ready_for_refit,
         "ml_refit_threshold": ML_REFIT_MIN_N,
         "refit_status": refit_status,
     }
+
+
+def _read_json_or_jsonl_rows(path: pathlib.Path) -> list[dict]:
+    if not path.exists() or not path.is_file():
+        return []
+    text = path.read_text(encoding="utf-8").strip()
+    if not text:
+        return []
+    if path.suffix == ".jsonl":
+        rows: list[dict] = []
+        for line in text.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+                if isinstance(obj, dict):
+                    rows.append(obj)
+            except json.JSONDecodeError:
+                continue
+        return rows
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        return []
+    if isinstance(payload, list):
+        return [r for r in payload if isinstance(r, dict)]
+    if isinstance(payload, dict):
+        for key in ("candidates", "items", "data", "tweets"):
+            if isinstance(payload.get(key), list):
+                return [r for r in payload[key] if isinstance(r, dict)]
+    return []
+
+
+def load_hot_watch_candidates(
+    hot_watch_source: pathlib.Path | None = DEFAULT_HOT_WATCH_DIR,
+    *,
+    max_age_hours: float = 6.0,
+    now_utc: dt.datetime | None = None,
+) -> list[dict]:
+    """Read fresh (< max_age_hours) reply candidates from x-hot-watch JSON/JSONL files."""
+    if hot_watch_source is None or not hot_watch_source.exists():
+        return []
+    now = now_utc or dt.datetime.now(dt.timezone.utc)
+
+    files: list[pathlib.Path] = []
+    if hot_watch_source.is_file():
+        files = [hot_watch_source]
+    else:
+        for name in ("hot.jsonl", "review.jsonl", "mentions.jsonl"):
+            p = hot_watch_source / name
+            if p.exists():
+                files.append(p)
+        for p in sorted(hot_watch_source.glob("*.json")):
+            if p not in files:
+                files.append(p)
+
+    by_id: dict[str, dict] = {}
+    for fp in files:
+        for raw in _read_json_or_jsonl_rows(fp):
+            tid = str(raw.get("tweet_id") or raw.get("post_id") or raw.get("id") or "").strip()
+            if not tid:
+                continue
+            ts_str = raw.get("created_at") or raw.get("queued_utc") or raw.get("notified_utc") or raw.get("timestamp")
+            age_h = raw.get("age_h", raw.get("age_hours"))
+            if age_h is None and ts_str:
+                parsed = _parse_iso_utc(str(ts_str))
+                if parsed is not None:
+                    age_h = max(0.0, (now - parsed).total_seconds() / 3600.0)
+            if age_h is None or float(age_h) > max_age_hours:
+                continue
+
+            cand = dict(raw)
+            cand["tweet_id"] = tid
+            cand["age_h"] = round(float(age_h), 4)
+            cand.setdefault("source_file", fp.name)
+            if tid not in by_id:
+                by_id[tid] = cand
+            else:
+                # Merge richer fields without losing existing metrics
+                merged = dict(by_id[tid])
+                for k, v in cand.items():
+                    if merged.get(k) is None and v is not None:
+                        merged[k] = v
+                by_id[tid] = merged
+
+    candidates = list(by_id.values())
+    candidates.sort(key=lambda c: (float(c.get("age_h", 999.0)), str(c.get("tweet_id") or "")))
+    return candidates
+
+
+def build_live_reply_queue(
+    *,
+    hot_watch_source: pathlib.Path | None = DEFAULT_HOT_WATCH_DIR,
+    candidates: list[dict] | None = None,
+    output_path: pathlib.Path | None = DEFAULT_REPLY_QUEUE_PATH,
+    ledger_path: pathlib.Path | None = DEFAULT_LEDGER,
+    forecast_log: pathlib.Path = DEFAULT_FORECAST_LOG,
+    max_age_hours: float = 6.0,
+    top_k: int = 5,
+    max_enrich: int = SCOUT_ENRICH_MAX_CANDIDATES,
+    seed: int | None = None,
+    now_utc: dt.datetime | None = None,
+    enrich_fetcher: Callable[[list[str]], dict[str, dict]] | None = None,
+    skip_network: bool = False,
+) -> dict:
+    """Scout fresh <6h candidates, batch-enrich missing metrics via xurl-sci (<=25), and rank Top K.
+
+    Writes the live ranked Top-K Reply-Guy Queue (3/4 Exploit + 1/4 Explore) to `output_path`.
+    """
+    now = (now_utc or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone.utc)
+    now_iso = now.isoformat(timespec="seconds").replace("+00:00", "Z")
+
+    loaded = (
+        [dict(c) for c in candidates]
+        if candidates is not None
+        else load_hot_watch_candidates(hot_watch_source, max_age_hours=max_age_hours, now_utc=now)
+    )
+    for c in loaded:
+        tid = str(c.get("tweet_id") or c.get("post_id") or c.get("id") or "").strip()
+        if tid:
+            c["tweet_id"] = tid
+
+    replied_ids = load_replied_ids(ledger_path) if ledger_path is not None else set()
+    need_enrich_ids = [
+        c["tweet_id"]
+        for c in loaded
+        if c.get("tweet_id")
+        and c["tweet_id"] not in replied_ids
+        and (
+            c.get("likes") is None
+            or c.get("replies") is None
+            or c.get("views") is None
+            or c.get("followers") is None
+            or c.get("is_root") is None
+        )
+    ]
+
+    enriched_count = 0
+    enrich_error: str | None = None
+    enrich_skipped_over_cap = 0
+    if not skip_network and need_enrich_ids:
+        if len(need_enrich_ids) <= max_enrich:
+            to_enrich = need_enrich_ids
+        else:
+            to_enrich = need_enrich_ids[:max_enrich]
+            enrich_skipped_over_cap = len(need_enrich_ids) - max_enrich
+        efn = enrich_fetcher or fetch_x_v2_candidates
+        try:
+            enriched_map = efn(to_enrich) or {}
+            for c in loaded:
+                tid = c.get("tweet_id")
+                if tid in enriched_map:
+                    em = enriched_map[tid]
+                    for k, v in em.items():
+                        if v is not None:
+                            c[k] = v
+                    created_ts = _parse_iso_utc(c.get("created_at"))
+                    if created_ts is not None:
+                        c["age_h"] = round(max(0.0, (now - created_ts).total_seconds() / 3600.0), 4)
+                    enriched_count += 1
+        except Exception as exc:
+            enrich_error = str(exc)
+
+    prior = load_forecasts(forecast_log)
+    recent_buckets = [r["bucket"] for r in reversed(prior[-EXPLORE_HISTORY_WINDOW:]) if r.get("bucket")]
+    selected, rejected = select_reply_queue(
+        loaded,
+        ledger_path=ledger_path,
+        recent_buckets=recent_buckets,
+        start_slot_index=len(prior),
+        seed=seed,
+        max_slots=top_k,
+    )
+
+    queue_rows = []
+    for item in selected:
+        tid = str(item.get("tweet_id") or "")
+        author = item.get("author") or item.get("handle")
+        url = item.get("url") or (f"https://x.com/{author}/status/{tid}" if author else f"https://x.com/i/status/{tid}")
+        queue_rows.append(
+            {
+                "rank": item["rank"],
+                "tweet_id": tid,
+                "author": author,
+                "url": url,
+                "predicted_score": item["predicted_score"],
+                "slot_type": item["slot_type"],
+                "selection_prob": item["selection_prob"],
+                "candidate_count": item["candidate_count"],
+                "bucket": item["bucket"],
+                "age_h": round(float(item.get("age_h", item.get("age_hours", 0.0))), 2),
+                "likes": int(item.get("likes") or 0),
+                "replies": int(item.get("replies") or 0),
+                "views": item.get("views"),
+                "followers": item.get("followers"),
+                "score_breakdown": item["score_breakdown"],
+                "text_snippet": str(item.get("text") or "")[:140],
+            }
+        )
+
+    payload = {
+        "updated_at_utc": now_iso,
+        "source": str(hot_watch_source) if hot_watch_source is not None else "inline_candidates",
+        "max_age_hours": max_age_hours,
+        "top_k": top_k,
+        "candidates_loaded": len(loaded),
+        "candidates_enriched": enriched_count,
+        "enrich_skipped_over_cap": enrich_skipped_over_cap,
+        "enrich_error": enrich_error,
+        "eligible_count": len(loaded) - len(rejected),
+        "rejected_count": len(rejected),
+        "queue": queue_rows,
+        "rejected_sample": [
+            {
+                "tweet_id": r.get("tweet_id"),
+                "author": r.get("author"),
+                "reasons": r.get("rejection_reasons", []),
+            }
+            for r in rejected[:10]
+        ],
+    }
+    if output_path is not None:
+        _atomic_write_json(output_path, payload)
+    return payload
 
 
 def audit_ledger_cold_replies(
@@ -708,7 +1137,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ledger", type=pathlib.Path, default=DEFAULT_LEDGER)
     parser.add_argument("--forecast-log", type=pathlib.Path, default=DEFAULT_FORECAST_LOG)
     parser.add_argument("--outcomes-log", type=pathlib.Path, default=DEFAULT_OUTCOMES_LOG)
-    parser.add_argument("--evaluate-outcomes", action="store_true", help="Evaluate >=24h logged forecasts via vxtwitter")
+    parser.add_argument("--evaluate-outcomes", action="store_true", help="Evaluate >=24h logged forecasts via batched X v2 (vxtwitter fallback)")
+    parser.add_argument("--scout-queue", action="store_true", help="Build live Top-K Reply-Guy Queue from x-hot-watch JSON")
+    parser.add_argument("--hot-watch-source", type=pathlib.Path, default=DEFAULT_HOT_WATCH_DIR)
+    parser.add_argument("--queue-out", type=pathlib.Path, default=DEFAULT_REPLY_QUEUE_PATH)
+    parser.add_argument("--top-k", type=int, default=5)
+    parser.add_argument("--skip-network", action="store_true", help="Skip X v2 enrichment in --scout-queue")
     parser.add_argument("--audit-ledger", action="store_true", help="Print raw-data hygiene audit of ledger cold replies")
     parser.add_argument("--log-forecast", action="store_true", help="Log a single pre-publish forecast record")
     parser.add_argument("--tweet-id")
@@ -754,6 +1188,19 @@ def main(argv: list[str] | None = None) -> int:
             outcomes_log=args.outcomes_log,
         )
         print(json.dumps(report, indent=2))
+        return 0
+
+    if args.scout_queue:
+        queue_doc = build_live_reply_queue(
+            hot_watch_source=args.hot_watch_source,
+            output_path=args.queue_out,
+            ledger_path=args.ledger,
+            forecast_log=args.forecast_log,
+            top_k=args.top_k,
+            seed=args.seed,
+            skip_network=args.skip_network,
+        )
+        print(json.dumps(queue_doc, indent=2))
         return 0
 
     if args.rank:

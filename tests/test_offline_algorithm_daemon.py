@@ -185,6 +185,9 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
                 skip_network=False,
                 fetcher=failing_vx,
                 zernio_fetcher=failing_zernio,
+                reply_forecast_log=state_dir / "empty_forecasts.jsonl",
+                reply_outcomes_log=state_dir / "empty_outcomes.jsonl",
+                hot_watch_source=state_dir / "missing_hot_watch",
                 sync_rstate_enabled=False,
                 now=datetime(2027, 1, 2, 14, 15, tzinfo=timezone.utc),
             )
@@ -193,6 +196,8 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
             self.assertFalse(snap["live_refresh"]["zernio_refreshed"])
             self.assertEqual(snap["tracked_roots"]["3001"]["likes"], 7)
             self.assertEqual(len(snap["top5"]["x_ready"]), 3)
+            self.assertEqual(snap["reply_ranker_24h"]["newly_fetched"], 0)
+            self.assertEqual(snap["reply_guy_queue"]["candidates_loaded"], 0)
 
     def test_fresh_bookmarks_36h_exponential_decay(self):
         with tempfile.TemporaryDirectory() as td:
