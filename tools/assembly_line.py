@@ -2,16 +2,16 @@
 """Executable 3-stage Open-Science Assembly Line CLI.
 
 Stages:
-  1. ideas   — Refreshes/reads ideas-loop + ideas_backlog.json + live engagement
+  1. ideas   - Refreshes/reads ideas-loop + ideas_backlog.json + live engagement
                topic weights from the published ledger, ranking top 5 ideas to swarm.
-  2. story   — Audits ready-to-launch studies from publish_backlog.json and the
+  2. story   - Audits ready-to-launch studies from publish_backlog.json and the
                latest HUB_AND_DEX_AUDIT_*.md for Hub URL, Zenodo DOI, and
                Skydex/Earthdex/Pastdex PR status (--dex).
-  3. publish — Checks rolling 24h reply velocity and >=3h root launch spacing,
+  3. publish - Checks rolling 24h reply velocity and >=3h root launch spacing,
                selects the next highest-ranked ready bundle, and builds a
                ready-to-execute gtm_launch_packet.py command (never auto-posts).
 
-Zero external dependencies (Python 3 stdlib only).
+Local forensic screening uses the arsenal when available.
 """
 
 from __future__ import annotations
@@ -32,6 +32,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backlog_ranker as _br
+from factory_arsenal import PAPER_FIELDS, screen_paper
+from factory_seed_gate import check_factory_seed
 
 REPO_ROOT = Path(os.environ.get("RSTACK_ROOT", Path(__file__).resolve().parent.parent))
 STATE_DIR = Path(os.environ.get("RSTATE_DIR", REPO_ROOT / "state"))
@@ -221,18 +223,35 @@ def _refresh_ideas_loop(run_refresh: bool) -> tuple[dict[str, Any], str]:
     return _load_json(IDEAS_RUNNER_LATEST, {"days": 7, "lanes": []}), source
 
 
-def run_stage1_ideas(roots: list[dict[str, Any]], run_refresh: bool) -> dict[str, Any]:
+def _seed_allowed(item: dict[str, Any]) -> bool:
+    for key in ("seed", "seed_file", "seed_path", "source", "path", *PAPER_FIELDS):
+        value = item.get(key)
+        if not value:
+            continue
+        if key not in ("seed_file", "seed_path") and not str(value).strip().lower().endswith("_seed.md"):
+            continue
+        try:
+            result = check_factory_seed(REPO_ROOT / str(value).strip())
+        except (OSError, ValueError):
+            return False
+        if not result["ok"]:
+            return False
+    return True
+
+
+def run_stage1_ideas(roots: list[dict[str, Any]], run_refresh: bool, *, screens=None) -> dict[str, Any]:
     ideas_runner, runner_source = _refresh_ideas_loop(run_refresh=run_refresh)
     topic_weights = _compute_topic_weights(roots, ideas_runner)
     backlog = _load_json(IDEAS_BACKLOG_PATH, {"items": []})
     items = backlog.get("items", []) if isinstance(backlog, dict) else []
 
+    screens = {} if screens is None else screens
     ranked: list[dict[str, Any]] = []
     for it in items:
         if not isinstance(it, dict):
             continue
         status = str(it.get("status", "UNSTARTED")).upper()
-        if status in EXCLUDED_IDEA_STATUSES:
+        if status in EXCLUDED_IDEA_STATUSES or not _seed_allowed(it):
             continue
         pillar = str(it.get("pillar") or _classify_pillar(f"{it.get('title', '')} {it.get('genre', '')}"))
         x_score = float(it.get("x_score") or 0.0)
@@ -254,6 +273,7 @@ def run_stage1_ideas(roots: list[dict[str, Any]], run_refresh: bool) -> dict[str
                 "topic_weight": weight,
                 "weighted_score": weighted_score,
                 "hook": it.get("hook", ""),
+                "sleuth_arsenal": screen_paper(it, REPO_ROOT, screens),
             }
         )
 
@@ -310,7 +330,7 @@ def _check_dex_status_in_audit(item: dict[str, Any], dex_target: str, audit_text
     return f"verify_{dex_target}_pr"
 
 
-def run_stage2_story(persist_scores: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
+def run_stage2_story(persist_scores: bool = False, *, screens=None) -> tuple[dict[str, Any], dict[str, Any]]:
     backlog = _load_json(PUBLISH_BACKLOG_PATH, {"items": []})
     if isinstance(backlog, dict) and isinstance(backlog.get("items"), list):
         _br.enrich_scores(backlog)
@@ -322,10 +342,12 @@ def run_stage2_story(persist_scores: bool = False) -> tuple[dict[str, Any], dict
     audit_path = _find_latest_audit_md()
     audit_text = audit_path.read_text(encoding="utf-8", errors="ignore") if audit_path else ""
 
+    # Filter the selection view only. Keep blocked records on disk for review.
+    items = [it for it in items if isinstance(it, dict) and _seed_allowed(it)]
+    backlog = dict(backlog, items=items) if isinstance(backlog, dict) else {"items": []}
+    screens = {} if screens is None else screens
     ready_studies: list[dict[str, Any]] = []
     for it in items:
-        if not isinstance(it, dict):
-            continue
         status = str(it.get("status", "")).upper()
         if status not in READY_STATUSES and it.get("id") != sched_id:
             continue
@@ -360,6 +382,7 @@ def run_stage2_story(persist_scores: bool = False) -> tuple[dict[str, Any], dict
                 "dex_target": dex_target,
                 "dex_pr_status": dex_pr_status,
                 "bundle_complete": bundle_complete,
+                "sleuth_arsenal": screen_paper(it, REPO_ROOT, screens),
                 "whats_missing": it.get("whats_missing", ""),
             }
         )
@@ -567,7 +590,7 @@ def _print_summary(manifest: dict[str, Any]) -> None:
     elif preempt.get("scheduled_id"):
         print(
             f"  Scheduled Slot: {preempt['scheduled_id']} (Rank #{preempt.get('scheduled_rank')}, "
-            f"X={preempt.get('scheduled_x_score')}, TAM={preempt.get('scheduled_tam')}) — holds #1 among ready challengers."
+            f"X={preempt.get('scheduled_x_score')}, TAM={preempt.get('scheduled_tam')}) - holds #1 among ready challengers."
         )
     if s3.get("gtm_command"):
         print(f"  Next GTM (dry-run): {s3['gtm_command']}")
@@ -602,16 +625,23 @@ def main() -> int:
     if args.status and not args.run:
         do_run = False
 
+    screens = {}
     if args.register_result:
         bl = _br.load_backlog()
         raw = json.loads(Path(args.register_result).read_text(encoding="utf-8"))
         batch = raw if isinstance(raw, list) else [raw]
-        for entry in batch:
+        existing = {it["id"]: it for it in bl["items"] if "id" in it}
+        candidates = [{**existing.get(entry.get("id"), {}), **entry} for entry in batch]
+        if not all(_seed_allowed(entry) for entry in candidates):
+            sys.stderr.write("Seed rejected. Check the source with factory_seed_gate.py seed.\n")
+            return 46
+        for entry, candidate in zip(batch, candidates):
+            entry["sleuth_arsenal"] = screen_paper(candidate, REPO_ROOT, screens)
             _br.register_or_update_item(bl, entry, scheduled_id=args.scheduled_id)
         _br.save_backlog(bl, channel="x", ready_only=False)
 
     roots = _load_ledger_roots()
-    stage1 = run_stage1_ideas(roots, run_refresh=do_run)
+    stage1 = run_stage1_ideas(roots, run_refresh=do_run, screens=screens)
     if args.use_decision_prescreen:
         if __package__:
             from .factory_decision_prescreen import prescreen_candidate
@@ -620,7 +650,7 @@ def main() -> int:
 
         for idea in stage1["top5"]:
             idea["decision_prescreen"] = prescreen_candidate(idea["title"], idea["hook"])
-    stage2, backlog = run_stage2_story(persist_scores=do_run)
+    stage2, backlog = run_stage2_story(persist_scores=do_run, screens=screens)
     stage3 = run_stage3_publish(
         roots,
         stage2,

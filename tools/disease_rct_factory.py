@@ -33,6 +33,7 @@ REPO_ROOT = Path(os.environ.get("RSTACK_ROOT", TOOLS_DIR.parent))
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
+from factory_arsenal import screen_paper
 from publish_queue import enqueue_verified_artifact  # noqa: E402
 FACTORY_STATE_DIR = Path(
     os.environ.get(
@@ -392,6 +393,10 @@ STRICT RULES:
    - `Fatal`: Verified primary conclusion reversal (recomputed primary outcome or ITT analysis flips statistical significance or treatment direction). *(COPE: Expression of Concern or Retraction)*
 5. Only mark `"verified": true` if you directly downloaded the primary source and reproduced the discrepancy with a self-contained Python calculation in this workspace.
 6. NEVER post to X, NEVER send emails, NEVER touch external accounts.
+7. For EVERY trial, including clean trials, save the full JATS XML or extracted
+   PDF text (.txt), available CSV/TSV tables and figure images together under
+   papers/<trial-id>/ in this workspace. Use a separate folder per paper.
+   Include at least one findings row per trial and reuse its paper_dir for all its rows.
 
 REQUIRED OUTPUT:
 Write a valid JSON object to `{result_path}` with this exact schema:
@@ -405,6 +410,7 @@ Write a valid JSON object to `{result_path}` with this exact schema:
     {{
       "id": "<short-kebab-slug-e.g.-pmid12345678-endpoint-flip>",
       "title": "<concise plain-English finding title>",
+      "paper_dir": "papers/<trial-id>",
       "pmid": "<PMID or empty>",
       "doi": "<DOI or empty>",
       "nct_id": "<NCT ID or empty>",
@@ -567,6 +573,7 @@ def _build_backlog_entries(
                 "conclusion_reversal": is_fatal,
                 "audit_severity": sev_label,
                 "audit_level": sev_label,
+                "sleuth_arsenal": f.get("sleuth_arsenal"),
                 "cope_outcome": cope_outcome,
                 "source_factory": "factory-101-disease-rct",
                 "slice_slug": slice_def["slug"],
@@ -836,6 +843,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             parsed = _extract_json_fallback((run_record.get("codex") or {}).get("stdout_tail", ""))
 
         findings = parsed.get("findings", []) if isinstance(parsed, dict) and isinstance(parsed.get("findings"), list) else []
+        screens = {}
+        for finding in findings:
+            if isinstance(finding, dict):
+                finding["sleuth_arsenal"] = screen_paper(finding, workdir, screens, confined=True)
         backlog_entries = _build_backlog_entries(slice_def, findings, run_file)
 
         run_record["parsed_result"] = parsed
