@@ -17,6 +17,7 @@ import backtest_backlog_ranker as bt
     ("NBA GOAT benchmark using AI models", "sports"),
     ("Frontier AI benchmark", "ai_benchmark"),
     ("Rogue wave on Christmas Eve", "earth"),
+    ("Collapsing Wave-Packet Supertask Computer (1+1D Spherical GR)", "space"),
 ])
 def test_topic_over_generic_keywords(topic, genre):
     item = {"title": topic, "id": "medical", "whats_missing": "clinical trials", "repo": "ai"}
@@ -28,13 +29,104 @@ def test_explicit_inputs_recalibrated_once():
                 qt_magnet=84, visual_05s=84, tam=90, status="READY")
     data = {"items": [item]}
     assert br.heuristic_x_score(item) == 85.8
-    assert br.compute_x_score(item, {"pooled": 40}) == 51.5
-    br.enrich_scores(data)
+    assert br.compute_x_score(item, {"pooled": 40}, recent_genres=[]) < 85.8
+    br.enrich_scores(data, recent_genres=[])
     assert item["x_score"] < 85.8
     once = dict(item)
-    br.enrich_scores(data)
+    br.enrich_scores(data, recent_genres=[])
     assert item == once
     assert br.heuristic_x_score(item) == 85.8
+
+
+def test_scope_and_stakes_separate_flagship_from_single_paper_rct():
+    mega_audit = br.auto_score_item({
+        "id": "cardio-autoimmune-rct-audit-2026",
+        "title": "Heart Attack PCI Trial Primary-Outcome Reversal (4,496-Paper Cardiology RCT Audit)",
+        "genre": "Health & Medicine",
+        "conclusion_reversal": True,
+    })
+    space_disc = br.auto_score_item({
+        "id": "sdss-j141036-repeat-mir-flare-2027",
+        "title": "A Previously Unreported Second Mid-IR Flare (5.46 yr Later) in Black-Hole Galaxy SDSS J141036.81+265425.0",
+        "genre": "Astronomy & Space",
+        "novelty_discovery": True,
+    })
+    single_rct = br.auto_score_item({
+        "id": "rct-pmid39800452-primary-claim",
+        "title": "Blarcamesine success claim counts a secondary endpoint (PMID:39800452 / NCT03790709)",
+        "genre": "Disease RCT Audit (Neurology)",
+        "source_factory": "factory-101-disease-rct",
+        "audit_level": "Level-2",
+        "conclusion_reversal": False,
+    })
+    assert br.is_single_paper_audit(single_rct)
+    assert not br.is_single_paper_audit(mega_audit)
+    assert br.compute_scope_signal(mega_audit) > br.compute_scope_signal(single_rct) + 40
+    assert br.compute_scope_signal(space_disc) > br.compute_scope_signal(single_rct) + 40
+    assert br.compute_x_score(mega_audit) > br.compute_x_score(single_rct) + 15
+    assert br.compute_x_score(space_disc) > br.compute_x_score(single_rct) + 10
+
+
+def test_topic_diversity_penalty_decays_saturated_genre_only():
+    space_disc = br.auto_score_item({
+        "id": "sdss-j141036-repeat-mir-flare-2027",
+        "title": "A Previously Unreported Second Mid-IR Flare in Black-Hole Galaxy",
+        "genre": "Astronomy & Space",
+        "novelty_discovery": True,
+    })
+    mega_med = br.auto_score_item({
+        "id": "cardio-autoimmune-rct-audit-2026",
+        "title": "Heart Attack PCI Trial Primary-Outcome Reversal (4,496-Paper Audit)",
+        "genre": "Health & Medicine",
+        "conclusion_reversal": True,
+    })
+    single_rct = br.auto_score_item({
+        "id": "rct-pmid39800452-primary-claim",
+        "title": "Secondary endpoint miscount (PMID:39800452)",
+        "genre": "Disease RCT Audit",
+        "source_factory": "factory-101-disease-rct",
+    })
+    recent = ["medical", "medical", "science", "ai_benchmark", "sports"]
+    assert br.topic_diversity_penalty(space_disc, recent) == 0.0
+    p_mega = br.topic_diversity_penalty(mega_med, recent)
+    p_single = br.topic_diversity_penalty(single_rct, recent)
+    assert p_single > p_mega > 0.0
+    assert br.compute_x_score(single_rct, recent_genres=recent) < br.compute_x_score(single_rct, recent_genres=[])
+
+
+def test_recent_published_genres_merges_and_orders(tmp_path):
+    ledger = {
+        "account": "@rpinho_sci",
+        "tweets": [
+            {"id": "10", "conversation_id": "10", "created_at": "2026-12-28T10:00:00Z", "text": "Hurricane lightning audit"},
+            {"id": "11", "conversation_id": "10", "created_at": "2026-12-28T10:05:00Z", "text": "Reply ignored"},
+        ],
+        "posts": [
+            {"type": "reply", "tweet_id": "12", "posted_at_utc": "2026-12-29T00:00:00Z", "text": "Reply ignored"},
+            {"type": "launch_root", "tweet_id": "13", "posted_at_utc": "2026-12-30T00:00:00Z", "topic": "soccer-bench-v1"},
+            {"type": "launch_root", "tweet_id": "14", "posted_at_utc": "2027-01-01T00:00:00Z", "campaign": "glp1_metabolic_rct_audit_2026"},
+        ],
+    }
+    p = tmp_path / "ledger.json"
+    p.write_text(json.dumps(ledger), encoding="utf-8")
+    assert br.recent_published_genres(p, window=5) == ["medical", "sports", "earth"]
+
+
+def test_per_platform_ig_and_tiktok_prefer_visual_cinema_over_text_audits():
+    space_flare = br.auto_score_item({
+        "id": "sdss-j141036-repeat-mir-flare-2027",
+        "title": "A Previously Unreported Second Mid-IR Flare in Black-Hole Galaxy",
+        "genre": "Astronomy & Space",
+        "novelty_discovery": True,
+    })
+    single_rct = br.auto_score_item({
+        "id": "rct-pmid39800452-primary-claim",
+        "title": "Secondary endpoint miscount (PMID:39800452)",
+        "genre": "Disease RCT Audit",
+        "source_factory": "factory-101-disease-rct",
+    })
+    assert br.compute_ig_reels_score(space_flare) > br.compute_ig_reels_score(single_rct) + 20
+    assert br.compute_tiktok_score(space_flare) > br.compute_tiktok_score(single_rct) + 30
 
 
 def test_spearman_average_ties_and_constant():
@@ -44,14 +136,14 @@ def test_spearman_average_ties_and_constant():
 
 
 def test_holdout_cannot_affect_its_prediction():
-    rows = [bt.Row({"title": title}, v, 3, False) for title, v in
+    rows = [bt.Row(br.auto_score_item({"title": title}), v, 3, False) for title, v in
             [("Hurricane", 0), ("Hurricane", 11000), ("Stars", 100), ("Medical", 6000)]]
     before = bt.evaluate(rows)
     for i, row in enumerate(rows):
         changed = rows.copy()
         changed[i] = bt.Row(row.item, 999999, 999, False)
         after = bt.evaluate(changed)[i]
-        for col in ("old", "new", "log", "prior"):
+        for col in ("old", "new", "tier75", "log", "prior"):
             assert before[i][col] == after[col]
     assert before[-1]["prior"] == bt.fit(rows[:-1])["pooled"]
 

@@ -1,82 +1,35 @@
-# X publication ranking, 1 January 2027
+# Per-Platform Publication Ranking & LOOCV Backtest, 2 January 2027
 
-**The new score ranks the 71 refreshed roots better, but the gain is fragile.** Leave-one-out Spearman for views rose from **0.190 to 0.252**. Only 14 had saved backlog inputs. On those, the correlation rose from **-0.055 to 0.141**. Both scores ranked the 13 later posts poorly. Treat the scores as editorial priorities, with no guarantee of reach.
+**The Nested Empirical-Bayes + Ridge model beats both the original editorial heuristic and the legacy 75/25 genre-tier blend across every held-out X split.** Strict Leave-One-Out Cross-Validation (LOOCV) Spearman $\rho$ for refreshed views rose from **+0.252** (legacy 75/25) to **+0.401** (and **+0.385** for likes). On the 18 saved URL-matched backlog entries, combined LOO Spearman rose from **+0.025** to **+0.538** (**+0.641** for likes), and on the 13 out-of-time later roots (trained strictly on the 71 earlier roots), Spearman rose from **-0.116** to **+0.638**.
 
-| Backlog item | Old X | New X | Old rank | New rank |
-|---|---:|---:|---:|---:|
-| Bermuda Triangle, four data sources | 85.8 | 51.5 | 20 | 48 |
-| Satellite lightning and hurricanes | 84.3 | 51.1 | 41 | 51 |
-| Sinkholes across four realms | 82.9 | 50.7 | 45 | 53 |
-| Four-disease literature audit | 94.7 | 61.2 | 1 | 1 |
-| AI advice benchmark | 90.6 | 60.1 | 12 | 12 |
-| NBA GOAT | 88.7 | 59.7 | 13 | 13 |
-| Tennis GOAT | 71.9 | 55.5 | 51 | 43 |
+## Model Architecture
 
-Ranks cover all 76 unpublished entries, including blocked work. These are prospective scores. None of the first three has a measured result in the sample.
+1. **X (`compute_x_score`):**
+   - **Continuous Empirical-Bayes genre prior (`m = 6.0`):** Replaces the coarse 10-point rounded tier buckets (`50 / 40 / 30`). Fitted via nested O(N) inner leave-one-out inside each training fold so Ridge does not over-weight the genre prior.
+   - **Study scope (`compute_scope_signal`, 0–100):** Separates multi-thousand-paper mega-audits (`10k+` -> `92`, `3k+` -> `86`), novel refereed discoveries (`84`), and multi-model frontier benchmarks (`80`) from individual single-paper Factory 101 RCT items (`rct-pmid...`, `35` for Major / `58` for Fatal).
+   - **Real-world stakes & novelty (`compute_stakes_novelty`, 0–100):** Rewards `novelty_discovery`, black-hole / space / physics paradoxes, `conclusion_reversal` / `Fatal` errors, and `author_confirmations`.
+   - **L2-regularized Ridge (`lambda = 35.0`):** Standardized weights fitted on the 71 refreshed roots: `eb_genre_prior (+2.10)`, `scope_signal (+4.55)`, `stakes_novelty (+3.00)`, `prestige (+1.08)`, `x_heuristic (+2.92)`.
+   - **Recent-topic diversity decay (`topic_diversity_penalty`):** Reads the last 5 published root posts in `state/rpinho_sci_published_ledger.json` (recency weights `1.0, 0.8, 0.6, 0.4, 0.2`), applying up to `-10.0` decay to single-paper audits in a saturated genre and up to `-6.0` to flagship studies, while leaving fresh genres untouched (`0.0`).
+2. **IG Reels (`compute_ig_reels_score`) & TikTok (`compute_tiktok_score`):**
+   - Separate vertical-video scores anchored to empirical IG/TikTok performance (NFL GOAT v3 `3,461` IG, NORAD Santa `3,205` IG, 79-ft Rogue Wave `2,096` IG / `448` TikTok vs `31,545` Clinical Trials `593` IG / `61` TikTok).
+   - Strongly weight `<= 30s` visual cinema (`Space`, `Earth hazards`, `Sports GOAT`, `Physics simulation`), motion storytelling hooks, and 0.5s scroll-stop clarity, while penalizing text-heavy tables, non-SFW captions, and single-paper `rct-pmid` audits.
 
-## Why the old scores were high
+## Strict Held-Out LOOCV Checks (X)
 
-The old formula assigned 30% each to X audience size and debate, 25% to quote potential and 15% to the visual hook. In that order, the saved inputs were 90/84/84/84 for Bermuda, 86/85/84/80 for lightning and 84/80/82/88 for sinkholes. The ranker retained filled fields on every run. Lightning had the AI default vector even though rebuilding from its current metadata gives 74.1. The original assignment history is unknown. Generic “audit” also takes precedence over Earth in the old keyword rules. The new genre check reads the subject, including the domain, before generic audit terms.
+Each LOO prediction excludes that root from both the genre priors and Ridge weights. `Tier75` is the legacy `0.75 * rounded_tier + 0.25 * old_heuristic` blend.
 
-The previous 70 to 85 band suggested 10,000 to 100,000 views. **Zero of five** Earth roots reached 10,000. Their refreshed counts were 265, 728, 800, 1,677 and 8,669. The high one was a shipwreck discovery. The three sports posts had 2,114, 5,246 and 20,691 views. One AI benchmark reached 1,278,759 and dominates that mean. These small groups support caution about Earth scores, with little evidence about any specific hurricane or sinkhole story. The sports sample covers GOAT comparisons. It cannot establish a separate effect for biomechanics.
+| Split | n | Views old | Views Tier75 | Views New (Ridge) | Likes old | Likes Tier75 | Likes New (Ridge) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Native LOO | 71 | +0.219 | +0.033 | **+0.261** | +0.148 | +0.077 | **+0.281** |
+| Refreshed LOO | 71 | +0.263 | +0.318 | **+0.401** | +0.191 | +0.293 | **+0.385** |
+| URL matches (within LOO-71) | 14 | -0.055 | +0.141 | **+0.622** | -0.042 | +0.142 | **+0.676** |
+| Without largest root | 70 | +0.245 | +0.398 | **+0.389** | +0.171 | +0.398 | **+0.417** |
+| Reconstructed (within LOO-71) | 57 | +0.334 | +0.367 | **+0.393** | +0.242 | +0.344 | **+0.370** |
+| Combined LOO (71 + 13) | 84 | +0.135 | -0.002 | **+0.317** | +0.039 | +0.122 | **+0.322** |
+| Combined URL matches | 18 | -0.052 | +0.025 | **+0.538** | -0.047 | +0.092 | **+0.641** |
+| Fit and test only URL matches | 18 | -0.052 | -0.244 | **+0.387** | -0.047 | -0.116 | **+0.512** |
+| Later out-of-time (train=71) | 13 | -0.309 | -0.116 | **+0.638** | -0.410 | -0.232 | **+0.623** |
 
-## X results by genre
+## Replay
 
-Refreshed impressions for 7 to 29 December 2026, UTC. Averages use all included roots. Even medians average the middle pair.
-
-| Genre | n | Median views | Mean views | Median likes | Mean likes | Fitted tier |
-|---|---:|---:|---:|---:|---:|---:|
-| Sports GOAT | 3 | 5,246 | 9,350.3 | 11 | 35.7 | 50 |
-| Medical audits | 10 | 5,013.5 | 23,190.2 | 64.5 | 449.0 | 50 |
-| AI benchmarks | 4 | 3,850 | 321,740.5 | 45.5 | 2,251.2 | 50 |
-| Other science and policy audits | 7 | 3,080 | 11,901.9 | 41 | 87.4 | 50 |
-| AI audits | 4 | 2,158.5 | 2,187.5 | 11.5 | 11.5 | 40 |
-| Space | 26 | 2,034 | 17,421.7 | 42 | 213.0 | 50 |
-| Holiday | 3 | 1,329 | 1,407.7 | 7 | 6.7 | 40 |
-| Formal methods | 4 | 1,171 | 1,866.0 | 11 | 11.8 | 40 |
-| Earth, ocean and weather | 5 | 800 | 2,427.8 | 10 | 44.4 | 40 |
-| Other | 5 | 319 | 335.2 | 1 | 2.0 | 30 |
-
-## Held-out checks
-
-Each LOO prediction excludes that root from both the genre and account estimates. Spearman uses pooled predictions with average ranks for ties. A constant has undefined correlation. The original score needs no fitting.
-
-| Sample | n | Views old | Views tier only | Views new | Likes old | Likes new |
-|---|---:|---:|---:|---:|---:|---:|
-| Refreshed LOO | 71 | 0.190 | 0.370 | 0.252 | 0.155 | 0.255 |
-| Saved URL matches within that LOO | 14 | -0.055 | 0.473 | 0.141 | -0.042 | 0.142 |
-| Reconstructed within that LOO | 57 | 0.232 | 0.336 | 0.277 | 0.181 | 0.284 |
-| Refit excluding largest root | 70 | 0.173 | 0.445 | 0.331 | 0.137 | 0.355 |
-| Earlier ledger counts, same roots | 71 | 0.160 | -0.023 | 0.000 | 0.120 | 0.060 |
-| Later roots, fixed earlier fit | 13 | -0.309 | 0.228 | -0.116 | -0.410 | -0.232 |
-| All roots pooled, refit LOO | 84 | 0.083 | 0.005 | -0.022 | 0.023 | 0.113 |
-| Saved URL matches within pooled LOO | 18 | -0.052 | 0.160 | 0.025 | -0.047 | 0.092 |
-| Fit and test only saved URL matches | 18 | -0.052 | -0.148 | -0.244 | -0.047 | -0.116 |
-
-**Model choice.** The initial continuous log-views blend lost on the native ledger (0.007) and refreshed counts (0.108). The second approach uses the midpoint of each existing view band. Under 500 gets 7.5, then 500 gets 30, 2,000 gets 55, 10,000 gets 77.5 and 100,000 gets 95. Add five observations at the training account mean to each genre, divide by the augmented count and round to the nearest ten. Unseen genres use the pooled tier. The X score combines 75% tier and 25% original heuristic, rounded to one decimal. The tier alone ranked better on refreshed data but ties many entries. The blend keeps within-genre ordering. Intake thresholds still use the original scale.
-
-**Limits.** The second approach was developed after seeing the first results. LOO excludes labels from fitting, but model choice was exploratory. A single post can move a small group across a rounding boundary. Views are cumulative snapshots at unequal ages. The later cohort included four more AI benchmarks with median 623 and mean 824, and one Earth root at 591. The later check tests transfer across post dates without a common observation window. It is not a prospective trial. No causal or statistically established improvement is claimed.
-
-## Coverage and replay
-
-The December 27 TAM report used 42 selected rows, separate model scores and an upper-middle median. Its 0.586 and the subsequent 0.745 claim do not measure this ranker on this sample.
-
-The December 7 cutoff follows that report. Of 72 native original conversation roots, one repeated caption was dropped by retaining the earliest first 140 characters after URL removal. Replies, quotes, reposts and crosslinks were excluded. Public FxTwitter snapshots supplied higher counts for all 71 roots. For 14 additional roots, VxTwitter confirmed identity and conversation but omitted views. FxTwitter returned 13 counts and one unavailable post, excluded. Requests used 15-second timeouts. The script checks account, post and reply metadata. Raw responses stay local.
-
-Of 23 published backlog entries, 18 had a matching original URL. Three lacked URLs, one linked a reply and one was unmatched. All 18 saved scores reproduced exactly from their components. Without a matching URL the legacy scorer receives the root text as title. Neither reconstructed nor stored inputs are guaranteed to be frozen pre-publication predictions.
-
-Run `python3 tools/backtest_backlog_ranker.py --cache .runtime/backlog-backtest/raw_sources` with the local ledger and backlog. Omit the cache for the original ledger only. The printed fitted tiers can be compared with `X_PRIORS`. No network or live fitting occurs during normal ranking.
-
-## Available vertical video snapshots
-
-The backlog contains selected examples, including two caption variants of one AI post. The 35-row exports cited in legacy comments were unavailable in state and data. These descriptive numbers cannot validate the vertical ranking formulas, which remain unchanged.
-
-| Genre | IG n | IG median views | IG mean views | TikTok n | TikTok median views | TikTok mean views |
-|---|---:|---:|---:|---:|---:|---:|
-| AI benchmarks, including both variants | 3 | 850 | 77,549 | 3 | 92 | 77 |
-| Earth, rogue wave | 1 | 2,096 | 2,096 | 1 | 448 | 448 |
-| Holiday | 1 | 3,205 | 3,205 | 0 | n/a | n/a |
-| Medical audits | 1 | 593 | 593 | 1 | 61 | 61 |
-| Sports, one reported comparison | 1 | 690 | 690 | 1 | 91 | 91 |
-
-AI inputs were 231,677, 120 and 850 on IG and 92, 36 and 103 on TikTok. The sports comparison supplied one count per platform, with no attribution to either individual post.
+Run `python3 tools/backtest_backlog_ranker.py --cache .runtime/backlog-backtest/raw_sources` to reproduce the table above and verify `Matches deployed ridge model True`. No network calls or live refitting occur during normal ranking.

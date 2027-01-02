@@ -16,6 +16,7 @@ except Exception:
 
 STATE = Path(__file__).resolve().parents[1] / "state"
 BACKLOG_PATH = str(STATE / "publish_backlog.json")
+LEDGER_PATH = str(STATE / "rpinho_sci_published_ledger.json")
 MD_OUT = str(STATE / "PUBLISH_BACKLOG.md")
 READY_STATUSES = {"READY", "READY_TO_LAUNCH", "READY_TO_PUBLISH", "CARDS_READY", "SCHEDULED"}
 
@@ -35,22 +36,22 @@ def auto_score_item(it):
     hay = " ".join(
         str(it.get(k) or "")
         for k in ("title", "genre", "category", "hub_repo", "repo", "assets", "whats_missing")
-    ).lower()
+    ).lower().replace("-", " ").replace("_", " ")
 
     def _has_any(tokens):
         return any(re.search(rf"(?<![a-z0-9]){re.escape(tok)}(?![a-z0-9])", hay) for tok in tokens)
 
-    # Baseline priors by topic family (word-boundary matched to avoid 'rct' in 'antarctic' or 'ai' in 'gaia')
-    if _has_any(("cancer", "alzheimer", "diabetes", "glp-1", "ozempic", "mounjaro", "heart", "stroke", "depression", "clinical", "trial", "trials", "rct", "rcts", "medical")):
+    # Baseline priors by topic family (subject matter checked before generic audit/error terms)
+    if _has_any(("cancer", "alzheimer", "diabetes", "glp 1", "ozempic", "mounjaro", "heart", "stroke", "depression", "clinical", "trial", "trials", "rct", "rcts", "medical")):
         base = dict(tam=88, dm=82, vis=78, x_tam=86, x_debate=86, ig_tam=84, qt=84, cinema=72, prestige=84, text_heavy=1, rg=86)
+    elif _has_any(("roman", "jwst", "nasa", "lens", "lenses", "galaxy", "black hole", "star", "stars", "pulsar", "exoplanet", "space", "gaia", "tno", "tnos", "astronomy", "gravitational wave", "relativity", "supertask")):
+        base = dict(tam=78, dm=74, vis=86, x_tam=78, x_debate=74, ig_tam=82, qt=76, cinema=86, prestige=82, text_heavy=0, rg=78)
+    elif _has_any(("quake", "earthquake", "ocean", "rogue wave", "dinosaur", "volcano", "eruption", "eruptions", "kilauea", "seamount", "methane", "climate", "history", "eclipse", "cipher", "epigraphy", "lidar", "calipso", "earth", "emit", "hurricane", "sinkhole", "bermuda")):
+        base = dict(tam=76, dm=74, vis=82, x_tam=74, x_debate=72, ig_tam=80, qt=72, cinema=82, prestige=78, text_heavy=0, rg=72)
     elif _has_any(("fraud", "error", "errors", "pubpeer", "retract", "retraction", "journal", "audit", "10,581", "paper", "papers")):
         base = dict(tam=84, dm=78, vis=76, x_tam=85, x_debate=86, ig_tam=74, qt=84, cinema=68, prestige=82, text_heavy=1, rg=86)
     elif _has_any(("bench", "benchmark", "benchmarks", "llm", "llms", "ai", "gpt", "claude", "gemini", "leaderboard", "sycophancy")):
         base = dict(tam=82, dm=76, vis=80, x_tam=86, x_debate=85, ig_tam=70, qt=84, cinema=70, prestige=80, text_heavy=1, rg=88)
-    elif _has_any(("roman", "jwst", "nasa", "lens", "lenses", "galaxy", "black hole", "star", "stars", "pulsar", "exoplanet", "space", "gaia", "tno", "tnos", "astronomy")):
-        base = dict(tam=78, dm=74, vis=86, x_tam=78, x_debate=74, ig_tam=82, qt=76, cinema=86, prestige=82, text_heavy=0, rg=78)
-    elif _has_any(("quake", "earthquake", "ocean", "rogue wave", "dinosaur", "volcano", "eruption", "eruptions", "kilauea", "seamount", "methane", "climate", "history", "eclipse", "cipher", "epigraphy", "lidar", "calipso", "earth", "emit")):
-        base = dict(tam=76, dm=74, vis=82, x_tam=74, x_debate=72, ig_tam=80, qt=72, cinema=82, prestige=78, text_heavy=0, rg=72)
     elif _has_any(("tao", "erdos", "erdős", "ramsey", "lean", "proof", "theorem", "constant", "math")):
         base = dict(tam=64, dm=52, vis=66, x_tam=72, x_debate=70, ig_tam=48, qt=76, cinema=60, prestige=88, text_heavy=1, rg=76)
     else:
@@ -132,28 +133,76 @@ def heuristic_x_score(it):
     )
 
 
-# X calibration from original roots. Refit with tools/backtest_backlog_ranker.py.
+# Continuous Empirical-Bayes genre priors + Nested-EB Ridge model (lam=35, m=6)
+# fitted on 71 refreshed original X roots. Refit with tools/backtest_backlog_ranker.py.
 # Scores are priority indices, not probabilities or expected view counts.
 X_PRIORS = {
-    "ai_audit": 40, "ai_benchmark": 50, "earth": 40, "formal": 40,
-    "holiday": 40, "medical": 50, "other": 30, "pooled": 40,
-    "science": 50, "space": 50, "sports": 50,
+    "ai_audit": 43.77,
+    "ai_benchmark": 47.77,
+    "earth": 38.2,
+    "formal": 41.27,
+    "holiday": 39.74,
+    "medical": 51.73,
+    "other": 29.79,
+    "pooled": 44.61,
+    "science": 48.09,
+    "space": 46.96,
+    "sports": 50.58,
+}
+
+X_RIDGE_MODEL = {
+    "priors": X_PRIORS,
+    "mu": [45.427, 65.718, 54.958, 81.746, 79.121],
+    "sd": [5.158, 13.946, 8.048, 5.059, 4.884],
+    "y_mean": 44.613,
+    "w": [2.102, 4.5533, 3.0041, 1.0786, 2.9233],
+    "ridge_lambda": 35.0,
+    "eb_pseudo_posts": 6.0,
+}
+
+# Genre visual-cinema calibration for vertical short-form video (<=30s motion storytelling),
+# anchored to empirical IG Reels / TikTok performance (NFL GOAT v3 3,461 IG, NORAD 3,205 IG,
+# 79-ft Rogue Wave 2,096 IG / 448 TT vs 31,545 Clinical Trials 593 IG / 61 TT).
+IG_GENRE_CINEMA_ADJ = {
+    "space": 6.0,
+    "earth": 5.0,
+    "sports": 6.0,
+    "holiday": 5.0,
+    "ai_benchmark": 0.0,
+    "science": -4.0,
+    "medical": -6.0,
+    "ai_audit": -6.0,
+    "formal": -8.0,
+    "other": -2.0,
+}
+
+TIKTOK_GENRE_CINEMA_ADJ = {
+    "space": 6.0,
+    "earth": 6.0,
+    "sports": 5.0,
+    "holiday": 4.0,
+    "ai_benchmark": -2.0,
+    "science": -6.0,
+    "medical": -8.0,
+    "ai_audit": -8.0,
+    "formal": -10.0,
+    "other": -3.0,
 }
 
 
 def x_genre(item):
     """Use subject matter before generic words such as audit, AI or benchmark."""
     topic = " ".join(str(item.get(k) or "") for k in ("domain", "genre", "category", "title"))
-    topic = topic.lower().replace("_", " ")
+    topic = topic.lower().replace("_", " ").replace("-", " ")
 
     def matches(pattern):
         return re.search(r"\b(?:" + pattern + r")\b", topic) is not None
 
     if matches(r"santa|norad"):
         return "holiday"
-    if matches(r"space[- ]weather"):
+    if matches(r"space weather"):
         return "space"
-    if matches(r"history-ciphers|history-epidemiology"):
+    if matches(r"history ciphers|history epidemiology"):
         return "other"
     earth = any(re.match(r"earth\b", str(item.get(k) or ""), re.I)
                 for k in ("domain", "genre", "category"))
@@ -165,7 +214,7 @@ def x_genre(item):
         return "earth"
     if matches(r"christmas"):
         return "holiday"
-    if matches(r"ai coaches|benchmark-fitness|physics soccer arena|model olympics"):
+    if matches(r"ai coaches|benchmark fitness|physics soccer arena|model olympics"):
         return "ai_benchmark"
     if matches(r"goat|sports?|soccer|nfl|nba|mlb|nhl|tennis|cricket|boxing|football|basketball"):
         # Model Olympics compares AI agents, not historical athletes.
@@ -174,12 +223,13 @@ def x_genre(item):
     if matches(r"homelessness|deepfake|science papers|science a fraud|research labs"):
         return "science"
     if matches(r"medical|medicine|biomedical|clinical|trials?|rcts?|disease\w*|oncology|"
-               r"cancer|diabetes|alzheimer\w*|glp-1|ozempic|pharma|fda|allergy|cardiology"):
+               r"cancer|diabetes|alzheimer\w*|glp 1|ozempic|pharma|fda|allergy|cardiology"):
         return "medical"
     if matches(r"lean|lean4|formal verification|proofs?|erd[oő]s|math records|tao"):
         return "formal"
     if matches(r"space|astronomy|gaia|tess|nasa|telescope\w*|stars?|planet\w*|galax\w*|"
-               r"asteroids?|alien\w*|seti|black hole|dyson|supergiants?|three-body|stellar"):
+               r"asteroids?|alien\w*|seti|black hole|dyson|supergiants?|three body|stellar|"
+               r"gravitational wave|relativity|supertask|mid ir flare"):
         return "space"
     if matches(r"claude conjectures?|ai audits?|x algorithm|metascience"):
         return "ai_audit"
@@ -190,38 +240,247 @@ def x_genre(item):
     return "other"
 
 
-def compute_x_score(it, priors=None):
-    """Keep one quarter of the editorial score to differentiate similar posts."""
-    if priors is None:
-        priors = X_PRIORS
-    prior = priors.get(x_genre(it), priors["pooled"])
-    return round(0.75 * prior + 0.25 * heuristic_x_score(it), 1)
+def extract_corpus_scale(item):
+    """Extract maximum study corpus size (papers, trials, stars, models, records)."""
+    text = " ".join(str(item.get(k) or "") for k in ("title", "notes", "whats_missing")).lower()
+    best = 0.0
+    pattern = (
+        r"(?<![a-z0-9/\.])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*([kmb])?\+?[\s\-]+"
+        r"(?:[a-z0-9\-]+[\s\-]+){0,3}"
+        r"(?:papers?|trials?|rcts?|studies|excel|files?|stars?|galaxies|systems?|"
+        r"objects?|sources?|clips?|videos?|ais?|models?|accidents?|incidents?|"
+        r"patients?|records?|sensors?|waves?|earthquakes?|quakes?|samples?)\b"
+    )
+    for m in re.finditer(pattern, text):
+        raw = m.group(1).replace(",", "")
+        try:
+            val = float(raw)
+        except ValueError:
+            continue
+        # Ignore bare calendar years (e.g. 2024, 2026)
+        if 1900 <= val <= 2030 and not m.group(2) and "," not in m.group(1):
+            continue
+        mult = {"k": 1e3, "m": 1e6, "b": 1e9}.get(m.group(2) or "", 1.0)
+        best = max(best, val * mult)
+    return best
+
+
+def is_single_paper_audit(item):
+    """Identify individual single-paper Factory 101 RCT items vs multi-thousand-paper audits."""
+    iid = str(item.get("id") or "").lower()
+    sf = str(item.get("source_factory") or "").lower()
+    title = str(item.get("title") or "").lower()
+    if iid.startswith("rct-pmid") or "factory-101" in sf:
+        return True
+    if re.search(r"\bpmid[:\s]?\d+\b", title) and extract_corpus_scale(item) < 50:
+        return True
+    return False
+
+
+def compute_scope_signal(item):
+    """0-100 score for study scope: mega-audit / novel discovery / frontier benchmark >> single-paper typo."""
+    if is_single_paper_audit(item):
+        sev = str(item.get("audit_severity") or item.get("audit_level") or item.get("severity") or "").strip().lower()
+        if item.get("conclusion_reversal") or sev in ("fatal", "level-3", "level 3", "l3"):
+            return 58.0
+        return 35.0
+    scale = extract_corpus_scale(item)
+    score = 55.0
+    if scale >= 10000:
+        score = 92.0
+    elif scale >= 3000:
+        score = 86.0
+    elif scale >= 500:
+        score = 78.0
+    elif scale >= 50:
+        score = 68.0
+    elif scale >= 10:
+        score = 62.0
+    hay = " ".join(str(item.get(k) or "") for k in ("title", "genre", "category", "notes")).lower().replace("-", " ").replace("_", " ")
+    if item.get("novelty_discovery") or re.search(
+        r"\b(previously unreported|unreported|uncataloged|newly discovered|hidden|"
+        r"supertask|paradox|black hole|technosignature|great dimmings?|"
+        r"repeat.*flare|mid ir flare|gravitational lens)\b",
+        hay,
+    ):
+        score = max(score, 84.0)
+    if re.search(r"\b(goat bench|bench|benchmark|arena)\b", hay) and (
+        scale >= 15 or re.search(r"\b(\d+\s*ais?|\d+\s*models?|frontier|blind)\b", hay)
+    ):
+        score = max(score, 80.0)
+    return score
+
+
+def compute_stakes_novelty(item):
+    """0-100 score for real-world stakes, novelty discovery, conclusion reversals, and author confirmations."""
+    hay = " ".join(str(item.get(k) or "") for k in ("title", "genre", "category", "notes")).lower().replace("-", " ").replace("_", " ")
+    score = 50.0
+    if item.get("novelty_discovery") or re.search(
+        r"\b(previously unreported|unreported|uncataloged|newly discovered|hidden|"
+        r"first ever|repeat.*flare|mid ir flare|gravitational lens|great dimmings?)\b",
+        hay,
+    ):
+        score += 22.0
+    if re.search(r"\b(black hole|paradox|supertask|gravitational wave|alien|technosignature|dyson)\b", hay):
+        score += 14.0
+    sev = str(item.get("audit_severity") or item.get("audit_level") or item.get("severity") or "").strip().lower()
+    if item.get("conclusion_reversal") or sev in ("fatal", "level-3", "level 3", "l3"):
+        score += 20.0
+    elif re.search(r"\b(impossible|broken|error|errors|fraud|revers\w*|wrong|fail\w*|myth|debunk|fake|contradict\w*)\b", hay):
+        score += 12.0
+    ac = item.get("author_confirmations")
+    if isinstance(ac, list):
+        ac_n = len(ac)
+    elif isinstance(ac, (int, float)):
+        ac_n = int(ac)
+    else:
+        ac_n = 1 if item.get("author_reply_received") else 0
+    if ac_n > 0:
+        score += min(15.0, 8.0 + 3.0 * ac_n)
+    return max(0.0, min(100.0, score))
+
+
+def recent_published_genres(ledger_path=None, window=5):
+    """Read the last `window` published root posts from the ledger (most recent first)."""
+    path = Path(ledger_path) if ledger_path is not None else Path(LEDGER_PATH)
+    if not path.exists():
+        return []
+    try:
+        ledger = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    entries = []
+    seen = set()
+    for t in ledger.get("tweets", []):
+        tid = str(t.get("id") or "")
+        if not tid or t.get("conversation_id") != tid or t.get("referenced_tweets") or t.get("in_reply_to_user_id"):
+            continue
+        ts = str(t.get("created_at") or "")
+        if ts:
+            seen.add(tid)
+            entries.append((ts, tid, x_genre({"title": t.get("text", "")})))
+    for p in ledger.get("posts", []):
+        kind = p.get("type") or p.get("kind")
+        if kind not in ("post", "root", "launch_root"):
+            continue
+        tid = str(p.get("tweet_id") or "")
+        if not tid:
+            m = re.search(r"/status/(\d+)", str(p.get("url") or p.get("post1_url") or ""))
+            tid = m.group(1) if m else ""
+        if tid and tid in seen:
+            continue
+        ts = str(
+            p.get("posted_at_utc")
+            or p.get("published_at_utc")
+            or p.get("timestamp_utc")
+            or p.get("timestamp")
+            or ""
+        )
+        if not ts:
+            continue
+        if tid:
+            seen.add(tid)
+        text = " ".join(str(p.get(k) or "") for k in ("topic", "campaign", "title", "text"))
+        entries.append((ts, tid, x_genre({"title": text})))
+    entries.sort(key=lambda x: x[0])
+    return [g for _, _, g in reversed(entries[-window:])]
+
+
+def topic_diversity_penalty(item, recent_genres=None):
+    """Recency-weighted saturation penalty when the same genre was published in the last 5 roots."""
+    if not recent_genres:
+        return 0.0
+    g = x_genre(item)
+    weights = (1.0, 0.8, 0.6, 0.4, 0.2)
+    exposure = sum(weights[i] for i, rg in enumerate(recent_genres[: len(weights)]) if rg == g)
+    if exposure <= 0.0:
+        return 0.0
+    if is_single_paper_audit(item):
+        return round(min(10.0, 5.0 * exposure), 2)
+    return round(min(6.0, 2.5 * exposure), 2)
+
+
+def x_feature_vector(it, priors=None):
+    """Return the 5-feature standardized input vector for the X Ridge model."""
+    p = priors if priors is not None else X_PRIORS
+    g = x_genre(it)
+    return [
+        float(p.get(g, p["pooled"])),
+        compute_scope_signal(it),
+        compute_stakes_novelty(it),
+        float(it.get("prestige", 70)),
+        float(heuristic_x_score(it)),
+    ]
+
+
+def compute_x_score(it, priors=None, model=None, recent_genres=None):
+    """Regularized Empirical-Bayes + Ridge X score with optional recent-topic diversity decay."""
+    if model is not None:
+        mdl = model
+        p = priors if priors is not None else mdl["priors"]
+    elif isinstance(priors, dict) and "w" in priors and "mu" in priors:
+        mdl = priors
+        p = mdl["priors"]
+    else:
+        mdl = X_RIDGE_MODEL
+        p = priors if priors is not None else mdl["priors"]
+    feats = x_feature_vector(it, priors=p)
+    xs = [(feats[j] - mdl["mu"][j]) / (mdl["sd"][j] or 1.0) for j in range(len(feats))]
+    pred = mdl["y_mean"] + sum(mdl["w"][j] * xs[j] for j in range(len(feats)))
+    pred -= topic_diversity_penalty(it, recent_genres)
+    return round(max(0.0, min(100.0, pred)), 1)
+
+
+def _motion_story_bonus(it):
+    """Bonus for <=30s visual-motion storytelling hooks (cinema, simulation, natural hazards, biomechanics)."""
+    hay = " ".join(str(it.get(k) or "") for k in ("title", "genre", "category", "assets", "notes")).lower().replace("-", " ")
+    bonus = 0.0
+    if re.search(
+        r"\b(black hole|flare|rogue wave|sinkhole|volcano|eruption|hurricane|lightning|"
+        r"biomechanics|simulation|supertask|paradox|gravitational|eclipse|shipwreck|sonar|plunge)\b",
+        hay,
+    ):
+        bonus += 3.0
+    if re.search(r"\b(9:16|mp4|video|cinema|reel|animation)\b", hay):
+        bonus += 2.0
+    return bonus
 
 
 def compute_ig_reels_score(it):
-    # IG Reels rewards <=30s visual-phenomenon cinema (45%) + universal human TAM (30%)
-    # + partner/friend DM shareability (25%), minus text-heavy (-10) and non-SFW caption (-6) penalties.
+    """IG Reels score: visual cinema (45%) + universal human TAM (25%) + DM shareability (20%)
+    + 0.5s scroll-stop (10%) + genre cinema & <=30s motion storytelling, minus text-heavy/RCT/SFW penalties.
+    """
     tam = it.get("tam", 70)
     dm = it.get("dm_shareability", 70)
     vis = it.get("visual_05s", 70)
     visual_cinema = it.get("visual_cinema", vis)
+    g = x_genre(it)
     base = (
         0.45 * visual_cinema
-        + 0.30 * it.get("ig_tam", tam)
-        + 0.25 * dm
+        + 0.25 * it.get("ig_tam", tam)
+        + 0.20 * dm
+        + 0.10 * vis
     )
-    pen = (10.0 if it.get("text_heavy", 0) else 0.0) + (0.0 if it.get("sfw_clean", 1) else 6.0)
-    return round(max(0.0, min(100.0, base - pen)), 1)
+    adj = IG_GENRE_CINEMA_ADJ.get(g, 0.0) + _motion_story_bonus(it)
+    pen = (10.0 if it.get("text_heavy", 0) else 0.0) + (0.0 if it.get("sfw_clean", 1) else 8.0)
+    if is_single_paper_audit(it):
+        pen += 8.0
+    return round(max(0.0, min(100.0, base + adj - pen)), 1)
 
 
 def compute_tiktok_score(it):
-    # TikTok rewards pure <=30s visual-phenomenon cinema (65%) + 0.5s scroll-stop (35%),
-    # minus strong text-heavy benchmark/audit (-16) and strict SFW (-14) penalties.
+    """TikTok score: pure <=30s visual cinema (65%) + 0.5s hook clarity (35%)
+    + genre cinema & motion storytelling, minus heavy text-heavy/RCT and strict SFW penalties.
+    """
     vis = it.get("visual_05s", 70)
     visual_cinema = it.get("visual_cinema", vis)
+    g = x_genre(it)
     base = 0.65 * visual_cinema + 0.35 * vis
+    adj = TIKTOK_GENRE_CINEMA_ADJ.get(g, 0.0) + _motion_story_bonus(it)
     pen = (16.0 if it.get("text_heavy", 0) else 0.0) + (0.0 if it.get("sfw_clean", 1) else 14.0)
-    return round(max(0.0, min(100.0, base - pen)), 1)
+    if is_single_paper_audit(it):
+        pen += 10.0
+    return round(max(0.0, min(100.0, base + adj - pen)), 1)
 
 
 def compute_ig_tiktok_score(it):
@@ -239,20 +498,33 @@ def compute_overall_virality(it):
     )
 
 
-def enrich_scores(data):
+def enrich_scores(data, recent_genres=None):
     # Migrate the legacy formula without touching the other channel descriptions.
     if "scoring_formula" in data:
+        new_x_desc = (
+            "x_score = Ridge(eb_genre_prior, scope_signal, stakes_novelty, prestige, x_heuristic) "
+            "- topic_diversity_penalty(last_5_roots)"
+        )
         data["scoring_formula"] = data["scoring_formula"].replace(
             "x_score = 0.30*x_tam + 0.30*x_debate + 0.25*qt_magnet + 0.15*visual_05s",
+            new_x_desc,
+        ).replace(
             "x_heuristic = 0.30*x_tam + 0.30*x_debate + 0.25*qt_magnet + 0.15*visual_05s"
             "; x_score = round(0.75*x_prior + 0.25*x_heuristic, 1)",
+            new_x_desc,
         )
+    if recent_genres is None:
+        recent_genres = recent_published_genres()
+    data["recent_published_genres"] = list(recent_genres)
     for it in data["items"]:
         auto_score_item(it)
         it["x_genre"] = x_genre(it)
         it["x_prior"] = X_PRIORS.get(it["x_genre"], X_PRIORS["pooled"])
+        it["x_scope"] = compute_scope_signal(it)
+        it["x_stakes"] = compute_stakes_novelty(it)
+        it["x_diversity_penalty"] = topic_diversity_penalty(it, recent_genres)
         it["x_heuristic"] = heuristic_x_score(it)
-        it["x_score"] = compute_x_score(it)
+        it["x_score"] = compute_x_score(it, recent_genres=recent_genres)
         it["ig_reels_score"] = compute_ig_reels_score(it)
         it["tiktok_score"] = compute_tiktok_score(it)
         it["ig_tiktok_score"] = compute_ig_tiktok_score(it)
@@ -475,13 +747,16 @@ def render_md(data, channel="x", ready_only=False):
     items.sort(key=sort_key_for_channel(channel))
 
     filter_note = " | Filter: **`READY ONLY`**" if ready_only else ""
+    recent_note = ", ".join(data.get("recent_published_genres") or []) or "none"
     lines = [
         "# Master Running Publication Backlog (X vs IG Reels vs TikTok vs Virality vs Prestige)",
         "",
         f"Updated: `{data['updated_at']}` | Sorted by: **`{channel.upper()}`**{filter_note} | Total Unpublished: **{total_unpublished}** | Ready Now: **{ready_count}**",
         "",
-        "X priority weights the historical genre tier at 75% and the original score at 25%. "
-        "Scores are for ranking. [See the backtest and limitations](BACKLOG_RANKER_BACKTEST.md).",
+        f"X priority uses a Nested Empirical-Bayes + Ridge model (EB genre prior + study scope + stakes/novelty + prestige + editorial heuristic) "
+        f"with recency-weighted topic-diversity decay against the last 5 published roots (`{recent_note}`). "
+        f"IG Reels and TikTok separately weight <=30s visual cinema, motion storytelling, and SFW/text-heavy fit. "
+        f"[See the backtest and limitations](BACKLOG_RANKER_BACKTEST.md).",
         "",
         "| Rank | X | IG Reels | TikTok | Viral | RG Fit | TAM | Prest | Ready | Genre | Best Window (ET) | Hub | Repo | Zenodo DOI | What's Missing | ID | Title |",
         "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|---|:---:|---|---|",

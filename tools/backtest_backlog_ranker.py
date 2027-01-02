@@ -17,6 +17,8 @@ else:
 
 START = "2026-12-07"
 PSEUDO_POSTS = 5
+EB_PSEUDO_POSTS = 6.0
+RIDGE_LAMBDA = 35.0
 
 
 @dataclass
@@ -85,22 +87,97 @@ def fit(rows):
             for k, v in sorted(groups.items())}
 
 
+def _solve_linear(A, b):
+    """Pure-Python Gaussian elimination with partial pivoting."""
+    n = len(b)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(M[r][col]))
+        M[col], M[piv] = M[piv], M[col]
+        if abs(M[col][col]) < 1e-12:
+            continue
+        for r in range(col + 1, n):
+            factor = M[r][col] / M[col][col]
+            for c in range(col, n + 1):
+                M[r][c] -= factor * M[col][c]
+    x = [0.0] * n
+    for r in range(n - 1, -1, -1):
+        if abs(M[r][r]) < 1e-12:
+            continue
+        x[r] = (M[r][n] - sum(M[r][c] * x[c] for c in range(r + 1, n))) / M[r][r]
+    return x
+
+
+def fit_ridge(rows, lam=RIDGE_LAMBDA, m=EB_PSEUDO_POSTS):
+    """Fit Nested-EB genre priors + L2-regularized Ridge model using O(N) inner LOO priors."""
+    n = len(rows)
+    genres = [ranker.x_genre(r.item) for r in rows]
+    ys = [tier(r.views) for r in rows]
+    total_y = sum(ys)
+    g_sum = defaultdict(float)
+    g_cnt = defaultdict(int)
+    for g, yv in zip(genres, ys):
+        g_sum[g] += yv
+        g_cnt[g] += 1
+    pooled_all = total_y / n
+    priors = {"pooled": round(pooled_all, 2)}
+    for g in sorted(g_sum):
+        priors[g] = round((g_sum[g] + m * pooled_all) / (g_cnt[g] + m), 2)
+
+    X = []
+    for i, r in enumerate(rows):
+        g = genres[i]
+        yv = ys[i]
+        pooled_loo = (total_y - yv) / (n - 1) if n > 1 else pooled_all
+        eb_loo = ((g_sum[g] - yv) + m * pooled_loo) / ((g_cnt[g] - 1) + m)
+        X.append([
+            eb_loo,
+            ranker.compute_scope_signal(r.item),
+            ranker.compute_stakes_novelty(r.item),
+            float(r.item.get("prestige", 70)),
+            float(ranker.heuristic_x_score(r.item)),
+        ])
+    d = len(X[0])
+    mu = [sum(row[j] for row in X) / n for j in range(d)]
+    sd = [math.sqrt(sum((row[j] - mu[j]) ** 2 for row in X) / n) or 1.0 for j in range(d)]
+    y_mean = total_y / n
+    Xs = [[(row[j] - mu[j]) / sd[j] for j in range(d)] for row in X]
+    XtX = [[sum(Xs[i][j] * Xs[i][k] for i in range(n)) + (lam if j == k else 0.0) for k in range(d)] for j in range(d)]
+    Xty = [sum(Xs[i][j] * (ys[i] - y_mean) for i in range(n)) for j in range(d)]
+    w = _solve_linear(XtX, Xty)
+    return {
+        "priors": priors,
+        "mu": [round(v, 3) for v in mu],
+        "sd": [round(v, 3) for v in sd],
+        "y_mean": round(y_mean, 3),
+        "w": [round(v, 4) for v in w],
+        "ridge_lambda": float(lam),
+        "eb_pseudo_posts": float(m),
+    }
+
+
+def legacy_tier75_score(item, priors):
+    prior = priors.get(ranker.x_genre(item), priors["pooled"])
+    return round(0.75 * prior + 0.25 * ranker.heuristic_x_score(item), 1)
+
+
 def evaluate(rows, training=None):
     """Pool one held-out prediction per root. External rows use a single earlier fit."""
-    external = (fit(training), log_fit(training)) if training is not None else None
+    external = (fit(training), log_fit(training), fit_ridge(training)) if training is not None else None
     result = []
     for i, row in enumerate(rows):
         if external:
-            priors, logs = external
+            priors, logs, ridge = external
         else:
             train = rows[:i] + rows[i+1:]
-            priors, logs = fit(train), log_fit(train)
+            priors, logs, ridge = fit(train), log_fit(train), fit_ridge(train)
         genre = ranker.x_genre(row.item)
         result.append(dict(genre=genre, matched=row.matched, views=row.views, likes=row.likes,
                            old=ranker.heuristic_x_score(row.item),
-                           log=ranker.compute_x_score(row.item, logs),
+                           log=legacy_tier75_score(row.item, logs),
                            prior=priors.get(genre, priors["pooled"]),
-                           new=ranker.compute_x_score(row.item, priors)))
+                           tier75=legacy_tier75_score(row.item, priors),
+                           new=ranker.compute_x_score(row.item, model=ridge)))
     return result
 
 
@@ -196,7 +273,7 @@ def report(label, results):
 
     if results:
         print(f"| {label} | {len(results)} | " + " | ".join(
-            rho(x, y) for y in ("views", "likes") for x in ("old", "log", "prior", "new")) + " |")
+            rho(x, y) for y in ("views", "likes") for x in ("old", "tier75", "prior", "new")) + " |")
 
 
 def summary(rows):
@@ -225,7 +302,7 @@ def main():
     if len(native) < 2:
         raise SystemExit("Need at least two eligible roots")
     loo = evaluate(refreshed)
-    print("| Split | n | Views old | Log | Tier | New | Likes old | Log | Tier | New |")
+    print("| Split | n | Views old | Tier75 | Tier | New (Ridge) | Likes old | Tier75 | Tier | New (Ridge) |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     if refreshed != native:
         report("Native LOO", evaluate(native))
@@ -252,8 +329,11 @@ def main():
         print("\nLater snapshots\n")
         summary(future)
     print("\nUpdated impressions", sum(a != b for a, b in zip(native, refreshed)))
-    print("X_PRIORS =", fit(refreshed))
-    print("Matches deployed priors", fit(refreshed) == ranker.X_PRIORS)
+    fitted = fit_ridge(refreshed)
+    print("X_PRIORS =", fitted["priors"])
+    print("X_RIDGE_MODEL =", json.dumps(fitted, sort_keys=True))
+    print("Matches deployed priors", fitted["priors"] == ranker.X_PRIORS)
+    print("Matches deployed ridge model", fitted == ranker.X_RIDGE_MODEL)
 
 
 if __name__ == "__main__":
