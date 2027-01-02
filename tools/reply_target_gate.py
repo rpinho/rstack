@@ -29,9 +29,11 @@ def evaluate_target(
     age_hours: float,
     replies: int,
     is_root: bool,
+    likes: int | None = None,
     replied_ids: set[str] | None = None,
     max_age_hours: float = 6.0,
     max_replies: int = 50,
+    min_likes: int = 10,
 ) -> tuple[bool, list[str]]:
     failures: list[str] = []
     if not is_root:
@@ -40,6 +42,8 @@ def evaluate_target(
         failures.append(f"TOO_OLD ({age_hours:.1f}h > {max_age_hours:.1f}h Wave 4 cap)")
     if replies > max_replies:
         failures.append(f"TOO_MANY_REPLIES ({replies} > {max_replies} Wave 4 sweet spot)")
+    if likes is not None and likes < min_likes:
+        failures.append(f"TOO_LOW_TRACTION (likes={likes} < {min_likes} Wave 4 minimum traction floor)")
     if replied_ids and str(tweet_id) in replied_ids:
         failures.append(f"ALREADY_REPLIED ({tweet_id})")
     return len(failures) == 0, failures
@@ -77,6 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("tweet_id", help="Target tweet ID")
     parser.add_argument("--max-age-hours", type=float, default=6.0)
     parser.add_argument("--max-replies", type=int, default=50)
+    parser.add_argument("--min-likes", type=int, default=10)
     parser.add_argument("--ledger", type=pathlib.Path, default=DEFAULT_LEDGER)
     args = parser.parse_args(argv)
 
@@ -84,18 +89,21 @@ def main(argv: list[str] | None = None) -> int:
     now = dt.datetime.now(dt.timezone.utc).timestamp()
     age_h = (now - float(d.get("date_epoch", 0))) / 3600.0
     replies = int(d.get("replies") or 0)
+    likes = int(d.get("likes") or 0)
     is_root = d.get("replyingToID") is None
     ok, failures = evaluate_target(
         tweet_id=args.tweet_id,
         age_hours=age_h,
         replies=replies,
         is_root=is_root,
+        likes=likes,
         replied_ids=load_replied_ids(args.ledger),
         max_age_hours=args.max_age_hours,
         max_replies=args.max_replies,
+        min_likes=args.min_likes,
     )
     if ok:
-        print(f"PASS @{args.handle.lstrip('@')}/{args.tweet_id} (age={age_h:.1f}h, replies={replies}, root=True)")
+        print(f"PASS @{args.handle.lstrip('@')}/{args.tweet_id} (age={age_h:.1f}h, likes={likes}, replies={replies}, root=True)")
         return 0
     for f in failures:
         print(f"FAIL: {f}")
