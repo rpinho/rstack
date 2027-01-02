@@ -40,6 +40,12 @@ DEFAULT_REGISTRY = Path(
         REPO_ROOT / "state" / "moonshots" / "MOONSHOTS.json",
     )
 )
+DEFAULT_BACKLOG = Path(
+    os.environ.get(
+        "PUBLISH_BACKLOG_PATH",
+        REPO_ROOT / "state" / "publish_backlog.json",
+    )
+)
 FACTORY_STATE_DIR = Path(
     os.environ.get(
         "MOONSHOT_FACTORY_STATE_DIR",
@@ -272,6 +278,41 @@ def invoke_worker(
     raise ValueError(f"Unsupported provider: {chosen}")
 
 
+def register_moonshot_to_backlog(
+    moonshot: dict[str, Any],
+    result: dict[str, Any],
+    work_dir: Path,
+    backlog_path: Path = DEFAULT_BACKLOG,
+) -> bool:
+    """Upsert a verified_positive Moonshot into state/publish_backlog.json so Offline Algorithm ranks it."""
+    if not backlog_path.is_file():
+        return False
+    try:
+        import backlog_ranker  # type: ignore
+
+        data = json.loads(backlog_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+            return False
+        mid = str(moonshot.get("id") or "moonshot")
+        new_item = {
+            "id": f"moonshot-{mid}" if not mid.startswith("moonshot-") else mid,
+            "title": str(moonshot.get("title") or mid),
+            "status": "VERIFIED_POSITIVE_NEEDS_PACKAGING",
+            "ready_to_publish": "NO",
+            "hub_repo": str(moonshot.get("hub_repo") or "rpinho/science"),
+            "domain": str(moonshot.get("field") or "science"),
+            "source": "moonshot_factory",
+            "artifact_path": str(result.get("artifact_path") or (work_dir / "REPORT.md")),
+            "whats_missing": "Cross-lab referee + 2x Retina card/video packaging",
+            "updated_at": utc_now(),
+        }
+        backlog_ranker.register_or_update_item(data, new_item)
+        atomic_write_json(backlog_path, data)
+        return True
+    except Exception:
+        return False
+
+
 def append_telemetry(record: dict[str, Any], log_path: Path = TELEMETRY_LOG) -> None:
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("a", encoding="utf-8") as fh:
@@ -282,6 +323,7 @@ def run_once(
     *,
     registry_path: Path = DEFAULT_REGISTRY,
     state_dir: Path = FACTORY_STATE_DIR,
+    backlog_path: Path = DEFAULT_BACKLOG,
     moonshot_id: str | None = None,
     provider: str = "auto",
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
@@ -350,6 +392,7 @@ def run_once(
             if result.get("next_angle"):
                 target["next_angle"] = str(result["next_angle"])[:300]
 
+            backlog_registered = False
             if (
                 outcome == "verified_positive"
                 and bool(result.get("falsification_passed"))
@@ -369,6 +412,9 @@ def run_once(
                     no_zenodo=True,
                     priority=80,
                 )
+                backlog_registered = register_moonshot_to_backlog(
+                    target, result, work_dir, backlog_path=backlog_path
+                )
 
             registry["updated_at"] = utc_now()
             atomic_write_json(registry_path, registry)
@@ -382,6 +428,7 @@ def run_once(
                 "model": model_tag,
                 "duration_s": duration_s,
                 "enqueued": bool(enqueued_packet),
+                "backlog_registered": backlog_registered,
                 "work_dir": str(work_dir),
             }
             append_telemetry(rec, telemetry_path)

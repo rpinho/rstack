@@ -38,9 +38,13 @@ DEFAULT_CRITICAL_DAEMONS = (
     "com.ricardo.science-gmail-poller",
     "com.ricardo.moonshot-factory",
     "com.ricardo.offline-algorithm",
+    "com.ricardo.publish-packet-factory",
+    "com.ricardo.pilot-runner",
     "com.ricardo.x-bookmark-sync",
     "com.ricardo.daemon-health-audit",
     "com.ricardo.publish-queue-dispatcher",
+    "com.ricardo.telemetry-watchdog",
+    "com.ricardo.daily-heartbeat",
 )
 
 DEFAULT_DISK_WARN_GB = 15.0
@@ -605,6 +609,30 @@ def _count_recent_jsonl(path: Path, since_ts: float, ts_keys: tuple[str, ...] = 
     return out
 
 
+def load_pending_approvals(home: Path) -> list[dict[str, Any]]:
+    """Return active pending approval items from ~/.local/state/rstack/pending_approvals.json."""
+    raw = _read_json(home / ".local/state/rstack/pending_approvals.json", [])
+    if isinstance(raw, dict):
+        items = raw.get("items") or raw.get("pending") or []
+    elif isinstance(raw, list):
+        items = raw
+    else:
+        items = []
+    active: list[dict[str, Any]] = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        st = str(it.get("status", "PENDING_APPROVAL")).upper()
+        if st in ("PENDING_APPROVAL", "PENDING", ""):
+            active.append({
+                "id": str(it.get("id") or "unknown"),
+                "title": str(it.get("title") or it.get("id") or "untitled")[:100],
+                "priority": it.get("priority"),
+                "platforms": it.get("platforms") or [],
+            })
+    return active
+
+
 def build_daily_heartbeat(
     report: dict[str, Any],
     repo_root: Path,
@@ -624,8 +652,12 @@ def build_daily_heartbeat(
     m4_loaded = m4_healthy + m4.get("failing_count", 0) + m4.get("broken_count", 0)
     total_healthy = m5_healthy + m4_healthy
     total_loaded = m5_loaded + m4_loaded
+    pending = report.get("pending_approvals")
+    if pending is None:
+        pending = load_pending_approvals(home)
+    pending_suffix = f" | {len(pending)} pending approval(s)" if pending else ""
 
-    subject = f"[RSTACK HEARTBEAT] {date_str}: {total_healthy}/{total_loaded} daemons OK"
+    subject = f"[RSTACK HEARTBEAT] {date_str}: {total_healthy}/{total_loaded} daemons OK{pending_suffix}"
 
     lines = [
         f"RSTACK Daily Production Heartbeat ({_iso_utc(now)})",
@@ -714,6 +746,16 @@ def build_daily_heartbeat(
             lines.append(f"   - Disk {d['path']}: {d['status']}")
     cred_summary = ", ".join(f"{k}={v['status']}" for k, v in sorted(report["credentials"].items()))
     lines.append(f"   - Credentials: {cred_summary}")
+
+    # 6. Pending approvals waiting on Ricardo
+    lines.extend([
+        "",
+        "6. PENDING APPROVALS (AWAITING OWNER)",
+        f"   - Pending count: {len(pending)}",
+    ])
+    for it in pending[:5]:
+        plats = ",".join(str(p) for p in (it.get("platforms") or [])) or "x"
+        lines.append(f"     * [{it['id']}] ({plats}) {it['title']}")
 
     if report["incidents"]:
         lines.extend(["", "ACTIVE INCIDENTS:"])
@@ -852,6 +894,7 @@ def run_watchdog(
             home / ".config/rstack",
             home / ".local/state/rstack",
             home / ".local/state/moonshot-factory",
+            home / ".local/state/publish-packet-factory",
         ]
     lock_res = cleanup_stale_locks(
         lock_dirs,
@@ -865,6 +908,7 @@ def run_watchdog(
     creds_res = check_credentials(home, runner=runner)
     m4_res = {"reachable": True, "status": "skipped"} if skip_m4 else check_m4_health(runner=runner)
     liveness_res = check_factory_liveness(repo_root, home, now=now)
+    pending_approvals = load_pending_approvals(home)
 
     # 4. Aggregate RED incidents
     incidents: dict[str, str] = {}
@@ -942,6 +986,7 @@ def run_watchdog(
         "locks": lock_res,
         "credentials": creds_res,
         "factory_liveness": liveness_res,
+        "pending_approvals": pending_approvals,
         "self_heal_actions": self_heal_actions,
         "incidents": incidents,
         "notifications": email_results,

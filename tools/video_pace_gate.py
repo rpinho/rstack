@@ -9,6 +9,7 @@ LIMITS = {
     "tiktok": {"min_s": 22.0, "max_s": 30.0, "min_wpm": 140.0, "max_wpm": 168.0},
 }
 MIN_VERTICAL_ACTIVE_HEIGHT_RATIO = 0.72
+MAX_CAPTION_DURATION_DRIFT_S = 2.0
 
 BANNED_AI_BROLL_KEYWORDS = (
     "ai_image_gen",
@@ -70,6 +71,70 @@ def resolve_benchmark_receipt_path(
         if os.path.isfile(sibling):
             return sibling
     return None
+
+
+def resolve_scene_html_path(video_path: str, explicit_path: Optional[str] = None) -> Optional[str]:
+    if explicit_path:
+        return os.path.expanduser(explicit_path)
+    sibling = os.path.join(os.path.dirname(os.path.abspath(os.path.expanduser(video_path))), "scene.html")
+    return sibling if os.path.isfile(sibling) else None
+
+
+_CAPTION_OBJ_END_RE = re.compile(
+    r"""(?:\b(?:end|endTime|end_s|endSec|t1|to)\b|["'](?:end|endTime|end_s|endSec|t1|to)["'])\s*:\s*(\d+(?:\.\d+)?)""",
+    re.I,
+)
+_CAPTION_DATA_END_RE = re.compile(r"""data-end\s*=\s*["'](\d+(?:\.\d+)?)["']""", re.I)
+_CAPTION_BLOCK_RE = re.compile(
+    r"""(?:const|let|var)\s+(?:CAPTIONS|captions|SUBTITLES|subtitles|CUES|cues)\s*=\s*\[(.*?)\];""",
+    re.S,
+)
+_CAPTION_TUPLE_RE = re.compile(r"""\[\s*\d+(?:\.\d+)?\s*,\s*(\d+(?:\.\d+)?)\s*,\s*["'`]""")
+
+
+def extract_max_caption_end(scene_html_text: str) -> Optional[float]:
+    """Extract the maximum caption end timestamp (seconds) from a Chromium scene.html file."""
+    ends: List[float] = []
+    for block in _CAPTION_BLOCK_RE.findall(scene_html_text):
+        for m in _CAPTION_OBJ_END_RE.findall(block):
+            ends.append(float(m))
+        for m in _CAPTION_TUPLE_RE.findall(block):
+            ends.append(float(m))
+    if not ends:
+        # Fallback: scan full file for explicit caption-end attributes or start/end objects with text
+        for m in _CAPTION_DATA_END_RE.findall(scene_html_text):
+            ends.append(float(m))
+        for m in re.findall(
+            r"""\{[^{}]*(?:start|t0|from)\s*:\s*\d+(?:\.\d+)?[^{}]*(?:end|t1|to)\s*:\s*(\d+(?:\.\d+)?)[^{}]*\}""",
+            scene_html_text,
+            re.I | re.S,
+        ):
+            ends.append(float(m))
+    return max(ends) if ends else None
+
+
+def check_caption_sync(
+    scene_html_path: str,
+    video_duration: float,
+    max_drift_s: float = MAX_CAPTION_DURATION_DRIFT_S,
+) -> Tuple[Optional[float], List[str]]:
+    """Fail if scene.html max caption end timestamp drifts > max_drift_s from video duration."""
+    if not os.path.isfile(scene_html_path):
+        return None, []
+    try:
+        html_text = open(scene_html_path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        return None, []
+    max_end = extract_max_caption_end(html_text)
+    if max_end is None:
+        return None, []
+    drift = abs(max_end - video_duration)
+    if drift > max_drift_s:
+        return max_end, [
+            f"CAPTION_DURATION_MISMATCH: max caption end {max_end:.2f}s vs video duration "
+            f"{video_duration:.2f}s (drift={drift:.2f}s > {max_drift_s:.1f}s) in {scene_html_path}"
+        ]
+    return max_end, []
 
 
 URL_IN_VO_PATTERNS = (
@@ -211,6 +276,7 @@ def main() -> int:
     ap.add_argument("--platform", choices=["x", "reels", "tiktok"], required=True)
     ap.add_argument("--provenance", default=None, help="Optional path to provenance.json (auto-detects sibling provenance.json)")
     ap.add_argument("--benchmark-receipt", default=None, help="Optional path to benchmark_receipt.json (auto-detects sibling benchmark_receipt.json)")
+    ap.add_argument("--scene-html", default=None, help="Optional path to scene.html for caption-vs-audio duration sync check (auto-detects sibling scene.html)")
     ap.add_argument("--allow-long-cut", action="store_true", help="Legacy no-op (duration/WPM are soft guidelines by default)")
     ap.add_argument("--strict-pace", action="store_true", help="Opt-in hard fail on duration/WPM guidelines")
     args = ap.parse_args()
@@ -223,6 +289,12 @@ def main() -> int:
     vo_errs = check_vo_slop(args.script, br_path) + vo_url_errs
 
     dur = probe_duration(args.video)
+    scene_path = resolve_scene_html_path(args.video, args.scene_html)
+    max_caption_end_s: Optional[float] = None
+    caption_errs: List[str] = []
+    if scene_path:
+        max_caption_end_s, caption_errs = check_caption_sync(scene_path, dur)
+
     active_height_ratio: Optional[float] = None
     fill_errs: List[str] = []
     if args.platform in ("reels", "tiktok"):
@@ -240,7 +312,7 @@ def main() -> int:
     if wpm < lim["min_wpm"] or wpm > lim["max_wpm"]:
         pace_warnings.append(f"guideline WPM {wpm:.1f} outside [{lim['min_wpm']}, {lim['max_wpm']}]")
 
-    hard_errs = prov_errs + vo_errs + fill_errs + (pace_warnings if args.strict_pace else [])
+    hard_errs = prov_errs + vo_errs + fill_errs + caption_errs + (pace_warnings if args.strict_pace else [])
     if prov_errs:
         status = "AI_BROLL_BANNED"
         code = 1
@@ -250,6 +322,9 @@ def main() -> int:
     elif fill_errs:
         status = "LETTERBOXED_LANDSCAPE_IN_PORTRAIT"
         code = 4
+    elif caption_errs:
+        status = "CAPTION_DURATION_MISMATCH"
+        code = 5
     elif args.strict_pace and pace_warnings:
         status = "PACE_FAIL"
         code = 2
@@ -268,6 +343,10 @@ def main() -> int:
         "errors": hard_errs,
         "warnings": pace_warnings,
     }
+    if scene_path:
+        out["scene_html"] = scene_path
+    if max_caption_end_s is not None:
+        out["max_caption_end_s"] = round(max_caption_end_s, 2)
     if active_height_ratio is not None:
         out["active_height_ratio"] = active_height_ratio
     print(json.dumps(out))

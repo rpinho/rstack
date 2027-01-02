@@ -32,6 +32,11 @@ import urllib.error
 import urllib.request
 from collections import deque
 
+try:
+    from tools.find_prior_crosslink import detect_subtopics
+except Exception:  # pragma: no cover - fallback when executed directly from tools/
+    from find_prior_crosslink import detect_subtopics  # type: ignore
+
 
 DEFAULT_LEDGER = pathlib.Path.home() / "dev/ai-research-tools/state/rpinho_sci_published_ledger.json"
 USER_AGENT = "rstack-launch-postflight/1.0"
@@ -267,6 +272,15 @@ def check_launch(
             prior_id = str(prior_same_topic_id)
             curr_id = str(root_tweet_id)
             prior_thread_posts = collect_thread_posts(posts, prior_id)
+            prior_root = next((p for p in prior_thread_posts if _post_id(p) == prior_id), None)
+            if root is not None and prior_root is not None:
+                root_subtopics = detect_subtopics(extract_post_text(root))
+                prior_subtopics = detect_subtopics(extract_post_text(prior_root))
+                if root_subtopics and prior_subtopics and not (root_subtopics & prior_subtopics):
+                    failures.append(
+                        f"CROSSLINK_SUBTOPIC_MISMATCH (root {curr_id} subtopics={sorted(root_subtopics)} "
+                        f"do not overlap prior {prior_id} subtopics={sorted(prior_subtopics)})"
+                    )
             has_forward = any(
                 _post_id(p) != prior_id
                 and curr_id in extract_post_text(p)

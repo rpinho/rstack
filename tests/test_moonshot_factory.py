@@ -80,17 +80,25 @@ def test_verified_positive_enqueues_non_hold(tmp_path: Path):
         enqueued.append(kwargs)
         return {"id": kwargs["packet_id"]}
 
+    backlog_path = tmp_path / "publish_backlog.json"
+    backlog_path.write_text(json.dumps({"schema_version": 2, "items": []}), encoding="utf-8")
+
     res = mf.run_once(
         registry_path=reg_path,
         state_dir=state_dir,
+        backlog_path=backlog_path,
         moonshot_id="space-01-repeat-tdes",
         worker_fn=fake_worker,
         enqueue_fn=fake_enqueue,
     )
     assert res["status"] == "ok"
     assert res["enqueued"] is True
+    assert res["backlog_registered"] is True
     assert len(enqueued) == 1
     assert enqueued[0]["source_factory"] == "moonshot-factory"
+
+    bl = json.loads(backlog_path.read_text(encoding="utf-8"))
+    assert any(it["id"] == "moonshot-space-01-repeat-tdes" for it in bl["items"])
 
     updated = json.loads(reg_path.read_text(encoding="utf-8"))
     item = [m for m in updated["moonshots"] if m["id"] == "space-01-repeat-tdes"][0]

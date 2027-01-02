@@ -66,3 +66,40 @@ def test_circular_crosslinks_enforce_both_directions_on_tweets_schema(tmp_path):
     ok, failures = check_launch(ledger, "200", prior_same_topic_id="100")
     assert ok, failures
     assert failures == []
+
+
+def test_crosslink_subtopic_mismatch_fails_and_match_passes(tmp_path):
+    ledger = tmp_path / "ledger.json"
+    # Mismatch: Aliens/Dyson spheres (200) linked to Black-Hole TDE flare (100)
+    mismatched_tweets = [
+        {"id": "100", "text": "We audited 14 black hole tidal disruption flare candidates in NEOWISE."},
+        {"id": "101", "reply_to": "100", "text": "https://x.com/rpinho_sci/status/200"},
+        {"id": "200", "text": "Are we alone? We checked 500,000 stars for Dyson spheres and SETI technosignatures."},
+        {
+            "id": "201",
+            "reply_to": "200",
+            "text": "https://github.com/rpinho/space https://doi.org/10.5281/zenodo.9999999",
+        },
+        {"id": "202", "reply_to": "201", "text": "https://x.com/rpinho_sci/status/100"},
+    ]
+    ledger.write_text(json.dumps({"tweets": mismatched_tweets}))
+    ok, failures = check_launch(ledger, "200", prior_same_topic_id="100")
+    assert not ok
+    assert any(f.startswith("CROSSLINK_SUBTOPIC_MISMATCH") for f in failures), failures
+
+    # Same subtopic: Aliens/SETI (200) linked to Aliens/K2-18b biosignatures (300) -> PASS
+    matched_tweets = [
+        {"id": "300", "text": "We re-checked K2-18b biosignature spectra and alien technosignatures."},
+        {"id": "301", "reply_to": "300", "text": "https://x.com/rpinho_sci/status/200"},
+        {"id": "200", "text": "Are we alone? We checked 500,000 stars for Dyson spheres and SETI technosignatures."},
+        {
+            "id": "201",
+            "reply_to": "200",
+            "text": "https://github.com/rpinho/space https://doi.org/10.5281/zenodo.9999999",
+        },
+        {"id": "202", "reply_to": "201", "text": "https://x.com/rpinho_sci/status/300"},
+    ]
+    ledger.write_text(json.dumps({"tweets": matched_tweets}))
+    ok, failures = check_launch(ledger, "200", prior_same_topic_id="300")
+    assert ok, failures
+    assert failures == []

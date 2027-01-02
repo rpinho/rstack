@@ -252,10 +252,48 @@ class TestTelemetryWatchdog(unittest.TestCase):
             self.assertFalse(hb["sent"])
             self.assertTrue(hb["dry_run"])
             self.assertIn("[RSTACK HEARTBEAT]", hb["subject"])
-            self.assertIn("60/60 daemons OK", hb["subject"])
+            expected_total = len(tw.DEFAULT_CRITICAL_DAEMONS) + 54
+            self.assertIn(f"{expected_total}/{expected_total} daemons OK", hb["subject"])
             self.assertIn("Study Alpha", hb["body"])
             self.assertIn("DAEMON HEALTH (M5 & M4)", hb["body"])
             self.assertIn("DISK & CREDENTIAL HEALTH", hb["body"])
+            self.assertIn("PENDING APPROVALS (AWAITING OWNER)", hb["body"])
+
+    def test_pending_approvals_surfaced_in_heartbeat_subject_and_body(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            home, repo = _mk_fake_home_and_repo(Path(td))
+            (home / ".local/state/rstack/pending_approvals.json").write_text(
+                json.dumps([
+                    {
+                        "id": "prevalence-meta-audit-v4",
+                        "title": "Scientific Literature Audits v4",
+                        "status": "PENDING_APPROVAL",
+                        "priority": 90,
+                        "platforms": ["x"],
+                    }
+                ]),
+                encoding="utf-8",
+            )
+            now = time.time()
+            disk_ok = lambda _p: DiskUsage(500 * 1024**3, 100 * 1024**3, 400 * 1024**3)
+            r = tw.run_watchdog(
+                home=home,
+                repo_root=repo,
+                now=now,
+                dry_run=True,
+                send_heartbeat=True,
+                disk_paths=[Path(td)],
+                disk_usage_fn=disk_ok,
+                runner=_fake_runner_factory(),
+                m5_audit_override=_healthy_m5_audit(None),
+            )
+            self.assertEqual(len(r["pending_approvals"]), 1)
+            hb = r["heartbeat"]
+            self.assertIn("1 pending approval(s)", hb["subject"])
+            self.assertIn("prevalence-meta-audit-v4", hb["body"])
+            self.assertIn("Scientific Literature Audits v4", hb["body"])
 
 
 if __name__ == "__main__":
