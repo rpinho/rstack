@@ -125,8 +125,10 @@ def test_per_platform_ig_and_tiktok_prefer_visual_cinema_over_text_audits():
         "genre": "Disease RCT Audit",
         "source_factory": "factory-101-disease-rct",
     })
-    assert br.compute_ig_reels_score(space_flare) > br.compute_ig_reels_score(single_rct) + 20
-    assert br.compute_tiktok_score(space_flare) > br.compute_tiktok_score(single_rct) + 30
+    assert br.heuristic_ig_reels_score(space_flare) > br.heuristic_ig_reels_score(single_rct) + 20
+    assert br.heuristic_tiktok_score(space_flare) > br.heuristic_tiktok_score(single_rct) + 30
+    assert br.compute_ig_reels_score(space_flare) > br.compute_ig_reels_score(single_rct) + 15
+    assert br.compute_tiktok_score(space_flare) > br.compute_tiktok_score(single_rct) + 15
 
 
 def test_spearman_average_ties_and_constant():
@@ -201,3 +203,60 @@ def test_tiers_and_held_out_genre_fallback():
             bt.Row({"title": "Hurricane"}, 0, 0, False)]
     assert bt.fit(rows) == {"pooled": 50, "medical": 60, "earth": 40}
     assert [x["prior"] for x in bt.evaluate(rows)] == [10, 100]
+
+
+def test_heavy_ranker_multi_action_target_monotonic():
+    base = bt.heavy_ranker_target(1000, likes=10, bookmarks=2, retweets=1, replies=1, quotes=0)
+    more_bm = bt.heavy_ranker_target(1000, likes=10, bookmarks=20, retweets=1, replies=1, quotes=0)
+    more_rt = bt.heavy_ranker_target(1000, likes=10, bookmarks=2, retweets=15, replies=1, quotes=0)
+    more_qt = bt.heavy_ranker_target(1000, likes=10, bookmarks=2, retweets=1, replies=1, quotes=5, qt_follower_weight=2.0)
+    assert more_bm > base
+    assert more_rt > base
+    assert more_qt > base
+
+
+def test_mmr_rerank_interleaves_same_topic_clusters():
+    items = [
+        {"id": "med1", "title": "Heart Attack PCI Trial Audit (4,000 Papers)", "genre": "medical", "x_score": 82.0, "overall_virality": 85.0, "prestige": 88},
+        {"id": "med2", "title": "Diabetes GLP-1 Clinical Trial Audit (5,000 Papers)", "genre": "medical", "x_score": 81.5, "overall_virality": 84.0, "prestige": 86},
+        {"id": "med3", "title": "Cancer Oncology RCT Audit (3,500 Papers)", "genre": "medical", "x_score": 81.0, "overall_virality": 83.0, "prestige": 85},
+        {"id": "space1", "title": "Previously Unreported Black-Hole Galaxy Mid-IR Flare", "genre": "space", "x_score": 79.0, "overall_virality": 82.0, "prestige": 84},
+        {"id": "bench1", "title": "50-Model Frontier AI Benchmark Arena", "genre": "ai_benchmark", "x_score": 78.0, "overall_virality": 80.0, "prestige": 82},
+    ]
+    ranked = br.mmr_rerank(items, channel="x")
+    top3_buckets = [br.mmr_topic_bucket(it) for it in ranked[:3]]
+    assert ranked[0]["id"] == "med1"
+    assert len(set(top3_buckets)) == 3
+    assert ranked[1]["id"] in ("space1", "bench1")
+
+
+def test_trend_heat_boost_applies_36h_half_life_and_physics_mapping():
+    from datetime import datetime, timezone
+    heat = {
+        "updated_at_utc": "2027-01-01T00:00:00Z",
+        "half_life_hours": 36.0,
+        "genre_heat": {"physics": 1.0, "space": 0.25},
+        "genre_boost": {"physics": 4.0, "space": 1.0},
+    }
+    phys_item = {"title": "Collapsing Wave-Packet Supertask Computer (1+1D Spherical GR)", "genre": "Physics"}
+    t0 = datetime(2027, 1, 1, 0, 0, tzinfo=timezone.utc)
+    t36 = datetime(2027, 1, 2, 12, 0, tzinfo=timezone.utc)
+    assert br.trend_heat_boost(phys_item, trend_heat=heat, now=t0) == pytest.approx(4.0)
+    assert br.trend_heat_boost(phys_item, trend_heat=heat, now=t36) == pytest.approx(2.0)
+
+
+def test_video_loocv_holdout_cannot_affect_its_prediction():
+    posts = [
+        {"platform": "instagram", "content": "Black hole flare animation", "views": 2000, "likes": 100, "shares": 20, "comments": 5, "saves": 30},
+        {"platform": "instagram", "content": "Rogue wave 79-ft ocean buoy", "views": 1800, "likes": 80, "shares": 15, "comments": 4, "saves": 20},
+        {"platform": "instagram", "content": "Clinical trial audit paper", "views": 400, "likes": 5, "shares": 0, "comments": 0, "saves": 1},
+        {"platform": "instagram", "content": "NBA GOAT 3D pose physics", "views": 3500, "likes": 200, "shares": 40, "comments": 10, "saves": 50},
+    ]
+    before = bt.evaluate_video(posts, "instagram")
+    for i in range(len(posts)):
+        mod = [dict(p) for p in posts]
+        mod[i]["views"] = 999999
+        mod[i]["shares"] = 9999
+        after = bt.evaluate_video(mod, "instagram")[i]
+        assert before[i]["new"] == after["new"]
+        assert before[i]["heur"] == after["heur"]

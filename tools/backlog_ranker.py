@@ -17,8 +17,13 @@ except Exception:
 STATE = Path(__file__).resolve().parents[1] / "state"
 BACKLOG_PATH = str(STATE / "publish_backlog.json")
 LEDGER_PATH = str(STATE / "rpinho_sci_published_ledger.json")
+TREND_HEAT_PATH = str(STATE / "trend_heat.json")
 MD_OUT = str(STATE / "PUBLISH_BACKLOG.md")
 READY_STATUSES = {"READY", "READY_TO_LAUNCH", "READY_TO_PUBLISH", "CARDS_READY", "SCHEDULED"}
+TREND_MAX_BOOST = 4.0
+MMR_STREAK_DECAY = 0.82
+MMR_WINDOW_DECAY = 0.92
+MMR_WINDOW = 5
 
 
 def _clamp(val, lo=0, hi=100):
@@ -133,31 +138,80 @@ def heuristic_x_score(it):
     )
 
 
-# Continuous Empirical-Bayes genre priors + Nested-EB Ridge model (lam=35, m=6)
-# fitted on 71 refreshed original X roots. Refit with tools/backtest_backlog_ranker.py.
+# Continuous Empirical-Bayes genre priors + Nested-EB Ridge models (v3 HeavyRanker
+# multi-action percentile targets). Refit with tools/backtest_backlog_ranker.py.
 # Scores are priority indices, not probabilities or expected view counts.
 X_PRIORS = {
-    "ai_audit": 43.77,
-    "ai_benchmark": 47.77,
-    "earth": 38.2,
-    "formal": 41.27,
-    "holiday": 39.74,
-    "medical": 51.73,
-    "other": 29.79,
-    "pooled": 44.61,
-    "science": 48.09,
-    "space": 46.96,
-    "sports": 50.58,
+    "ai_audit": 49.3,
+    "ai_benchmark": 51.13,
+    "earth": 44.11,
+    "formal": 45.77,
+    "holiday": 43.27,
+    "medical": 58.01,
+    "other": 31.43,
+    "pooled": 50.0,
+    "science": 51.52,
+    "space": 55.77,
+    "sports": 53.91,
 }
 
 X_RIDGE_MODEL = {
-    "priors": X_PRIORS,
-    "mu": [45.427, 65.718, 54.958, 81.746, 79.121],
-    "sd": [5.158, 13.946, 8.048, 5.059, 4.884],
-    "y_mean": 44.613,
-    "w": [2.102, 4.5533, 3.0041, 1.0786, 2.9233],
-    "ridge_lambda": 35.0,
     "eb_pseudo_posts": 6.0,
+    "mu": [51.556, 65.718, 54.958, 81.746, 79.121],
+    "priors": X_PRIORS,
+    "ridge_lambda": 35.0,
+    "sd": [6.599, 13.946, 8.048, 5.059, 4.884],
+    "target": "heavy_ranker_multi_action_pct",
+    "w": [2.3832, 3.5334, 6.131, -0.1694, 3.5298],
+    "y_mean": 50.0,
+}
+
+IG_REELS_RIDGE_MODEL = {
+    "eb_pseudo_posts": 8.0,
+    "mu": [47.051, 75.628, 0.279, 0.407, 74.657],
+    "platform": "instagram",
+    "priors": {
+        "ai_audit": 48.39,
+        "ai_benchmark": 62.05,
+        "earth": 56.32,
+        "formal": 54.97,
+        "holiday": 50.97,
+        "medical": 55.81,
+        "other": 24.54,
+        "pooled": 50.0,
+        "science": 52.13,
+        "space": 62.13,
+        "sports": 60.92,
+    },
+    "ridge_lambda": 60.0,
+    "sd": [16.634, 7.564, 0.449, 1.114, 10.901],
+    "target": "zernio_multi_action_pct",
+    "w": [9.6052, 3.6066, 6.7004, 2.5279, 1.9704],
+    "y_mean": 50.0,
+}
+
+TIKTOK_RIDGE_MODEL = {
+    "eb_pseudo_posts": 8.0,
+    "mu": [51.045, 78.904, 0.385, 0.577, 77.39],
+    "platform": "tiktok",
+    "priors": {
+        "ai_audit": 48.4,
+        "ai_benchmark": 37.56,
+        "earth": 52.88,
+        "formal": 50.96,
+        "holiday": 46.23,
+        "medical": 48.85,
+        "other": 47.33,
+        "pooled": 50.0,
+        "science": 50.53,
+        "space": 56.35,
+        "sports": 54.97,
+    },
+    "ridge_lambda": 60.0,
+    "sd": [6.64, 7.697, 0.487, 1.23, 17.334],
+    "target": "zernio_multi_action_pct",
+    "w": [0.8043, 0.8489, -1.5267, 4.7259, 2.3248],
+    "y_mean": 50.0,
 }
 
 # Genre visual-cinema calibration for vertical short-form video (<=30s motion storytelling),
@@ -400,6 +454,74 @@ def topic_diversity_penalty(item, recent_genres=None):
     return round(min(6.0, 2.5 * exposure), 2)
 
 
+def load_trend_heat(path=None):
+    """Load live 6h trend-heat state written by tools/trend_heat_updater.py."""
+    p = Path(path) if path is not None else Path(TREND_HEAT_PATH)
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _is_physics_item(item):
+    hay = " ".join(str(item.get(k) or "") for k in ("domain", "genre", "category", "title", "notes")).lower()
+    hay = hay.replace("-", " ").replace("_", " ")
+    return re.search(
+        r"\b(physics|quantum|relativity|gravitational wave|supertask|wave packet|"
+        r"black hole|spacetime|thermodynamics|fluid dynamics|aerodynamics|plasma)\b",
+        hay,
+    ) is not None
+
+
+def mmr_topic_bucket(item):
+    """Fine-grained topic bucket for MMR queue interleaving (separates physics from general space)."""
+    g = x_genre(item)
+    if g == "space" and _is_physics_item(item):
+        return "physics"
+    return g
+
+
+def trend_heat_boost(item, trend_heat=None, now=None):
+    """Compute time-decayed live trend-heat boost in [0.0, TREND_MAX_BOOST] from state/trend_heat.json."""
+    if trend_heat is None:
+        trend_heat = load_trend_heat()
+    if not isinstance(trend_heat, dict) or not trend_heat:
+        return 0.0
+    boosts = trend_heat.get("genre_boost")
+    heats = trend_heat.get("genre_heat")
+    if not isinstance(boosts, dict) and not isinstance(heats, dict):
+        return 0.0
+    g = x_genre(item)
+    candidates = [g]
+    if _is_physics_item(item):
+        candidates.append("physics")
+    raw = 0.0
+    for key in candidates:
+        if isinstance(boosts, dict) and key in boosts:
+            raw = max(raw, float(boosts[key] or 0.0))
+        elif isinstance(heats, dict) and key in heats:
+            raw = max(raw, TREND_MAX_BOOST * float(heats[key] or 0.0))
+    if raw <= 0.0:
+        return 0.0
+    # Apply additional half-life decay since updated_at_utc so stale files decay cleanly.
+    decay = 1.0
+    ts = trend_heat.get("updated_at_utc")
+    half_life = float(trend_heat.get("half_life_hours") or 36.0)
+    if ts and half_life > 0:
+        try:
+            dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            ref = now if now is not None else datetime.now(timezone.utc)
+            age_h = max(0.0, (ref - dt).total_seconds() / 3600.0)
+            decay = 0.5 ** (age_h / half_life)
+        except ValueError:
+            decay = 1.0
+    return round(max(0.0, min(TREND_MAX_BOOST, raw * decay)), 2)
+
+
 def x_feature_vector(it, priors=None):
     """Return the 5-feature standardized input vector for the X Ridge model."""
     p = priors if priors is not None else X_PRIORS
@@ -413,8 +535,8 @@ def x_feature_vector(it, priors=None):
     ]
 
 
-def compute_x_score(it, priors=None, model=None, recent_genres=None):
-    """Regularized Empirical-Bayes + Ridge X score with optional recent-topic diversity decay."""
+def compute_x_score(it, priors=None, model=None, recent_genres=None, trend_heat=None):
+    """Regularized Empirical-Bayes + HeavyRanker Ridge X score with trend-heat boost & recent-topic decay."""
     if model is not None:
         mdl = model
         p = priors if priors is not None else mdl["priors"]
@@ -427,6 +549,8 @@ def compute_x_score(it, priors=None, model=None, recent_genres=None):
     feats = x_feature_vector(it, priors=p)
     xs = [(feats[j] - mdl["mu"][j]) / (mdl["sd"][j] or 1.0) for j in range(len(feats))]
     pred = mdl["y_mean"] + sum(mdl["w"][j] * xs[j] for j in range(len(feats)))
+    if trend_heat is not None:
+        pred += trend_heat_boost(it, trend_heat=trend_heat)
     pred -= topic_diversity_penalty(it, recent_genres)
     return round(max(0.0, min(100.0, pred)), 1)
 
@@ -446,8 +570,8 @@ def _motion_story_bonus(it):
     return bonus
 
 
-def compute_ig_reels_score(it):
-    """IG Reels score: visual cinema (45%) + universal human TAM (25%) + DM shareability (20%)
+def heuristic_ig_reels_score(it):
+    """Heuristic IG Reels score: visual cinema (45%) + universal human TAM (25%) + DM shareability (20%)
     + 0.5s scroll-stop (10%) + genre cinema & <=30s motion storytelling, minus text-heavy/RCT/SFW penalties.
     """
     tam = it.get("tam", 70)
@@ -468,8 +592,8 @@ def compute_ig_reels_score(it):
     return round(max(0.0, min(100.0, base + adj - pen)), 1)
 
 
-def compute_tiktok_score(it):
-    """TikTok score: pure <=30s visual cinema (65%) + 0.5s hook clarity (35%)
+def heuristic_tiktok_score(it):
+    """Heuristic TikTok score: pure <=30s visual cinema (65%) + 0.5s hook clarity (35%)
     + genre cinema & motion storytelling, minus heavy text-heavy/RCT and strict SFW penalties.
     """
     vis = it.get("visual_05s", 70)
@@ -481,6 +605,87 @@ def compute_tiktok_score(it):
     if is_single_paper_audit(it):
         pen += 10.0
     return round(max(0.0, min(100.0, base + adj - pen)), 1)
+
+
+def _predict_video_ridge(it, mdl, heur_val):
+    p = mdl["priors"]
+    g = x_genre(it)
+    feats = [
+        float(p.get(g, p["pooled"])),
+        float(it.get("visual_cinema", it.get("visual_05s", 70))),
+        float(it.get("text_heavy", 0)),
+        float(_motion_story_bonus(it)),
+        float(heur_val),
+    ]
+    xs = [(feats[j] - mdl["mu"][j]) / (mdl["sd"][j] or 1.0) for j in range(len(feats))]
+    pred = mdl["y_mean"] + sum(mdl["w"][j] * xs[j] for j in range(len(feats)))
+    if is_single_paper_audit(it):
+        pred -= 8.0
+    if not it.get("sfw_clean", 1):
+        pred -= 10.0
+    return round(max(0.0, min(100.0, pred)), 1)
+
+
+def compute_ig_reels_score(it, model=None):
+    """IG Reels score backed by Zernio multi-action LOOCV Nested-EB Ridge model."""
+    heur = heuristic_ig_reels_score(it)
+    mdl = model if model is not None else IG_REELS_RIDGE_MODEL
+    if mdl is None:
+        return heur
+    return _predict_video_ridge(it, mdl, heur)
+
+
+def compute_tiktok_score(it, model=None):
+    """TikTok score backed by Zernio multi-action LOOCV Nested-EB Ridge model."""
+    heur = heuristic_tiktok_score(it)
+    mdl = model if model is not None else TIKTOK_RIDGE_MODEL
+    if mdl is None:
+        return heur
+    return _predict_video_ridge(it, mdl, heur)
+
+
+def mmr_rerank(items, channel="x", streak_decay=MMR_STREAK_DECAY, window_decay=MMR_WINDOW_DECAY, window=MMR_WINDOW):
+    """Greedy Maximal Marginal Relevance (MMR) re-ranking with exponential topic-diversity decay.
+
+    Applies `streak_decay**k_consec * window_decay**k_window` to items sharing the same
+    topic bucket as consecutive trailing or recent selected items, naturally interleaving
+    Astronomy/Space, Physics, AI Benchmarks, Earth, Sports, and Medical Audits.
+    """
+    score_key = {
+        "x": "x_score",
+        "reels": "ig_reels_score",
+        "tiktok": "tiktok_score",
+        "prestige": "prestige",
+        "virality": "overall_virality",
+    }[channel]
+    remaining = list(items)
+    remaining.sort(key=sort_key_for_channel(channel))
+    selected = []
+    selected_buckets = []
+    while remaining:
+        best_idx = 0
+        best_tuple = None
+        for idx, it in enumerate(remaining):
+            base = float(it.get(score_key, 0.0) or 0.0)
+            bucket = mmr_topic_bucket(it)
+            consec = 0
+            for prev in reversed(selected_buckets):
+                if prev == bucket:
+                    consec += 1
+                else:
+                    break
+            recent_cnt = sum(1 for prev in selected_buckets[-window:] if prev == bucket)
+            eff = base * (streak_decay ** consec) * (window_decay ** recent_cnt)
+            cand_tuple = (round(eff, 4), base, float(it.get("overall_virality", 0.0)), float(it.get("prestige", 50.0)), -idx)
+            if best_tuple is None or cand_tuple > best_tuple:
+                best_tuple = cand_tuple
+                best_idx = idx
+        chosen = remaining.pop(best_idx)
+        if channel == "x":
+            chosen["x_mmr_score"] = round(best_tuple[0], 1)
+        selected.append(chosen)
+        selected_buckets.append(mmr_topic_bucket(chosen))
+    return selected
 
 
 def compute_ig_tiktok_score(it):
@@ -498,12 +703,12 @@ def compute_overall_virality(it):
     )
 
 
-def enrich_scores(data, recent_genres=None):
+def enrich_scores(data, recent_genres=None, trend_heat=None):
     # Migrate the legacy formula without touching the other channel descriptions.
     if "scoring_formula" in data:
         new_x_desc = (
-            "x_score = Ridge(eb_genre_prior, scope_signal, stakes_novelty, prestige, x_heuristic) "
-            "- topic_diversity_penalty(last_5_roots)"
+            "x_score = HeavyRanker_Ridge(eb_genre_prior, scope_signal, stakes_novelty, prestige, x_heuristic) "
+            "+ trend_heat_boost(t_half=36h) - topic_diversity_penalty(last_5_roots); queue ordered by MMR diversity"
         )
         data["scoring_formula"] = data["scoring_formula"].replace(
             "x_score = 0.30*x_tam + 0.30*x_debate + 0.25*qt_magnet + 0.15*visual_05s",
@@ -512,19 +717,27 @@ def enrich_scores(data, recent_genres=None):
             "x_heuristic = 0.30*x_tam + 0.30*x_debate + 0.25*qt_magnet + 0.15*visual_05s"
             "; x_score = round(0.75*x_prior + 0.25*x_heuristic, 1)",
             new_x_desc,
+        ).replace(
+            "x_score = Ridge(eb_genre_prior, scope_signal, stakes_novelty, prestige, x_heuristic) "
+            "- topic_diversity_penalty(last_5_roots)",
+            new_x_desc,
         )
     if recent_genres is None:
         recent_genres = recent_published_genres()
+    if trend_heat is None:
+        trend_heat = load_trend_heat()
     data["recent_published_genres"] = list(recent_genres)
     for it in data["items"]:
         auto_score_item(it)
         it["x_genre"] = x_genre(it)
+        it["x_topic_bucket"] = mmr_topic_bucket(it)
         it["x_prior"] = X_PRIORS.get(it["x_genre"], X_PRIORS["pooled"])
         it["x_scope"] = compute_scope_signal(it)
         it["x_stakes"] = compute_stakes_novelty(it)
+        it["x_trend_boost"] = trend_heat_boost(it, trend_heat=trend_heat)
         it["x_diversity_penalty"] = topic_diversity_penalty(it, recent_genres)
         it["x_heuristic"] = heuristic_x_score(it)
-        it["x_score"] = compute_x_score(it, recent_genres=recent_genres)
+        it["x_score"] = compute_x_score(it, recent_genres=recent_genres, trend_heat=trend_heat)
         it["ig_reels_score"] = compute_ig_reels_score(it)
         it["tiktok_score"] = compute_tiktok_score(it)
         it["ig_tiktok_score"] = compute_ig_tiktok_score(it)
@@ -582,14 +795,15 @@ def enrich_scores(data, recent_genres=None):
                         f"AUTHOR_RIGHT_OF_REPLY_WAIT: Authors notified {notified_at}; "
                         f"awaiting reply or {wait_days}-day window before public launch"
                     )
-    # Assign deterministic 1-indexed backlog_rank across all unpublished items
+    # Assign deterministic 1-indexed backlog_rank across all unpublished items (MMR-interleaved on X)
     unpublished = [it for it in data["items"] if str(it.get("status", "")).upper() != "PUBLISHED"]
-    unpublished.sort(key=sort_key_for_channel("x"))
+    unpublished = mmr_rerank(unpublished, channel="x")
     for idx, it in enumerate(unpublished, 1):
         it["backlog_rank"] = idx
     for it in data["items"]:
         if str(it.get("status", "")).upper() == "PUBLISHED":
             it.pop("backlog_rank", None)
+            it.pop("x_mmr_score", None)
 
 
 def _is_ready_candidate(it):
@@ -709,13 +923,13 @@ def load_backlog():
     return data
 
 
-def save_backlog(data, channel="x", ready_only=False, sync_rstate=True):
+def save_backlog(data, channel="x", ready_only=False, sync_rstate=True, use_mmr=True):
     enrich_scores(data)
     data["updated_at"] = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
     with open(BACKLOG_PATH, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2)
         fh.write("\n")
-    render_md(data, channel=channel, ready_only=ready_only)
+    render_md(data, channel=channel, ready_only=ready_only, use_mmr=use_mmr)
     if sync_rstate:
         try:
             import rstate as _rs
@@ -738,13 +952,16 @@ def sort_key_for_channel(channel):
     raise ValueError(f"Unknown channel: {channel}")
 
 
-def render_md(data, channel="x", ready_only=False):
+def render_md(data, channel="x", ready_only=False, use_mmr=True):
     items = [it for it in data["items"] if it.get("status") != "PUBLISHED"]
     total_unpublished = len(items)
     ready_count = sum(1 for it in items if it.get("ready_to_publish") == "YES")
     if ready_only:
         items = [it for it in items if it.get("ready_to_publish") == "YES"]
-    items.sort(key=sort_key_for_channel(channel))
+    if channel == "x" and use_mmr:
+        items = mmr_rerank(items, channel="x")
+    else:
+        items.sort(key=sort_key_for_channel(channel))
 
     filter_note = " | Filter: **`READY ONLY`**" if ready_only else ""
     recent_note = ", ".join(data.get("recent_published_genres") or []) or "none"
@@ -753,9 +970,10 @@ def render_md(data, channel="x", ready_only=False):
         "",
         f"Updated: `{data['updated_at']}` | Sorted by: **`{channel.upper()}`**{filter_note} | Total Unpublished: **{total_unpublished}** | Ready Now: **{ready_count}**",
         "",
-        f"X priority uses a Nested Empirical-Bayes + Ridge model (EB genre prior + study scope + stakes/novelty + prestige + editorial heuristic) "
-        f"with recency-weighted topic-diversity decay against the last 5 published roots (`{recent_note}`). "
-        f"IG Reels and TikTok separately weight <=30s visual cinema, motion storytelling, and SFW/text-heavy fit. "
+        f"X priority (v3 HeavyRanker) uses a Nested Empirical-Bayes + Ridge model fitted on multi-action quality-adjusted reach "
+        f"(`views + likes + bookmarks + retweets + replies + quotes`), live 36h half-life trend-heat boosts (`state/trend_heat.json`), "
+        f"recency-weighted decay against the last 5 published roots (`{recent_note}`), and MMR exponential topic-diversity re-ranking. "
+        f"IG Reels and TikTok use separate Zernio multi-action LOOCV Ridge models. "
         f"[See the backtest and limitations](BACKLOG_RANKER_BACKTEST.md).",
         "",
         "| Rank | X | IG Reels | TikTok | Viral | RG Fit | TAM | Prest | Ready | Genre | Best Window (ET) | Hub | Repo | Zenodo DOI | What's Missing | ID | Title |",
@@ -798,6 +1016,7 @@ def main():
         help="Sort order: x, reels, tiktok, prestige, or virality",
     )
     ap.add_argument("--ready-only", action="store_true", help="Show only items with ready_to_publish == YES")
+    ap.add_argument("--no-mmr", action="store_true", help="Disable MMR topic-diversity interleaving on X output")
     ap.add_argument("--mark-published", help="Mark an item ID as PUBLISHED")
     ap.add_argument("--url", default="", help="Optional published URL when using --mark-published")
     ap.add_argument("--register", help="Path to JSON file (object or list of objects) to register/update with auto TAM + rank")
@@ -839,7 +1058,7 @@ def main():
         if isinstance(data.get("scheduled_slot"), dict) and data["scheduled_slot"].get("id") == args.mark_published:
             data.pop("scheduled_slot", None)
 
-    save_backlog(data, channel=args.channel, ready_only=args.ready_only)
+    save_backlog(data, channel=args.channel, ready_only=args.ready_only, use_mmr=not args.no_mmr)
     if args.check_preempt:
         print(json.dumps(check_preemption(data), indent=2))
         return
