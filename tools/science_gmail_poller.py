@@ -11,13 +11,19 @@ opt-in digest's ambiguous messages by Gmail ID. The seen-ID format is unchanged.
 
 import argparse
 import base64
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import email
+from email.header import decode_header
+from email.message import EmailMessage
 from email.utils import parseaddr
+import hashlib
 import html
+import imaplib
 import json
 import os
 from pathlib import Path
 import re
+import smtplib
 import subprocess
 import sys
 import tempfile
@@ -239,6 +245,303 @@ def save(path, content):
     os.replace(tmp.name, path)
 
 
+def load_imap_env(env_path=None):
+    """Load GMAIL_USER and GMAIL_APP_PASSWORD from ~/.config/rstack/gmail_imap.env or save-token gmail-app."""
+    path = Path(env_path) if env_path else (Path.home() / ".config/rstack/gmail_imap.env")
+    cfg = {}
+    if path.exists():
+        for raw_line in path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+                v = v[1:-1]
+            if k:
+                cfg[k] = v
+    if not cfg.get("GMAIL_APP_PASSWORD"):
+        tok_path = Path.home() / ".config/rstack/gmail_app_password"
+        if tok_path.exists():
+            pw = tok_path.read_text(encoding="utf-8").strip()
+            if pw:
+                cfg["GMAIL_APP_PASSWORD"] = pw
+                if not cfg.get("GMAIL_USER"):
+                    alias_path = Path.home() / ".config/rstack/audit_from_email"
+                    if alias_path.exists():
+                        addr = alias_path.read_text(encoding="utf-8").strip()
+                        cfg["GMAIL_USER"] = re.sub(r"\+[^@]+@", "@", addr)
+    if not cfg.get("GMAIL_USER") or not cfg.get("GMAIL_APP_PASSWORD"):
+        return None
+    return cfg
+
+
+def _decode_mime_header(value):
+    if not value:
+        return ""
+    parts = []
+    for chunk, charset in decode_header(value):
+        if isinstance(chunk, bytes):
+            parts.append(chunk.decode(charset or "utf-8", "replace"))
+        else:
+            parts.append(str(chunk))
+    return "".join(parts)
+
+
+def _extract_email_body(msg):
+    plain_parts = []
+    html_parts = []
+    if msg.is_multipart():
+        for part in msg.walk():
+            if part.get_content_disposition() == "attachment" or part.get_filename():
+                continue
+            ctype = (part.get_content_type() or "").lower()
+            if ctype not in ("text/plain", "text/html"):
+                continue
+            payload = part.get_payload(decode=True)
+            if payload is None:
+                continue
+            charset = part.get_content_charset() or "utf-8"
+            decoded = payload.decode(charset, "replace")
+            if ctype == "text/plain":
+                plain_parts.append(decoded)
+            else:
+                html_parts.append(decoded)
+    else:
+        payload = msg.get_payload(decode=True)
+        if payload is not None:
+            charset = msg.get_content_charset() or "utf-8"
+            decoded = payload.decode(charset, "replace")
+            if (msg.get_content_type() or "").lower() == "text/html":
+                html_parts.append(decoded)
+            else:
+                plain_parts.append(decoded)
+    return "\n".join(plain_parts) if plain_parts else "\n".join(html_parts)
+
+
+def draft_warm_reply(label):
+    """Build a concise, warm, zero-em-dash reply for CONFIRMED or INVESTIGATING."""
+    if label == "INVESTIGATING":
+        return (
+            "Thank you for looking into this. Please take all the time you need to check "
+            "with your co-authors and review your files. I am glad to hold any public note "
+            "until you have had a chance to finish.\n\n"
+            "Best regards,\n"
+            "Ricardo Pinho, PhD"
+        )
+    if label == "CONFIRMED":
+        return (
+            "Thank you very much for checking this so quickly and confirming. I appreciate "
+            "your transparency and will note your response accurately. Please let me know "
+            "if there is anything else from my verification scripts that would be helpful.\n\n"
+            "Best regards,\n"
+            "Ricardo Pinho, PhD"
+        )
+    return None
+
+
+def passes_voice_gate(body, recipient=""):
+    """Enforce zero em dashes and email-voice-gate.py before any outbound SMTP send."""
+    if not body or "\u2014" in body:
+        return False
+    gate = Path(__file__).resolve().parent / "email-voice-gate.py"
+    if not gate.exists():
+        return True
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(gate), "--academic", "--text", body],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _send_smtp_reply(cfg, from_addr, to_addr, subject, body, in_reply_to="", references=""):
+    msg = EmailMessage()
+    msg["From"] = from_addr
+    msg["To"] = to_addr
+    subj = subject.strip()
+    msg["Subject"] = subj if subj.lower().startswith("re:") else f"Re: {subj or 'Technical note'}"
+    if in_reply_to:
+        msg["In-Reply-To"] = in_reply_to
+        refs = f"{references} {in_reply_to}".strip() if references else in_reply_to
+        msg["References"] = refs
+    msg.set_content(body)
+    smtp_host = cfg.get("GMAIL_SMTP_HOST", "smtp.gmail.com")
+    smtp_port = int(cfg.get("GMAIL_SMTP_PORT", "465"))
+    with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=30) as smtp:
+        smtp.login(cfg["GMAIL_USER"], cfg["GMAIL_APP_PASSWORD"])
+        smtp.send_message(msg)
+
+
+def _append_ledger(root, entry):
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    ledger_path = root / "science_gmail_ledger.jsonl"
+    with open(ledger_path, "a", encoding="utf-8") as fp:
+        fp.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    try:
+        os.chmod(ledger_path, 0o600)
+    except OSError:
+        pass
+
+
+def poll_imap(cfg, dry_run=False, use_decision_api=False, auto_reply=True):
+    """Poll Gmail via standalone IMAP/SMTP App Password (100% launchd-compatible)."""
+    root = Path.home() / ".local/state/rstack"
+    seen_file = root / "science_gmail_seen.json"
+    alias_file = Path.home() / ".config/rstack/audit_from_email"
+    alias = alias_file.read_text(encoding="utf-8").strip().casefold() if alias_file.exists() else ""
+    self_addrs = {a for a in (cfg["GMAIL_USER"].strip().casefold(), alias) if a}
+    stored = json.loads(seen_file.read_text(encoding="utf-8")) if seen_file.exists() else []
+    if not isinstance(stored, list) or not all(isinstance(mid, str) for mid in stored):
+        raise ValueError("invalid seen state")
+    seen = set(stored)
+    initial_count = len(seen)
+
+    imap_host = cfg.get("GMAIL_IMAP_HOST", "imap.gmail.com")
+    imap_port = int(cfg.get("GMAIL_IMAP_PORT", "993"))
+    target_label = cfg.get("GMAIL_OPEN_SCIENCE_LABEL", "Open Science")
+    since_str = (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%d-%b-%Y")
+
+    replies = []
+    decisions = {}
+    failed = 0
+
+    with imaplib.IMAP4_SSL(imap_host, imap_port, timeout=30) as imap:
+        imap.login(cfg["GMAIL_USER"], cfg["GMAIL_APP_PASSWORD"])
+        mailboxes = ["INBOX", f'"{target_label}"']
+        for box in mailboxes:
+            typ, _ = imap.select(box, readonly=dry_run)
+            if typ != "OK":
+                continue
+            typ, data = imap.search(None, f"(SINCE {since_str})")
+            if typ != "OK" or not data or not data[0]:
+                continue
+            nums = data[0].split()[-40:]
+            archive_nums = []
+            for num in nums:
+                try:
+                    typ_f, fetched = imap.fetch(num, "(X-GM-MSGID RFC822)")
+                    if typ_f != "OK" or not fetched:
+                        continue
+                    raw_bytes = None
+                    gm_msgid = None
+                    for item in fetched:
+                        if isinstance(item, tuple):
+                            meta_str = item[0].decode("utf-8", "replace")
+                            m_gid = re.search(r"X-GM-MSGID\s+(\d+)", meta_str)
+                            if m_gid:
+                                gm_msgid = f"imap-{m_gid.group(1)}"
+                            raw_bytes = item[1]
+                    if not raw_bytes:
+                        continue
+                    msg = email.message_from_bytes(raw_bytes)
+                    msg_id_hdr = (msg.get("Message-ID") or "").strip()
+                    mid = gm_msgid or (
+                        "imap-" + hashlib.sha256((msg_id_hdr or str(num)).encode("utf-8")).hexdigest()[:16]
+                    )
+                    if mid in seen:
+                        continue
+
+                    sender = _decode_mime_header(msg.get("From", ""))
+                    subject = _decode_mime_header(msg.get("Subject", ""))
+                    sender_addr = parseaddr(sender)[1].casefold()
+                    if (
+                        not sender.strip()
+                        or sender_addr in self_addrs
+                        or AUTOMATED_SENDER.search(sender)
+                        or AUTOMATED_SUBJECT.search(subject)
+                        or (msg.get("Auto-Submitted", "no").lower() != "no")
+                        or (msg.get("Precedence", "").lower() in ("bulk", "list", "junk"))
+                        or (msg.get("List-Unsubscribe") is not None)
+                    ):
+                        seen.add(mid)
+                        continue
+
+                    body = reply_text(_extract_email_body(msg))
+                    if AUTOMATED_BODY.search(body[:500]):
+                        seen.add(mid)
+                        continue
+
+                    reply = (classify(sender, subject, body), sender, subject, body)
+                    metadata = None
+                    if use_decision_api:
+                        reply, metadata = refine_reply(reply)
+                        if metadata:
+                            decisions[mid] = metadata
+
+                    label = reply[0]
+                    replied = False
+                    scam = bool(metadata and metadata.get("likely_scam_or_phishing"))
+                    if (
+                        auto_reply
+                        and not dry_run
+                        and not scam
+                        and label in ("CONFIRMED", "INVESTIGATING")
+                        and sender_addr
+                    ):
+                        draft = draft_warm_reply(label)
+                        if draft and passes_voice_gate(draft, sender_addr):
+                            from_addr = alias or cfg["GMAIL_USER"].strip()
+                            _send_smtp_reply(
+                                cfg,
+                                from_addr,
+                                sender_addr,
+                                subject,
+                                draft,
+                                in_reply_to=msg_id_hdr,
+                                references=(msg.get("References") or "").strip(),
+                            )
+                            replied = True
+
+                    if not dry_run and box == "INBOX":
+                        imap.copy(num, f'"{target_label}"')
+                        archive_nums.append(num)
+
+                    if not dry_run:
+                        _append_ledger(
+                            root,
+                            {
+                                "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                "mid": mid,
+                                "label": label,
+                                "subject": subject[:160],
+                                "sender_domain": sender_addr.partition("@")[2],
+                                "auto_replied": replied,
+                                "archived_from_inbox": box == "INBOX",
+                                "decision": metadata,
+                            },
+                        )
+
+                    replies.append((mid, reply))
+                    seen.add(mid)
+                except Exception:
+                    failed += 1
+                    continue
+
+            if archive_nums and not dry_run and box == "INBOX":
+                for num in archive_nums:
+                    imap.store(num, "+FLAGS", r"(\Deleted)")
+                imap.expunge()
+
+    if dry_run:
+        print(digest(replies, decisions) if replies else "No new human messages.")
+    elif len(seen) > initial_count:
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if replies:
+            save(root / "science_gmail_latest.md", digest(replies, decisions))
+            if use_decision_api:
+                save(root / "science_gmail_decisions.json", json.dumps(decisions) + "\n")
+        save(seen_file, json.dumps(sorted(seen)) + "\n")
+    if failed:
+        print(f"Could not read {failed} IMAP messages. Will retry on the next poll.", file=sys.stderr)
+    return int(bool(failed))
+
+
 def poll(dry_run=False, use_decision_api=False):
     root = Path.home() / ".local/state/rstack"
     seen_file = root / "science_gmail_seen.json"
@@ -290,14 +593,46 @@ def main(argv=None):
                         default=os.environ.get("SCIENCE_POLLER_USE_DECISION_API") == "1",
                         help="send ambiguous sender, subject and unquoted reply to Gemini, including "
                              "in previews (also SCIENCE_POLLER_USE_DECISION_API=1)")
+    parser.add_argument("--imap-env", default=os.environ.get("SCIENCE_POLLER_IMAP_ENV", ""),
+                        help="path to gmail_imap.env (default: ~/.config/rstack/gmail_imap.env)")
+    parser.add_argument("--prefer-imap", action="store_true",
+                        default=os.environ.get("SCIENCE_POLLER_PREFER_IMAP") == "1",
+                        help="use standalone IMAP/SMTP when gmail_imap.env exists; exit cleanly with a note if missing")
+    parser.add_argument("--no-auto-reply", action="store_true",
+                        help="disable automatic warm replies in IMAP/SMTP mode")
     args = parser.parse_args(argv)
     while True:
-        try:
-            status = poll(args.dry_run, args.use_decision_api)
-        except (subprocess.SubprocessError, OSError, ValueError) as exc:
-            # CLI output can include private message data or auth details.
-            print(f"Poll failed ({type(exc).__name__}). Check Gmail CLI access and local state.", file=sys.stderr)
-            status = 1
+        imap_cfg = load_imap_env(args.imap_env or None)
+        if imap_cfg:
+            try:
+                status = poll_imap(
+                    imap_cfg,
+                    dry_run=args.dry_run,
+                    use_decision_api=args.use_decision_api,
+                    auto_reply=not args.no_auto_reply,
+                )
+            except (imaplib.IMAP4.error, smtplib.SMTPException, OSError, ValueError) as exc:
+                print(f"IMAP poll failed ({type(exc).__name__}). Check gmail_imap.env and network.", file=sys.stderr)
+                status = 1
+        elif args.prefer_imap:
+            print(
+                "science_gmail_poller: ~/.config/rstack/gmail_imap.env not found; "
+                "create it with GMAIL_USER and GMAIL_APP_PASSWORD to enable standalone IMAP/SMTP polling."
+            )
+            status = 0
+        else:
+            try:
+                status = poll(args.dry_run, args.use_decision_api)
+            except FileNotFoundError:
+                print(
+                    "science_gmail_poller: neither ~/.config/rstack/gmail_imap.env nor standalone 'gmail' CLI found; "
+                    "create gmail_imap.env with GMAIL_USER and GMAIL_APP_PASSWORD to enable polling."
+                )
+                status = 0
+            except (subprocess.SubprocessError, OSError, ValueError) as exc:
+                # CLI output can include private message data or auth details.
+                print(f"Poll failed ({type(exc).__name__}). Check Gmail CLI access and local state.", file=sys.stderr)
+                status = 1
         if args.once or args.dry_run:
             return status
         time.sleep(INTERVAL)
