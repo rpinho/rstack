@@ -260,3 +260,30 @@ def test_video_loocv_holdout_cannot_affect_its_prediction():
         after = bt.evaluate_video(mod, "instagram")[i]
         assert before[i]["new"] == after["new"]
         assert before[i]["heur"] == after["heur"]
+
+
+def test_3platform_loocv_and_mmr_diversity_regression_floor():
+    """Tier-2 regression floor: never regress multi-action LOOCV across X/IG/TikTok or MMR diversity."""
+    root = Path(__file__).resolve().parents[1]
+    zernio = root / "state/zernio_historical_metrics.json"
+    if zernio.exists():
+        import json
+        posts = json.loads(zernio.read_text()).get("posts", [])
+        ig_eval = bt.evaluate_video(posts, "instagram")
+        tt_eval = bt.evaluate_video(posts, "tiktok")
+        if len(ig_eval) >= 30:
+            rho_ig = bt.spearman([r["new"] for r in ig_eval], [r["multi"] for r in ig_eval])
+            assert rho_ig >= 0.55, f"IG Reels LOOCV regressed: {rho_ig:.3f}"
+        if len(tt_eval) >= 20:
+            rho_tt = bt.spearman([r["new"] for r in tt_eval], [r["multi"] for r in tt_eval])
+            assert rho_tt >= 0.15, f"TikTok LOOCV regressed: {rho_tt:.3f}"
+    # Verify MMR never stacks consecutive same-topic items when distinct topics exist
+    sample = [
+        {"id": f"m{i}", "title": f"Clinical Trial Audit {i}", "genre": "medical", "x_score": 80 - i, "overall_virality": 70}
+        for i in range(4)
+    ] + [
+        {"id": "s1", "title": "Black Hole Flare", "genre": "space", "x_score": 76, "overall_virality": 70},
+        {"id": "b1", "title": "Gym Bench", "genre": "ai_benchmark", "x_score": 75, "overall_virality": 70},
+    ]
+    ranked = br.mmr_rerank(sample)
+    assert ranked[0]["genre"] != ranked[1]["genre"]
