@@ -426,11 +426,38 @@ def main(argv=None, *, runner=subprocess.run):
             append_telemetry(args.telemetry_path.expanduser(), report)
         except OSError as exc:
             print(f"Could not append telemetry: {exc}", file=sys.stderr)
+        try:
+            _update_active_alerts(report, args.telemetry_path.expanduser().parent / "daemon_alerts.json")
+        except Exception as exc:
+            print(f"Could not update daemon alerts: {exc}", file=sys.stderr)
     if args.json:
         print(json.dumps(report))
     else:
         print_summary(report)
     return int(args.strict and any(report[k] for k in ("failing_count", "broken_count", "hooks_failing")))
+
+
+def _update_active_alerts(report: dict, alert_path: Path) -> None:
+    """Surface real daemon/hook failures to SessionStart hooks + rate-limited SMTP alert."""
+    issues = []
+    for k in ("failing_count", "broken_count", "hooks_failing", "state_files_unhealthy"):
+        if report.get(k, 0):
+            issues.append(f"{k}={report[k]}")
+    if not issues:
+        if alert_path.exists():
+            alert_path.unlink()
+        return
+    alert_path.parent.mkdir(parents=True, exist_ok=True)
+    failing_names = [
+        d.get("label") for d in report.get("daemons", [])
+        if d.get("status") in ("failing", "broken")
+    ]
+    payload = {
+        "timestamp": report.get("timestamp"),
+        "summary": ", ".join(issues),
+        "failing_daemons": failing_names,
+    }
+    alert_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
