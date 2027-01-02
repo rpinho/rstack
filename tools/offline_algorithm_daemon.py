@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Live 1-hour Offline Algorithm daemon (0-LLM deterministic refresh + sequence-aware ranking).
+"""Live 1-hour Offline Algorithm daemon (0-LLM deterministic refresh + parsimonious dual-track queue).
 
 Runs hourly via launchd (com.ricardo.offline-algorithm) with zero paid X API calls:
   1. Polls api.vxtwitter.com (10s timeout, polite pacing) for the most recent 25 root tweets
      in state/rpinho_sci_published_ledger.json to refresh likes/replies/retweets and compute
      live reply velocity since the previous snapshot.
-  2. Optionally refreshes IG Reels & TikTok metrics from Zernio if local credentials exist
-     (graceful fallback to cached state/zernio_historical_metrics.json).
-  3. Blends x-hot-watch + fresh x-ingest bookmarks with 36h exponential half-life decay into
-     state/trend_heat.json.
-  4. Feeds live recent-topic sequence + active-reply momentum into backlog_ranker.py so
-     MMR / AuthorDiversityScorer dynamically shifts the #1 Next Tweet across X, IG Reels,
-     and TikTok immediately after every publish or engagement surge.
-  5. Writes state/offline_algorithm_snapshot.json and runs tools/rstate.py sync.
+  2. Optionally refreshes clean IG Reels (/reel/ only, Stories quarantined) & TikTok metrics
+     from Zernio if local credentials exist (graceful fallback to cached JSON).
+  3. Builds the parsimonious Dual-Track Queue (zero Ridge, zero floor starvation):
+     - X: 3/4 Exploit (0.5*generic_scope + 0.5*generic_stakes, genre != last_root, prestige tie-break)
+       + 1/4 Explore (least-represented genre in last 20 roots, logging selection_prob).
+     - IG Reels & TikTok: Shared least-recently-posted-genre rotation (visual_cinema tie-break).
+  4. Preserves the Top-3 Auto-Packaging invariant into state/publish_packet_queue.json.
+  5. Logs pre-publish forecasts (pre_publish_score, slot_type, selection_prob, candidate_count)
+     in state/offline_algorithm_snapshot.json and runs tools/rstate.py sync.
 """
 
 from __future__ import annotations
@@ -73,7 +74,7 @@ DEFAULT_MAX_ROOTS = 25
 DEFAULT_DELAY_S = 0.25
 BOOKMARK_HALF_LIFE_H = 36.0
 BOOKMARK_MAX_AGE_H = 168.0
-USER_AGENT = "rstack-offline-algorithm/1.0"
+USER_AGENT = "rstack-offline-algorithm/2.0"
 
 
 def _atomic_write_json(path: Path, payload: dict) -> None:
@@ -246,7 +247,7 @@ def scan_fresh_bookmarks_heat(
     half_life_hours: float = BOOKMARK_HALF_LIFE_H,
     max_age_hours: float = BOOKMARK_MAX_AGE_H,
 ) -> tuple[dict[str, float], int, int]:
-    """Scan recent x-ingest bookmark JSON files and compute 36h half-life decayed genre heat."""
+    """Scan recent x-ingest bookmark JSON files for telemetry (not applied as a ranking boost)."""
     scores = dict.fromkeys(thu.GENRES, 0.0)
     if not bookmarks_dir or not bookmarks_dir.exists():
         return scores, 0, 0
@@ -304,61 +305,29 @@ def scan_fresh_bookmarks_heat(
     return heat, scanned, active
 
 
-def build_combined_trend_heat(
-    *,
-    bookmarks_dir: Path | None,
-    out_path: Path,
-    now: datetime,
-    use_decision_api: bool = False,
-) -> tuple[dict, dict]:
-    """Blend x-hot-watch trend heat with fresh x-ingest bookmarks (36h half-life) and write trend_heat.json."""
-    hot_result = thu.build_trend_heat(offline=not use_decision_api, now=now)
-    bm_heat, bm_scanned, bm_active = scan_fresh_bookmarks_heat(bookmarks_dir, now)
-    hot_heat = hot_result.get("genre_heat") or dict.fromkeys(thu.GENRES, 0.0)
-    hot_active = int(hot_result.get("active_items") or 0)
-
-    blended: dict[str, float] = {}
-    for g in thu.GENRES:
-        h_val = float(hot_heat.get(g) or 0.0)
-        b_val = float(bm_heat.get(g) or 0.0)
-        if hot_active > 0 and bm_active > 0:
-            blended[g] = round(0.60 * h_val + 0.40 * b_val, 6)
-        elif bm_active > 0:
-            blended[g] = round(b_val, 6)
-        else:
-            blended[g] = round(h_val, 6)
-
-    merged = dict(hot_result)
-    merged["updated_at_utc"] = now.isoformat().replace("+00:00", "Z")
-    merged["half_life_hours"] = BOOKMARK_HALF_LIFE_H
-    merged["bookmarks_scanned"] = bm_scanned
-    merged["bookmarks_active"] = bm_active
-    merged["genre_heat"] = blended
-    merged["genre_boost"] = {g: round(ranker.TREND_MAX_BOOST * blended[g], 2) for g in thu.GENRES}
-    _atomic_write_json(out_path, merged)
-    stats = {"bookmarks_scanned": bm_scanned, "bookmarks_active": bm_active, "hot_active": hot_active}
-    return merged, stats
-
-
-def _compact_top5(items: list[dict], score_key: str) -> list[dict]:
+def _compact_top(items: list[dict], score_key: str, limit: int = 5) -> list[dict]:
     out = []
-    for i, it in enumerate(items[:5], 1):
+    for i, it in enumerate(items[:limit], 1):
+        pre_score = it.get("pre_publish_score")
+        if pre_score is None:
+            pre_score = round(float(it.get(score_key) or 0.0), 1)
         out.append(
             {
                 "rank": i,
                 "id": it.get("id"),
                 "title": it.get("title"),
                 "genre": it.get("x_genre") or ranker.x_genre(it),
-                "topic_bucket": it.get("x_topic_bucket") or ranker.mmr_topic_bucket(it),
                 "ready_to_publish": it.get("ready_to_publish", "NO"),
                 "status": it.get("status", ""),
                 "score": round(float(it.get(score_key) or 0.0), 1),
                 "x_score": round(float(it.get("x_score") or 0.0), 1),
-                "x_mmr_score": it.get("x_mmr_score"),
                 "ig_reels_score": round(float(it.get("ig_reels_score") or 0.0), 1),
                 "tiktok_score": round(float(it.get("tiktok_score") or 0.0), 1),
-                "x_diversity_penalty": it.get("x_diversity_penalty", 0.0),
-                "x_trend_boost": it.get("x_trend_boost", 0.0),
+                "prestige": it.get("prestige", 50),
+                "pre_publish_score": round(float(pre_score), 1),
+                "slot_type": it.get("slot_type", "exploit"),
+                "selection_prob": float(it.get("selection_prob", 1.0)),
+                "candidate_count": int(it.get("candidate_count", len(items))),
             }
         )
     return out
@@ -431,7 +400,7 @@ def enqueue_unpackaged_top_k(
     now_iso: str,
     top_k: int = TOP_K_READINESS_INVARIANT,
 ) -> list[dict]:
-    """Ensure every unpackaged Top-K item across X, IG Reels, and TikTok is queued in publish_packet_queue.json."""
+    """Ensure every unpackaged Top-K item across X and IG/TikTok Rotation is queued in publish_packet_queue.json."""
     existing_doc = {"schema_version": 1, "updated_at_utc": now_iso, "items": []}
     if queue_path.exists():
         try:
@@ -449,7 +418,7 @@ def enqueue_unpackaged_top_k(
 
     candidates: dict[str, dict] = {}
     channel_specs = (
-        ("x", x_all[:top_k], "x_mmr_score"),
+        ("x", x_all[:top_k], "x_score"),
         ("ig_reels", ig_all[:top_k], "ig_reels_score"),
         ("tiktok", tt_all[:top_k], "tiktok_score"),
     )
@@ -478,6 +447,7 @@ def enqueue_unpackaged_top_k(
                     "ig_reels_score": round(float(it.get("ig_reels_score") or 0.0), 1),
                     "tiktok_score": round(float(it.get("tiktok_score") or 0.0), 1),
                     "genre": it.get("x_genre") or ranker.x_genre(it),
+                    "slot_type": it.get("slot_type", "exploit"),
                     "backlog_status": it.get("status", ""),
                     "hub_repo": it.get("hub_repo") or it.get("hub") or "",
                     "repo": it.get("repo") or "",
@@ -515,20 +485,19 @@ def run_cycle(
     delay_s: float = DEFAULT_DELAY_S,
     skip_network: bool = False,
     skip_zernio: bool = False,
-    use_decision_api: bool = False,
     fetcher=fetch_vxtwitter_status,
     zernio_fetcher=None,
     sync_rstate_enabled: bool = True,
-    min_ready_score: float = ranker.MIN_READY_SCORE,
+    explore_seed: int | None = None,
     now: datetime | None = None,
 ) -> dict:
-    """Execute one full 0-LLM offline algorithm refresh + sequence-aware re-ranking cycle."""
+    """Execute one full 0-LLM offline algorithm refresh + parsimonious dual-track queue cycle."""
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     now_iso = now.isoformat(timespec="seconds").replace("+00:00", "Z")
+    cycle_seed = explore_seed if explore_seed is not None else int(now.strftime("%Y%m%d"))
 
     ledger_path = state_dir / "rpinho_sci_published_ledger.json"
     backlog_path = state_dir / "publish_backlog.json"
-    trend_path = state_dir / "trend_heat.json"
     snapshot_path = state_dir / DEFAULT_SNAPSHOT_NAME
     zernio_cache_path = state_dir / "zernio_historical_metrics.json"
 
@@ -544,7 +513,7 @@ def run_cycle(
     # 1. Load ledger and refresh recent 25 root tweets via $0 vxtwitter
     ledger = json.loads(ledger_path.read_text(encoding="utf-8")) if ledger_path.exists() else {"account": "@rpinho_sci", "tweets": [], "posts": []}
     account = str(ledger.get("account") or "@rpinho_sci")
-    recent_roots_all = ranker.recent_published_roots(ledger_path=ledger_path, window=max_roots)
+    recent_roots_all = ranker.recent_published_roots(ledger_path=ledger_path, window=max(max_roots, ranker.EXPLORE_WINDOW))
     existing_metrics = _extract_existing_metrics(ledger)
 
     vx_ok = 0
@@ -552,7 +521,7 @@ def run_cycle(
     live_updates: dict[str, dict] = {}
     tracked_roots: dict[str, dict] = {}
 
-    for idx, root in enumerate(recent_roots_all):
+    for idx, root in enumerate(recent_roots_all[:max_roots]):
         tid = root["id"]
         base = existing_metrics.get(tid, {"likes": 0, "replies": 0, "retweets": 0, "views": 0})
         cur = dict(base)
@@ -576,7 +545,6 @@ def run_cycle(
             "retweets": cur["retweets"],
             "views": cur["views"],
             "genre": root["genre"],
-            "bucket": root["bucket"],
             "created_at": root["created_at"],
             "updated_at_utc": now_iso,
         }
@@ -588,7 +556,7 @@ def run_cycle(
 
     deltas, momentum = compute_engagement_deltas(tracked_roots, prev_tracked, now, prev_ts)
 
-    # 2. Refresh Zernio IG Reels / TikTok metrics if credentials exist (graceful fallback)
+    # 2. Refresh Zernio clean IG Reels (/reel/ only) & TikTok metrics if credentials exist
     zernio_refreshed = False
     zernio_counts: dict[str, int] = {}
     if not skip_network and not skip_zernio:
@@ -610,64 +578,40 @@ def run_cycle(
         except (OSError, ValueError):
             pass
 
-    # 3. Blend hot-watch + fresh bookmarks into trend_heat.json (36h half-life)
-    trend_heat, bm_stats = build_combined_trend_heat(
-        bookmarks_dir=bookmarks_dir,
-        out_path=trend_path,
-        now=now,
-        use_decision_api=use_decision_api,
-    )
+    # 3. Bookmark telemetry (logged only, zero unvalidated ranking boost)
+    _, bm_scanned, bm_active = scan_fresh_bookmarks_heat(bookmarks_dir, now)
 
-    # 4. Sequence-aware recompute across X, IG Reels, TikTok
+    # 4. Parsimonious Dual-Track Queue (X 3/4 Exploit + 1/4 Explore; IG/TikTok Shared Rotation)
+    recent_20_genres = [r["genre"] for r in recent_roots_all[: ranker.EXPLORE_WINDOW]]
     recent_5 = recent_roots_all[:5]
-    recent_genres = [r["genre"] for r in recent_5]
-    recent_buckets = [r["bucket"] for r in recent_5]
-
-    # Active-reply momentum anti-crowding: if a recent root (<=6h) is actively surging in replies,
-    # reinforce its genre/bucket at the front of the diversity window so we don't crowd our own surge.
-    for s in momentum["surging_roots"]:
-        if s["delta_replies"] >= 2:
-            r_dt = _parse_iso(tracked_roots.get(s["id"], {}).get("created_at"))
-            if r_dt is not None and (now - r_dt).total_seconds() <= 6 * 3600:
-                g = s["genre"]
-                b = tracked_roots[s["id"]].get("bucket", g)
-                if not recent_genres or recent_genres[0] != g:
-                    recent_genres = [g] + recent_genres[:4]
-                if not recent_buckets or recent_buckets[0] != b:
-                    recent_buckets = [b] + recent_buckets[:4]
-                break
+    recent_vid_genres = ranker.recent_video_genres(zernio_cache_path=zernio_cache_path) or recent_20_genres
 
     backlog = json.loads(backlog_path.read_text(encoding="utf-8"))
     ranker.enrich_scores(
         backlog,
-        recent_genres=recent_genres,
-        trend_heat=trend_heat,
-        recent_buckets=recent_buckets,
+        recent_genres=recent_20_genres,
+        recent_video_genres_list=recent_vid_genres,
+        seed=cycle_seed,
     )
     backlog["updated_at"] = now.astimezone().isoformat(timespec="seconds")
     _atomic_write_json(backlog_path, backlog)
     if state_dir.resolve() == ranker.STATE.resolve():
-        ranker.render_md(backlog, channel="x", ready_only=False, use_mmr=True)
+        ranker.render_md(backlog, channel="x", ready_only=False)
 
     unpublished = [it for it in backlog.get("items", []) if str(it.get("status", "")).upper() != "PUBLISHED"]
-    ready_items = [it for it in unpublished if str(it.get("ready_to_publish", "")).upper() == "YES"]
+    ready_items = [it for it in unpublished if ranker._is_ready_candidate(it)]
 
-    x_all = ranker.mmr_rerank([dict(it) for it in unpublished], channel="x", recent_buckets=recent_buckets)
-    x_ready_all = ranker.mmr_rerank([dict(it) for it in ready_items], channel="x", recent_buckets=recent_buckets)
-    x_ready, x_ready_below = ranker.partition_by_ready_floor(x_ready_all, score_key="x_score", min_score=min_ready_score)
-    ig_all = sorted(unpublished, key=ranker.sort_key_for_channel("reels"))
-    ig_ready_all = sorted(ready_items, key=ranker.sort_key_for_channel("reels"))
-    ig_ready, ig_ready_below = ranker.partition_by_ready_floor(ig_ready_all, score_key="ig_reels_score", min_score=min_ready_score)
-    tt_all = sorted(unpublished, key=ranker.sort_key_for_channel("tiktok"))
-    tt_ready_all = sorted(ready_items, key=ranker.sort_key_for_channel("tiktok"))
-    tt_ready, tt_ready_below = ranker.partition_by_ready_floor(tt_ready_all, score_key="tiktok_score", min_score=min_ready_score)
+    x_all = ranker.build_x_queue(unpublished, recent_genres=recent_20_genres, seed=cycle_seed)
+    x_ready = ranker.build_x_queue(ready_items, recent_genres=recent_20_genres, seed=cycle_seed)
+    video_all = ranker.build_video_rotation_queue(unpublished, recent_genres=recent_vid_genres)
+    video_ready = ranker.build_video_rotation_queue(ready_items, recent_genres=recent_vid_genres)
 
     packet_queue_path = state_dir / DEFAULT_PACKET_QUEUE_NAME
     newly_enqueued = enqueue_unpackaged_top_k(
         queue_path=packet_queue_path,
         x_all=x_all,
-        ig_all=ig_all,
-        tt_all=tt_all,
+        ig_all=video_all,
+        tt_all=video_all,
         now_iso=now_iso,
         top_k=TOP_K_READINESS_INVARIANT,
     )
@@ -682,7 +626,6 @@ def run_cycle(
                 "id": tid,
                 "created_at": r["created_at"],
                 "genre": r["genre"],
-                "bucket": r["bucket"],
                 "likes": m.get("likes", 0),
                 "replies": m.get("replies", 0),
                 "retweets": m.get("retweets", 0),
@@ -692,37 +635,41 @@ def run_cycle(
             }
         )
 
+    top_video_all = _compact_top(video_all, "ig_reels_score", limit=5)
+    top_video_ready = _compact_top(video_ready, "ig_reels_score", limit=5)
+
     snapshot = {
         "updated_at_utc": now_iso,
         "daemon": "com.ricardo.offline-algorithm",
-        "version": "1.0",
+        "version": "2.0",
+        "policy": {
+            "x": "0-fit (0.5*scope + 0.5*stakes); 3/4 Exploit (genre!=last_root, prestige tie-break) + 1/4 Explore (least-represented genre in last 20 roots)",
+            "video": "shared IG Reels & TikTok least-recently-posted-genre rotation (visual_cinema tie-break)",
+            "min_ready_score": None,
+        },
         "live_refresh": {
-            "roots_checked": len(recent_roots_all),
+            "roots_checked": len(recent_roots_all[:max_roots]),
             "vxtwitter_ok": vx_ok,
             "vxtwitter_errors": vx_errors,
             "zernio_refreshed": zernio_refreshed,
             "zernio_counts": zernio_counts,
-            **bm_stats,
+            "bookmarks_scanned": bm_scanned,
+            "bookmarks_active": bm_active,
         },
-        "recent_published_genres": recent_genres,
-        "recent_published_buckets": recent_buckets,
+        "recent_published_genres": recent_20_genres,
+        "recent_video_genres": recent_vid_genres[:20],
         "recent_published_roots": recent_summary,
         "active_momentum": momentum,
-        "trend_heat_boosts": trend_heat.get("genre_boost") or {},
-        "min_ready_score": float(min_ready_score),
         "packet_queue_enqueued": newly_enqueued,
         "top5": {
-            "x_all": _compact_top5(x_all, "x_mmr_score"),
-            "x_ready": _compact_top5(x_ready, "x_mmr_score"),
-            "ig_reels_all": _compact_top5(ig_all, "ig_reels_score"),
-            "ig_reels_ready": _compact_top5(ig_ready, "ig_reels_score"),
-            "tiktok_all": _compact_top5(tt_all, "tiktok_score"),
-            "tiktok_ready": _compact_top5(tt_ready, "tiktok_score"),
-        },
-        "below_floor": {
-            "x_ready": _compact_top5(x_ready_below, "x_mmr_score"),
-            "ig_reels_ready": _compact_top5(ig_ready_below, "ig_reels_score"),
-            "tiktok_ready": _compact_top5(tt_ready_below, "tiktok_score"),
+            "x_all": _compact_top(x_all, "x_score", limit=5),
+            "x_ready": _compact_top(x_ready, "x_score", limit=5),
+            "video_rotation_all": top_video_all,
+            "video_rotation_ready": top_video_ready,
+            "ig_reels_all": top_video_all,
+            "ig_reels_ready": top_video_ready,
+            "tiktok_all": top_video_all,
+            "tiktok_ready": top_video_ready,
         },
         "tracked_roots": tracked_roots,
     }
@@ -746,7 +693,6 @@ def main(argv=None) -> int:
     ap.add_argument("--delay", type=float, default=DEFAULT_DELAY_S)
     ap.add_argument("--skip-network", action="store_true", help="Skip vxtwitter and Zernio network calls")
     ap.add_argument("--skip-zernio", action="store_true", help="Skip Zernio refresh")
-    ap.add_argument("--use-decision-api", action="store_true", help="Allow optional Gemini decision call in trend_heat")
     ap.add_argument("--no-rstate-sync", action="store_true", help="Skip tools/rstate.py sync")
     ap.add_argument("--json", action="store_true", help="Print JSON summary to stdout")
     args = ap.parse_args(argv)
@@ -758,7 +704,6 @@ def main(argv=None) -> int:
         delay_s=args.delay,
         skip_network=args.skip_network,
         skip_zernio=args.skip_zernio,
-        use_decision_api=args.use_decision_api,
         sync_rstate_enabled=not args.no_rstate_sync,
     )
     if args.json:
@@ -766,13 +711,20 @@ def main(argv=None) -> int:
     else:
         lr = snap["live_refresh"]
         print(
-            f"[offline-algorithm] {snap['updated_at_utc']} "
+            f"[offline-algorithm v2] {snap['updated_at_utc']} "
             f"vxtwitter={lr['vxtwitter_ok']}/{lr['roots_checked']} (err={lr['vxtwitter_errors']}) "
-            f"zernio={lr['zernio_refreshed']} bm_active={lr['bookmarks_active']} "
-            f"recent={snap['recent_published_genres']}"
+            f"zernio={lr['zernio_refreshed']} recent5={snap['recent_published_genres'][:5]}"
         )
-        for row in snap["top5"]["x_ready"]:
-            print(f"  X-READY #{row['rank']}: {row['id']} (X={row['x_score']}, mmr={row['x_mmr_score']}, genre={row['genre']})")
+        for row in snap["top5"]["x_ready"][:4]:
+            print(
+                f"  X-READY #{row['rank']} [{row['slot_type']} p={row['selection_prob']}]: "
+                f"{row['id']} (X={row['pre_publish_score']}, genre={row['genre']})"
+            )
+        for row in snap["top5"]["video_rotation_ready"][:4]:
+            print(
+                f"  VIDEO-READY #{row['rank']} [{row['slot_type']}]: "
+                f"{row['id']} (cinema={row['pre_publish_score']}, genre={row['genre']})"
+            )
     return 0
 
 

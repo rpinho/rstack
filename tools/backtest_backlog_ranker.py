@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline LOOCV backtest for Backlog Ranker v3 across X, IG Reels, and TikTok."""
+"""Strict chronological forward-chaining backtest for Backlog Ranker (0-fit X + clean IG Reels & TikTok)."""
 import argparse
 import json
 import math
@@ -18,10 +18,7 @@ else:
 
 START = "2026-12-07"
 PSEUDO_POSTS = 5
-EB_PSEUDO_POSTS = 6.0
-RIDGE_LAMBDA = 35.0
-VIDEO_EB_PSEUDO_POSTS = 8.0
-VIDEO_RIDGE_LAMBDA = 60.0
+MIN_MATURITY_DAYS = 7
 ZERNIO_CACHE_PATH = ranker.STATE / "zernio_historical_metrics.json"
 ZERNIO_ENV_PATH = Path.home() / ".config/instagram/zernio.env"
 
@@ -37,10 +34,86 @@ class Row:
     replies: int = 0
     quotes: int = 0
     qt_follower_weight: float = 1.0
+    created_at: str = ""
+
+
+def parse_iso_utc(ts):
+    """Parse ISO-8601 string or epoch seconds into a timezone-aware UTC datetime, or None."""
+    if ts is None or ts == "":
+        return None
+    if isinstance(ts, (int, float)):
+        return datetime.fromtimestamp(float(ts), timezone.utc)
+    try:
+        dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def is_mature(ts, now=None, min_age_days=MIN_MATURITY_DAYS):
+    """Return True if timestamp is at least `min_age_days` old (or absent in synthetic rows)."""
+    if not ts:
+        return True
+    dt = parse_iso_utc(ts)
+    if dt is None:
+        return True
+    ref = parse_iso_utc(now) if now is not None and not isinstance(now, datetime) else (now or datetime.now(timezone.utc))
+    if ref.tzinfo is None:
+        ref = ref.replace(tzinfo=timezone.utc)
+    return (ref - dt).total_seconds() >= float(min_age_days) * 86400.0
+
+
+def parse_is_ai_generated(raw_post):
+    """Parse Zernio `isAiGenerated` strictly: missing/None stays None (never silently False)."""
+    if not isinstance(raw_post, dict):
+        return None
+    for key in ("isAiGenerated", "is_ai_generated"):
+        if key in raw_post and raw_post[key] is not None:
+            return bool(raw_post[key])
+    return None
+
+
+def is_ig_reel(post):
+    """Return True iff `post` is a clean Instagram Reel (strictly `/reel/` URL, never `/stories/`)."""
+    if not isinstance(post, dict):
+        return False
+    if str(post.get("platform") or "").lower() != "instagram":
+        return False
+    url = str(post.get("url") or post.get("platformPostUrl") or "").lower()
+    mtype = str(post.get("media_type") or post.get("mediaType") or post.get("mediaProductType") or "").lower()
+    if "/stories/" in url or mtype in ("story", "stories"):
+        return False
+    if url and "/reel/" not in url:
+        return False
+    return True
+
+
+def filter_mature_rows(rows, now=None, min_age_days=MIN_MATURITY_DAYS):
+    """Exclude rows younger than `min_age_days` from backtest metrics."""
+    return [r for r in rows if is_mature(r.created_at, now=now, min_age_days=min_age_days)]
+
+
+def filter_video_posts(posts, platform, now=None, min_age_days=MIN_MATURITY_DAYS):
+    """Filter Zernio video posts by platform, quarantining IG `/stories/` and `< min_age_days` immature rows."""
+    plat = str(platform or "").lower()
+    out = []
+    for p in posts:
+        if not isinstance(p, dict):
+            continue
+        if str(p.get("platform") or "").lower() != plat:
+            continue
+        if plat == "instagram" and not is_ig_reel(p):
+            continue
+        if not is_mature(p.get("published_at") or p.get("publishedAt"), now=now, min_age_days=min_age_days):
+            continue
+        out.append(p)
+    return out
 
 
 def heavy_ranker_target(views, likes=0, bookmarks=0, retweets=0, replies=0, quotes=0, qt_follower_weight=1.0):
-    """Multi-action quality-adjusted reach composite for X HeavyRanker training."""
+    """Multi-action quality-adjusted reach composite for X evaluation."""
     qt_proxy = max(0.0, float(quotes) * max(0.0, float(qt_follower_weight)))
     return (
         math.log1p(max(0, views))
@@ -65,7 +138,7 @@ def row_heavy_target(row):
 
 
 def zernio_multi_action_target(views, likes=0, shares=0, comments=0, saves=0):
-    """Multi-action quality-adjusted composite for IG Reels and TikTok."""
+    """Multi-action quality-adjusted composite for IG Reels and TikTok evaluation."""
     return (
         math.log1p(max(0, views))
         + 0.35 * math.log1p(max(0, likes))
@@ -87,14 +160,6 @@ def ranks(values):
             result[i] = offset + (len(group) + 1) / 2
         offset += len(group)
     return result
-
-
-def percentile_targets(values):
-    """Map raw continuous targets onto [0, 100] percentile ranks within a training fold."""
-    n = len(values)
-    if n == 0:
-        return []
-    return [100.0 * (rk - 0.5) / n for rk in ranks(values)]
 
 
 def spearman(x, y):
@@ -141,138 +206,77 @@ def fit(rows):
             for k, v in sorted(groups.items())}
 
 
-def _solve_linear(A, b):
-    """Pure-Python Gaussian elimination with partial pivoting."""
-    n = len(b)
-    M = [row[:] + [b[i]] for i, row in enumerate(A)]
-    for col in range(n):
-        piv = max(range(col, n), key=lambda r: abs(M[r][col]))
-        M[col], M[piv] = M[piv], M[col]
-        if abs(M[col][col]) < 1e-12:
-            continue
-        for r in range(col + 1, n):
-            factor = M[r][col] / M[col][col]
-            for c in range(col, n + 1):
-                M[r][c] -= factor * M[col][c]
-    x = [0.0] * n
-    for r in range(n - 1, -1, -1):
-        if abs(M[r][r]) < 1e-12:
-            continue
-        x[r] = (M[r][n] - sum(M[r][c] * x[c] for c in range(r + 1, n))) / M[r][r]
-    return x
+def legacy_tier75_score(item, priors):
+    prior = priors.get(ranker.x_genre(item), priors["pooled"])
+    return round(0.75 * prior + 0.25 * ranker.heuristic_x_score(item), 1)
 
 
-def _fit_nested_eb_ridge(genres, raw_targets, extra_features, lam, m):
-    """Fit Nested-EB genre priors + L2-regularized Ridge on outlier-robust percentile targets."""
-    n = len(raw_targets)
-    ys = percentile_targets(raw_targets)
-    total_y = sum(ys)
-    g_sum = defaultdict(float)
-    g_cnt = defaultdict(int)
-    for g, yv in zip(genres, ys):
-        g_sum[g] += yv
-        g_cnt[g] += 1
-    pooled_all = total_y / n
-    priors = {"pooled": round(pooled_all, 2)}
-    for g in sorted(g_sum):
-        priors[g] = round((g_sum[g] + m * pooled_all) / (g_cnt[g] + m), 2)
-
-    X = []
-    for i in range(n):
-        g = genres[i]
-        yv = ys[i]
-        pooled_loo = (total_y - yv) / (n - 1) if n > 1 else pooled_all
-        eb_loo = ((g_sum[g] - yv) + m * pooled_loo) / ((g_cnt[g] - 1) + m)
-        X.append([eb_loo] + list(extra_features[i]))
-    d = len(X[0])
-    mu = [sum(row[j] for row in X) / n for j in range(d)]
-    sd = [math.sqrt(sum((row[j] - mu[j]) ** 2 for row in X) / n) or 1.0 for j in range(d)]
-    y_mean = total_y / n
-    Xs = [[(row[j] - mu[j]) / sd[j] for j in range(d)] for row in X]
-    XtX = [[sum(Xs[i][j] * Xs[i][k] for i in range(n)) + (lam if j == k else 0.0) for k in range(d)] for j in range(d)]
-    Xty = [sum(Xs[i][j] * (ys[i] - y_mean) for i in range(n)) for j in range(d)]
-    w = _solve_linear(XtX, Xty)
-    return {
-        "priors": priors,
-        "mu": [round(v, 3) for v in mu],
-        "sd": [round(v, 3) for v in sd],
-        "y_mean": round(y_mean, 3),
-        "w": [round(v, 4) for v in w],
-        "ridge_lambda": float(lam),
-        "eb_pseudo_posts": float(m),
-    }
-
-
-def fit_ridge(rows, lam=RIDGE_LAMBDA, m=EB_PSEUDO_POSTS):
-    """Fit X HeavyRanker Nested-EB + Ridge model using multi-action composite target."""
-    genres = [ranker.x_genre(r.item) for r in rows]
-    raw_targets = [row_heavy_target(r) for r in rows]
-    extra = [
-        [
-            ranker.compute_scope_signal(r.item),
-            ranker.compute_stakes_novelty(r.item),
-            float(r.item.get("prestige", 70)),
-            float(ranker.heuristic_x_score(r.item)),
-        ]
-        for r in rows
-    ]
-    mdl = _fit_nested_eb_ridge(genres, raw_targets, extra, lam=lam, m=m)
-    mdl["target"] = "heavy_ranker_multi_action_pct"
-    return mdl
-
-
-def fit_video_ridge(posts, platform, lam=VIDEO_RIDGE_LAMBDA, m=VIDEO_EB_PSEUDO_POSTS):
-    """Fit separate IG Reels or TikTok Nested-EB + Ridge model from Zernio multi-action metrics."""
-    sub = [p for p in posts if p.get("platform") == platform]
-    genres, raw_targets, extra = [], [], []
-    for p in sub:
-        it = ranker.auto_score_item({"title": p.get("content", "")})
-        genres.append(ranker.x_genre(it))
-        raw_targets.append(
-            zernio_multi_action_target(
-                p.get("views", 0),
-                p.get("likes", 0),
-                p.get("shares", 0),
-                p.get("comments", 0),
-                p.get("saves", 0),
+def evaluate(rows, training=None, now=None, min_age_days=MIN_MATURITY_DAYS):
+    """Evaluate 0-fit X score alongside reference baselines (strictly mature rows)."""
+    eligible = filter_mature_rows(rows, now=now, min_age_days=min_age_days)
+    external = (fit(training), log_fit(training)) if training is not None else None
+    result = []
+    for i, row in enumerate(eligible):
+        if external:
+            priors, logs = external
+        else:
+            train = eligible[:i] + eligible[i + 1 :]
+            priors = fit(train) if train else {"pooled": 50.0}
+            logs = log_fit(train) if train else {"pooled": 50.0}
+        genre = ranker.x_genre(row.item)
+        result.append(
+            dict(
+                genre=genre,
+                matched=row.matched,
+                views=row.views,
+                likes=row.likes,
+                heavy=row_heavy_target(row),
+                old=ranker.heuristic_x_score(row.item),
+                log=legacy_tier75_score(row.item, logs),
+                prior=priors.get(genre, priors["pooled"]),
+                tier75=legacy_tier75_score(row.item, priors),
+                new=ranker.compute_x_score(row.item),
             )
         )
-        heur = (
-            ranker.heuristic_ig_reels_score(it)
-            if platform == "instagram"
-            else ranker.heuristic_tiktok_score(it)
-        )
-        extra.append(
-            [
-                float(it.get("visual_cinema", it.get("visual_05s", 70))),
-                float(it.get("text_heavy", 0)),
-                float(ranker._motion_story_bonus(it)),
-                float(heur),
-            ]
-        )
-    mdl = _fit_nested_eb_ridge(genres, raw_targets, extra, lam=lam, m=m)
-    mdl["platform"] = platform
-    mdl["target"] = "zernio_multi_action_pct"
-    return mdl
+    return result
 
 
-def evaluate_video(posts, platform, lam=VIDEO_RIDGE_LAMBDA, m=VIDEO_EB_PSEUDO_POSTS):
-    """Strict leave-one-out cross-validation for IG Reels or TikTok."""
-    sub = [p for p in posts if p.get("platform") == platform]
+def evaluate_forward(rows, min_train=1, now=None, min_age_days=MIN_MATURITY_DAYS):
+    """Strict chronological forward-chaining evaluation: row `t` only sees `rows[:t]`."""
+    eligible = filter_mature_rows(rows, now=now, min_age_days=min_age_days)
+    result = []
+    for t in range(max(1, min_train), len(eligible)):
+        train = eligible[:t]
+        row = eligible[t]
+        priors = fit(train)
+        genre = ranker.x_genre(row.item)
+        result.append(
+            dict(
+                index=t,
+                created_at=row.created_at,
+                genre=genre,
+                matched=row.matched,
+                views=row.views,
+                likes=row.likes,
+                heavy=row_heavy_target(row),
+                old=ranker.heuristic_x_score(row.item),
+                prior=priors.get(genre, priors["pooled"]),
+                new=ranker.compute_x_score(row.item),
+            )
+        )
+    return result
+
+
+def evaluate_video(posts, platform, now=None, min_age_days=MIN_MATURITY_DAYS):
+    """Evaluate clean IG Reels (/reel/ only) or TikTok mature posts using 0-fit visual_cinema tie-breaker."""
+    sub = filter_video_posts(posts, platform, now=now, min_age_days=min_age_days)
     results = []
-    for i, post in enumerate(sub):
-        train = sub[:i] + sub[i + 1 :]
-        mdl = fit_video_ridge(train, platform, lam=lam, m=m)
+    for post in sub:
         it = ranker.auto_score_item({"title": post.get("content", "")})
-        heur = (
-            ranker.heuristic_ig_reels_score(it)
-            if platform == "instagram"
-            else ranker.heuristic_tiktok_score(it)
-        )
         pred = (
-            ranker.compute_ig_reels_score(it, model=mdl)
+            ranker.compute_ig_reels_score(it)
             if platform == "instagram"
-            else ranker.compute_tiktok_score(it, model=mdl)
+            else ranker.compute_tiktok_score(it)
         )
         multi = zernio_multi_action_target(
             post.get("views", 0),
@@ -283,13 +287,16 @@ def evaluate_video(posts, platform, lam=VIDEO_RIDGE_LAMBDA, m=VIDEO_EB_PSEUDO_PO
         )
         results.append(
             {
+                "id": post.get("id", ""),
+                "published_at": post.get("published_at", ""),
                 "genre": ranker.x_genre(it),
                 "views": int(post.get("views", 0)),
                 "likes": int(post.get("likes", 0)),
                 "shares": int(post.get("shares", 0)),
                 "comments": int(post.get("comments", 0)),
+                "is_ai_generated": parse_is_ai_generated(post),
                 "multi": multi,
-                "heur": heur,
+                "heur": pred,
                 "new": pred,
             }
         )
@@ -297,7 +304,7 @@ def evaluate_video(posts, platform, lam=VIDEO_RIDGE_LAMBDA, m=VIDEO_EB_PSEUDO_PO
 
 
 def fetch_zernio_metrics(env_path=ZERNIO_ENV_PATH, out_path=ZERNIO_CACHE_PATH):
-    """Fetch all historical IG Reels & TikTok analytics from Zernio (never logs secrets)."""
+    """Fetch historical IG Reels & TikTok analytics from Zernio, quarantining IG Stories."""
     env = {}
     for line in Path(env_path).read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -312,7 +319,7 @@ def fetch_zernio_metrics(env_path=ZERNIO_ENV_PATH, out_path=ZERNIO_CACHE_PATH):
         url = f"{base}/analytics?limit=100&page={page}"
         req = urllib.request.Request(
             url,
-            headers={"Authorization": f"Bearer {api_key}", "User-Agent": "rstack-ranker/3.0"},
+            headers={"Authorization": f"Bearer {api_key}", "User-Agent": "rstack-ranker/4.0"},
         )
         with urllib.request.urlopen(req, timeout=20) as resp:
             data = json.loads(resp.read().decode("utf-8"))
@@ -324,6 +331,7 @@ def fetch_zernio_metrics(env_path=ZERNIO_ENV_PATH, out_path=ZERNIO_CACHE_PATH):
         page += 1
 
     clean = []
+    quarantined_stories = []
     for p in all_posts:
         if p.get("status") != "published":
             continue
@@ -331,69 +339,41 @@ def fetch_zernio_metrics(env_path=ZERNIO_ENV_PATH, out_path=ZERNIO_CACHE_PATH):
         if plat not in ("instagram", "tiktok"):
             continue
         an = p.get("analytics") or {}
-        clean.append(
-            {
-                "id": p.get("_id") or p.get("latePostId") or "",
-                "platform": plat,
-                "published_at": p.get("publishedAt") or "",
-                "url": p.get("platformPostUrl") or "",
-                "content": p.get("content") or "",
-                "media_type": p.get("mediaType") or p.get("mediaProductType") or "",
-                "is_ai_generated": bool(p.get("isAiGenerated")),
-                "views": int(an.get("views") or an.get("impressions") or 0),
-                "impressions": int(an.get("impressions") or 0),
-                "reach": int(an.get("reach") or 0),
-                "likes": int(an.get("likes") or 0),
-                "comments": int(an.get("comments") or 0),
-                "shares": int(an.get("shares") or 0),
-                "saves": int(an.get("saves") or 0),
-                "avg_watch_time_ms": an.get("igReelsAvgWatchTime"),
-                "skip_rate": an.get("reelsSkipRate"),
-            }
-        )
+        row = {
+            "id": p.get("_id") or p.get("latePostId") or "",
+            "platform": plat,
+            "published_at": p.get("publishedAt") or "",
+            "url": p.get("platformPostUrl") or "",
+            "content": p.get("content") or "",
+            "media_type": p.get("mediaType") or p.get("mediaProductType") or "",
+            "is_ai_generated": parse_is_ai_generated(p),
+            "views": int(an.get("views") or an.get("impressions") or 0),
+            "impressions": int(an.get("impressions") or 0),
+            "reach": int(an.get("reach") or 0),
+            "likes": int(an.get("likes") or 0),
+            "comments": int(an.get("comments") or 0),
+            "shares": int(an.get("shares") or 0),
+            "saves": int(an.get("saves") or 0),
+            "avg_watch_time_ms": an.get("igReelsAvgWatchTime"),
+            "skip_rate": an.get("reelsSkipRate"),
+        }
+        if plat == "instagram" and not is_ig_reel(row):
+            quarantined_stories.append(row)
+        else:
+            clean.append(row)
+
     payload = {
         "account": "@rpinho_sci",
         "source": "zernio_analytics_api_v1",
         "updated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "total_posts": len(clean),
+        "quarantined_stories_count": len(quarantined_stories),
         "counts_by_platform": dict(Counter(r["platform"] for r in clean)),
         "posts": clean,
+        "quarantined_stories": quarantined_stories,
     }
     Path(out_path).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return payload
-
-
-def legacy_tier75_score(item, priors):
-    prior = priors.get(ranker.x_genre(item), priors["pooled"])
-    return round(0.75 * prior + 0.25 * ranker.heuristic_x_score(item), 1)
-
-
-def evaluate(rows, training=None):
-    """Pool one held-out prediction per root. External rows use a single earlier fit."""
-    external = (fit(training), log_fit(training), fit_ridge(training)) if training is not None else None
-    result = []
-    for i, row in enumerate(rows):
-        if external:
-            priors, logs, ridge = external
-        else:
-            train = rows[:i] + rows[i + 1 :]
-            priors, logs, ridge = fit(train), log_fit(train), fit_ridge(train)
-        genre = ranker.x_genre(row.item)
-        result.append(
-            dict(
-                genre=genre,
-                matched=row.matched,
-                views=row.views,
-                likes=row.likes,
-                heavy=row_heavy_target(row),
-                old=ranker.heuristic_x_score(row.item),
-                log=legacy_tier75_score(row.item, logs),
-                prior=priors.get(genre, priors["pooled"]),
-                tier75=legacy_tier75_score(row.item, priors),
-                new=ranker.compute_x_score(row.item, model=ridge, recent_genres=[], trend_heat={}),
-            )
-        )
-    return result
 
 
 def status_id(url):
@@ -411,7 +391,7 @@ def observations(ledger, backlog, cache=None):
     seen, captions = set(), set()
     account = ledger["account"].lstrip("@").lower()
 
-    def observation(key, text, views, likes, bookmarks=0, retweets=0, replies=0, quotes=0):
+    def observation(key, text, views, likes, bookmarks=0, retweets=0, replies=0, quotes=0, created_at=""):
         if key in seen or not text or not all(type(v) is int and v >= 0 for v in (views, likes)):
             return
         caption = re.sub(r"https?://\S+", "", text).strip()[:140]
@@ -429,6 +409,7 @@ def observations(ledger, backlog, cache=None):
             retweets=max(0, int(retweets or 0)),
             replies=max(0, int(replies or 0)),
             quotes=max(0, int(quotes or 0)),
+            created_at=str(created_at or ""),
         )
 
     def cached(path):
@@ -470,6 +451,7 @@ def observations(ledger, backlog, cache=None):
             metrics.get("retweet_count", 0),
             metrics.get("reply_count", 0),
             metrics.get("quote_count", 0),
+            created_at=created,
         )
         if row:
             native.append(row)
@@ -484,6 +466,7 @@ def observations(ledger, backlog, cache=None):
                     retweets=max(row.retweets, int(new.get("retweets") or 0)),
                     replies=max(row.replies, int(new.get("replies") or 0)),
                     quotes=max(row.quotes, int(new.get("quotes") or 0)),
+                    created_at=row.created_at,
                 )
             refreshed.append(row)
 
@@ -520,6 +503,7 @@ def observations(ledger, backlog, cache=None):
                     tweet.get("retweets", 0),
                     tweet.get("replies", 0),
                     tweet.get("quotes", 0),
+                    created_at=posted.isoformat().replace("+00:00", "Z"),
                 )
                 if row:
                     later.append(row)
@@ -537,7 +521,7 @@ def report(label, results):
             + " | ".join(
                 rho(x, y)
                 for y in ("heavy", "views", "likes")
-                for x in ("old", "tier75", "new")
+                for x in ("old", "new")
             )
             + " |"
         )
@@ -566,6 +550,7 @@ def main():
     parser.add_argument("--cache", type=Path, help="Optional local public API cache")
     parser.add_argument("--zernio-cache", type=Path, default=ZERNIO_CACHE_PATH)
     parser.add_argument("--refresh-zernio", action="store_true", help="Refresh Zernio IG/TikTok cache from live API")
+    parser.add_argument("--min-age-days", type=float, default=MIN_MATURITY_DAYS, help="Exclude posts younger than N days")
     args = parser.parse_args()
 
     if args.refresh_zernio:
@@ -579,49 +564,29 @@ def main():
     native, later, refreshed = observations(ledger, backlog, args.cache)
     if len(native) < 2:
         raise SystemExit("Need at least two eligible roots")
-    loo = evaluate(refreshed)
-    print("### X HeavyRanker LOOCV")
-    print("| Split | n | Heavy old | Heavy Tier75 | Heavy v3 Ridge | Views old | Views Tier75 | Views v3 Ridge | Likes old | Likes Tier75 | Likes v3 Ridge |")
-    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
-    if refreshed != native:
-        report("Native LOO", evaluate(native))
-    report("LOO", loo)
-    report("URL matches", [r for r in loo if r["matched"]])
-    if len(refreshed) > 2:
-        trimmed = refreshed.copy()
-        trimmed.remove(max(trimmed, key=lambda r: r.views))
-        report("Without largest", evaluate(trimmed))
-    report("Reconstructed", [r for r in loo if not r["matched"]])
-    if later:
-        future = evaluate(later, refreshed)
-        combined = evaluate(refreshed + later)
-        report("Combined LOO", combined)
-        report("Later", future)
+    fwd = evaluate_forward(refreshed, min_train=20, min_age_days=args.min_age_days)
+    print("### X 0-Fit Scope+Stakes Forward-Chaining Backtest (mature >= 7d)")
+    print("| Split | n | Heavy Heuristic | Heavy 0-Fit | Views Heuristic | Views 0-Fit | Likes Heuristic | Likes 0-Fit |")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|")
+    report("Forward (min_train=20)", fwd)
+    all_mature = evaluate(refreshed, min_age_days=args.min_age_days)
+    report("All mature", all_mature)
     print()
-    summary(loo)
-    fitted_x = fit_ridge(refreshed)
-    print("\nX_PRIORS =", fitted_x["priors"])
-    print("X_RIDGE_MODEL =", json.dumps(fitted_x, sort_keys=True))
-    print("Matches deployed X ridge model:", fitted_x == ranker.X_RIDGE_MODEL)
+    summary(all_mature)
 
     if args.zernio_cache.exists():
         zdata = json.loads(args.zernio_cache.read_text(encoding="utf-8"))
         zposts = zdata.get("posts") or []
-        print("\n### Zernio IG Reels & TikTok LOOCV")
-        print("| Platform | n | Multi-Action Heuristic | Multi-Action v3 Ridge | Views Heuristic | Views v3 Ridge |")
-        print("|---|---:|---:|---:|---:|---:|")
+        print("\n### Zernio Clean IG Reels (/reel/ only) & TikTok (mature >= 7d)")
+        print("| Platform | n | Multi-Action visual_cinema | Views visual_cinema |")
+        print("|---|---:|---:|---:|")
         for plat in ("instagram", "tiktok"):
-            vres = evaluate_video(zposts, plat)
+            vres = evaluate_video(zposts, plat, min_age_days=args.min_age_days)
             if len(vres) < 2:
                 continue
-            rm_h = spearman([r["heur"] for r in vres], [r["multi"] for r in vres])
             rm_n = spearman([r["new"] for r in vres], [r["multi"] for r in vres])
-            rv_h = spearman([r["heur"] for r in vres], [r["views"] for r in vres])
             rv_n = spearman([r["new"] for r in vres], [r["views"] for r in vres])
-            print(f"| {plat} | {len(vres)} | {rm_h:+.3f} | {rm_n:+.3f} | {rv_h:+.3f} | {rv_n:+.3f} |")
-            fitted_v = fit_video_ridge(zposts, plat)
-            const_name = "IG_REELS_RIDGE_MODEL" if plat == "instagram" else "TIKTOK_RIDGE_MODEL"
-            print(f"{const_name} = {json.dumps(fitted_v, sort_keys=True)}")
+            print(f"| {plat} | {len(vres)} | {rm_n:+.3f} | {rv_n:+.3f} |")
 
 
 if __name__ == "__main__":

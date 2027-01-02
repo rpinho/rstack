@@ -21,7 +21,7 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
             "items": [
                 {
                     "id": "space-next-flare",
-                    "title": "NASA Roman Discovery of 12 Unreported Exoplanet Transits & Stars",
+                    "title": "NASA Roman Discovery of 12 Previously Unreported Exoplanet Transits & Stars",
                     "genre": "Astronomy & Space",
                     "status": "READY",
                     "ready_to_publish": "YES",
@@ -31,6 +31,7 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
                     "x_debate": 80,
                     "qt_magnet": 80,
                     "visual_05s": 86,
+                    "visual_cinema": 88,
                     "prestige": 86,
                 },
                 {
@@ -46,6 +47,7 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
                     "x_debate": 88,
                     "qt_magnet": 88,
                     "visual_05s": 82,
+                    "visual_cinema": 76,
                     "prestige": 88,
                 },
                 {
@@ -59,18 +61,18 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
                     "x_debate": 82,
                     "qt_magnet": 82,
                     "visual_05s": 80,
+                    "visual_cinema": 80,
                     "prestige": 82,
                 },
             ],
         }
 
-    def test_space_publish_penalizes_next_space_and_promotes_diverse_item(self):
+    def test_space_publish_avoids_consecutive_space_and_promotes_diverse_item(self):
         with tempfile.TemporaryDirectory() as td:
             state_dir = Path(td)
             backlog_path = state_dir / "publish_backlog.json"
             ledger_path = state_dir / "rpinho_sci_published_ledger.json"
 
-            # Before posting Space: recent roots are medical & earth -> Space is unpenalized
             ledger_before = {
                 "account": "@rpinho_sci",
                 "tweets": [
@@ -99,17 +101,16 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
                 sync_rstate_enabled=False,
                 now=datetime(2027, 1, 2, 13, 0, tzinfo=timezone.utc),
             )
-            space_before = next(r for r in snap_before["top5"]["x_ready"] if r["id"] == "space-next-flare")
-            self.assertEqual(space_before["x_diversity_penalty"], 0.0)
+            self.assertEqual(snap_before["recent_published_genres"][0], "earth")
 
-            # Now publish a Space root tweet (e.g. Black-Hole Galaxy Flare)
+            # Now publish a Space root tweet -> Slot 1 Exploit must NOT pick Space consecutively
             ledger_after = json.loads(ledger_path.read_text(encoding="utf-8"))
             ledger_after["tweets"].append(
                 {
                     "id": "1003",
                     "created_at": "2027-01-02T13:58:09Z",
                     "type": "root",
-                    "text": "A previously unreported second mid-IR flare in a galaxy 1.5 billion light-years away (NASA WISE stars).",
+                    "text": "A previously unreported second infrared flare in a galaxy 1.5 billion light-years away (NASA WISE stars).",
                 }
             )
             ledger_path.write_text(json.dumps(ledger_after), encoding="utf-8")
@@ -122,13 +123,12 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
                 now=datetime(2027, 1, 2, 14, 5, tzinfo=timezone.utc),
             )
             self.assertEqual(snap_after["recent_published_genres"][0], "space")
-            space_after = next(r for r in snap_after["top5"]["x_ready"] if r["id"] == "space-next-flare")
             top1_after = snap_after["top5"]["x_ready"][0]
-
-            # Space item must be penalized and a non-space item must take #1
-            self.assertGreater(space_after["x_diversity_penalty"], 0.0)
-            self.assertLess(space_after["x_mmr_score"], space_before["x_mmr_score"])
             self.assertNotEqual(top1_after["genre"], "space")
+            self.assertEqual(top1_after["slot_type"], "exploit")
+            self.assertIn("pre_publish_score", top1_after)
+            self.assertIn("selection_prob", top1_after)
+            self.assertIn("candidate_count", top1_after)
 
     def test_live_engagement_delta_and_reply_velocity(self):
         t0 = datetime(2027, 1, 2, 13, 0, tzinfo=timezone.utc)
@@ -186,13 +186,11 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
                 fetcher=failing_vx,
                 zernio_fetcher=failing_zernio,
                 sync_rstate_enabled=False,
-                min_ready_score=0.0,
                 now=datetime(2027, 1, 2, 14, 15, tzinfo=timezone.utc),
             )
             self.assertEqual(snap["live_refresh"]["vxtwitter_ok"], 0)
             self.assertEqual(snap["live_refresh"]["vxtwitter_errors"], 1)
             self.assertFalse(snap["live_refresh"]["zernio_refreshed"])
-            # Existing ledger metrics are preserved cleanly
             self.assertEqual(snap["tracked_roots"]["3001"]["likes"], 7)
             self.assertEqual(len(snap["top5"]["x_ready"]), 3)
 
@@ -226,10 +224,9 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
             heat, scanned, active = daemon.scan_fresh_bookmarks_heat(bm_dir, now)
             self.assertEqual(scanned, 2)
             self.assertEqual(active, 2)
-            # 1h-old physics bookmark (~0.98 weight) must strongly outweigh 72h-old space bookmark (0.25 weight)
             self.assertGreater(heat["physics"], heat["space"] * 3.0)
 
-    def test_min_ready_floor_and_top3_auto_enqueue_invariant(self):
+    def test_zero_floor_starvation_and_top3_auto_enqueue_invariant(self):
         with tempfile.TemporaryDirectory() as td:
             state_dir = Path(td)
             backlog = {
@@ -237,7 +234,7 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
                 "items": [
                     {
                         "id": "unpackaged-top-flagship",
-                        "title": "Previously Unreported Black-Hole Galaxy Flare Across 10,000 Stars",
+                        "title": "Previously Unreported Galaxy Survey Across 10,000 Stars",
                         "genre": "Astronomy & Space",
                         "status": "READY",
                         "ready_to_publish": "NO",
@@ -257,7 +254,7 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
                         "visual_05s": 90, "visual_cinema": 92, "prestige": 92, "text_heavy": 0, "sfw_clean": 1,
                     },
                     {
-                        "id": "ready-sub-floor-filler",
+                        "id": "ready-low-score-item",
                         "title": "Routine Single-Note Calibration Check",
                         "genre": "Science",
                         "status": "READY_TO_PUBLISH",
@@ -280,9 +277,13 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
                 sync_rstate_enabled=False,
                 now=datetime(2027, 1, 2, 15, 0, tzinfo=timezone.utc),
             )
-            # Sub-65 filler must NOT appear in top5.x_ready, must be in below_floor.x_ready
-            self.assertEqual(snap["top5"]["x_ready"], [])
-            self.assertEqual([r["id"] for r in snap["below_floor"]["x_ready"]], ["ready-sub-floor-filler"])
+            # Zero floor starvation: ready item MUST appear in top5.x_ready with full P2 forecast fields
+            self.assertEqual([r["id"] for r in snap["top5"]["x_ready"]], ["ready-low-score-item"])
+            row = snap["top5"]["x_ready"][0]
+            for field in ("pre_publish_score", "slot_type", "selection_prob", "candidate_count"):
+                self.assertIn(field, row)
+            # Shared video rotation queue is populated for both IG Reels and TikTok
+            self.assertEqual(snap["top5"]["ig_reels_ready"], snap["top5"]["tiktok_ready"])
 
             # Unpackaged Top-3 flagship must be auto-enqueued; social_hold item must NOT be enqueued
             q_path = state_dir / "publish_packet_queue.json"
@@ -291,7 +292,7 @@ class TestOfflineAlgorithmDaemon(unittest.TestCase):
             enqueued_ids = [r["id"] for r in q_doc["items"]]
             self.assertIn("unpackaged-top-flagship", enqueued_ids)
             self.assertNotIn("held-embargo-item", enqueued_ids)
-            self.assertNotIn("ready-sub-floor-filler", enqueued_ids)
+            self.assertNotIn("ready-low-score-item", enqueued_ids)
             entry = next(r for r in q_doc["items"] if r["id"] == "unpackaged-top-flagship")
             self.assertEqual(entry["status"], "pending")
             self.assertIn("video", entry["missing_artifacts"])

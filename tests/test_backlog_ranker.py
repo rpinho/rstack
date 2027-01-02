@@ -1,5 +1,6 @@
 import json
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,9 @@ import backtest_backlog_ranker as bt
     ("Sinkholes on Earth and in space", "earth"),
     ("AI medical trial audit", "medical"),
     ("NBA GOAT benchmark using AI models", "sports"),
+    ("UFC and MMA judge scoring bias audit", "sports"),
+    ("Coital-Bench: 3D Biomechanics Arena Across 25 Frontier Models", "ai_benchmark"),
+    ("Pelvic biomechanics arena for AI models", "ai_benchmark"),
     ("Frontier AI benchmark", "ai_benchmark"),
     ("Rogue wave on Christmas Eve", "earth"),
     ("Collapsing Wave-Packet Supertask Computer (1+1D Spherical GR)", "space"),
@@ -24,18 +28,17 @@ def test_topic_over_generic_keywords(topic, genre):
     assert br.x_genre(item) == genre
 
 
-def test_explicit_inputs_recalibrated_once():
-    item = dict(id="x", title="Bermuda Triangle", x_tam=90, x_debate=84,
+def test_explicit_inputs_enriched_idempotently():
+    item = dict(id="x", title="Bermuda Triangle 2,000 Shipwrecks", x_tam=90, x_debate=84,
                 qt_magnet=84, visual_05s=84, tam=90, status="READY")
     data = {"items": [item]}
     assert br.heuristic_x_score(item) == 85.8
-    assert br.compute_x_score(item, {"pooled": 40}, recent_genres=[]) < 85.8
     br.enrich_scores(data, recent_genres=[])
-    assert item["x_score"] < 85.8
     once = dict(item)
     br.enrich_scores(data, recent_genres=[])
     assert item == once
     assert br.heuristic_x_score(item) == 85.8
+    assert item["x_score"] == round(0.5 * br.compute_scope_signal(item) + 0.5 * br.compute_stakes_novelty(item), 1)
 
 
 def test_scope_and_stakes_separate_flagship_from_single_paper_rct():
@@ -46,8 +49,8 @@ def test_scope_and_stakes_separate_flagship_from_single_paper_rct():
         "conclusion_reversal": True,
     })
     space_disc = br.auto_score_item({
-        "id": "sdss-j141036-repeat-mir-flare-2027",
-        "title": "A Previously Unreported Second Mid-IR Flare (5.46 yr Later) in Black-Hole Galaxy SDSS J141036.81+265425.0",
+        "id": "sdss-j141036-repeat-flare-2027",
+        "title": "A Previously Unreported Second Infrared Flare (5.46 yr Later) in Galaxy SDSS J141036",
         "genre": "Astronomy & Space",
         "novelty_discovery": True,
     })
@@ -63,35 +66,8 @@ def test_scope_and_stakes_separate_flagship_from_single_paper_rct():
     assert not br.is_single_paper_audit(mega_audit)
     assert br.compute_scope_signal(mega_audit) > br.compute_scope_signal(single_rct) + 40
     assert br.compute_scope_signal(space_disc) > br.compute_scope_signal(single_rct) + 40
-    assert br.compute_x_score(mega_audit) > br.compute_x_score(single_rct) + 15
-    assert br.compute_x_score(space_disc) > br.compute_x_score(single_rct) + 10
-
-
-def test_topic_diversity_penalty_decays_saturated_genre_only():
-    space_disc = br.auto_score_item({
-        "id": "sdss-j141036-repeat-mir-flare-2027",
-        "title": "A Previously Unreported Second Mid-IR Flare in Black-Hole Galaxy",
-        "genre": "Astronomy & Space",
-        "novelty_discovery": True,
-    })
-    mega_med = br.auto_score_item({
-        "id": "cardio-autoimmune-rct-audit-2026",
-        "title": "Heart Attack PCI Trial Primary-Outcome Reversal (4,496-Paper Audit)",
-        "genre": "Health & Medicine",
-        "conclusion_reversal": True,
-    })
-    single_rct = br.auto_score_item({
-        "id": "rct-pmid39800452-primary-claim",
-        "title": "Secondary endpoint miscount (PMID:39800452)",
-        "genre": "Disease RCT Audit",
-        "source_factory": "factory-101-disease-rct",
-    })
-    recent = ["medical", "medical", "science", "ai_benchmark", "sports"]
-    assert br.topic_diversity_penalty(space_disc, recent) == 0.0
-    p_mega = br.topic_diversity_penalty(mega_med, recent)
-    p_single = br.topic_diversity_penalty(single_rct, recent)
-    assert p_single > p_mega > 0.0
-    assert br.compute_x_score(single_rct, recent_genres=recent) < br.compute_x_score(single_rct, recent_genres=[])
+    assert br.compute_x_score(mega_audit) > br.compute_x_score(single_rct) + 25
+    assert br.compute_x_score(space_disc) > br.compute_x_score(single_rct) + 25
 
 
 def test_recent_published_genres_merges_and_orders(tmp_path):
@@ -112,42 +88,10 @@ def test_recent_published_genres_merges_and_orders(tmp_path):
     assert br.recent_published_genres(p, window=5) == ["medical", "sports", "earth"]
 
 
-def test_per_platform_ig_and_tiktok_prefer_visual_cinema_over_text_audits():
-    space_flare = br.auto_score_item({
-        "id": "sdss-j141036-repeat-mir-flare-2027",
-        "title": "A Previously Unreported Second Mid-IR Flare in Black-Hole Galaxy",
-        "genre": "Astronomy & Space",
-        "novelty_discovery": True,
-    })
-    single_rct = br.auto_score_item({
-        "id": "rct-pmid39800452-primary-claim",
-        "title": "Secondary endpoint miscount (PMID:39800452)",
-        "genre": "Disease RCT Audit",
-        "source_factory": "factory-101-disease-rct",
-    })
-    assert br.heuristic_ig_reels_score(space_flare) > br.heuristic_ig_reels_score(single_rct) + 20
-    assert br.heuristic_tiktok_score(space_flare) > br.heuristic_tiktok_score(single_rct) + 30
-    assert br.compute_ig_reels_score(space_flare) > br.compute_ig_reels_score(single_rct) + 15
-    assert br.compute_tiktok_score(space_flare) > br.compute_tiktok_score(single_rct) + 15
-
-
 def test_spearman_average_ties_and_constant():
     assert bt.ranks([2, 3, 2, 1]) == [2.5, 4, 2.5, 1]
     assert bt.spearman([1, 2, 2], [3, 2, 1]) == pytest.approx(-0.8660254)
     assert bt.spearman([2, 2], [3, 4]) is None
-
-
-def test_holdout_cannot_affect_its_prediction():
-    rows = [bt.Row(br.auto_score_item({"title": title}), v, 3, False) for title, v in
-            [("Hurricane", 0), ("Hurricane", 11000), ("Stars", 100), ("Medical", 6000)]]
-    before = bt.evaluate(rows)
-    for i, row in enumerate(rows):
-        changed = rows.copy()
-        changed[i] = bt.Row(row.item, 999999, 999, False)
-        after = bt.evaluate(changed)[i]
-        for col in ("old", "new", "tier75", "log", "prior"):
-            assert before[i][col] == after[col]
-    assert before[-1]["prior"] == bt.fit(rows[:-1])["pooled"]
 
 
 def test_root_selection_and_cache_validation(tmp_path):
@@ -215,120 +159,190 @@ def test_heavy_ranker_multi_action_target_monotonic():
     assert more_qt > base
 
 
-def test_mmr_rerank_interleaves_same_topic_clusters():
+def test_x_queue_exploit_explore_and_video_rotation():
     items = [
-        {"id": "med1", "title": "Heart Attack PCI Trial Audit (4,000 Papers)", "genre": "medical", "x_score": 82.0, "overall_virality": 85.0, "prestige": 88},
-        {"id": "med2", "title": "Diabetes GLP-1 Clinical Trial Audit (5,000 Papers)", "genre": "medical", "x_score": 81.5, "overall_virality": 84.0, "prestige": 86},
-        {"id": "med3", "title": "Cancer Oncology RCT Audit (3,500 Papers)", "genre": "medical", "x_score": 81.0, "overall_virality": 83.0, "prestige": 85},
-        {"id": "space1", "title": "Previously Unreported Black-Hole Galaxy Mid-IR Flare", "genre": "space", "x_score": 79.0, "overall_virality": 82.0, "prestige": 84},
-        {"id": "bench1", "title": "50-Model Frontier AI Benchmark Arena", "genre": "ai_benchmark", "x_score": 78.0, "overall_virality": 80.0, "prestige": 82},
+        {"id": "med1", "title": "10,000-Paper Clinical Trial Reversal", "genre": "medical", "conclusion_reversal": True, "prestige": 90, "visual_cinema": 70},
+        {"id": "space1", "title": "Previously Unreported Galaxy Survey of 5,000 Stars", "genre": "space", "novelty_discovery": True, "prestige": 88, "visual_cinema": 92},
+        {"id": "bench1", "title": "50-Model Frontier AI Benchmark Arena", "genre": "ai_benchmark", "prestige": 86, "visual_cinema": 80},
+        {"id": "earth1", "title": "Ocean Seismic Buoy Survey", "genre": "earth", "prestige": 84, "visual_cinema": 88},
+        {"id": "sports1", "title": "UFC Judging Scorecard Audit", "genre": "sports", "prestige": 82, "visual_cinema": 85},
     ]
-    ranked = br.mmr_rerank(items, channel="x")
-    top3_buckets = [br.mmr_topic_bucket(it) for it in ranked[:3]]
-    assert ranked[0]["id"] == "med1"
-    assert len(set(top3_buckets)) == 3
-    assert ranked[1]["id"] in ("space1", "bench1")
+    recent_20 = ["medical"] * 8 + ["space"] * 7 + ["ai_benchmark"] * 5
+    q = br.build_x_queue(items, recent_genres=recent_20, seed=42)
+    assert [r["slot_type"] for r in q[:4]] == ["exploit", "exploit", "exploit", "explore"]
+    # Slot 1 must not repeat last_root_genre ("medical")
+    assert q[0]["x_genre"] != "medical"
+    # Slot 4 must explore one of the 0-count genres ("earth" or "sports") with positive selection_prob
+    assert q[3]["x_genre"] in ("earth", "sports")
+    assert 0.0 < q[3]["selection_prob"] <= 1.0
+    assert q[3]["candidate_count"] >= 1
+
+    # Shared video rotation: least-recently-posted genres first, visual_cinema tie-break
+    vid_q = br.build_video_rotation_queue(items, recent_genres=["medical", "space", "ai_benchmark"])
+    # Never-posted genres ("earth" cinema=88, "sports" cinema=85) must come before posted ones, ordered by visual_cinema
+    assert [r["id"] for r in vid_q[:2]] == ["earth1", "sports1"]
+    assert all(r["slot_type"] == "rotation" for r in vid_q)
 
 
-def test_trend_heat_boost_applies_36h_half_life_and_physics_mapping():
-    from datetime import datetime, timezone
-    heat = {
-        "updated_at_utc": "2027-01-01T00:00:00Z",
-        "half_life_hours": 36.0,
-        "genre_heat": {"physics": 1.0, "space": 0.25},
-        "genre_boost": {"physics": 4.0, "space": 1.0},
+# =============================================================================
+# 6 P2 Invariants from OFFLINE_ALGORITHM_OBJECTIVE_AUDIT_2027.md
+# =============================================================================
+
+def test_invariant_story_isolation():
+    """Invariant 1: Appending IG /stories/ rows cannot change any Reel metric, count, or rank."""
+    now = datetime(2027, 1, 2, 15, 0, tzinfo=timezone.utc)
+    mature_ts = (now - timedelta(days=14)).isoformat().replace("+00:00", "Z")
+    reels = [
+        {
+            "id": "r1", "platform": "instagram", "published_at": mature_ts,
+            "url": "https://www.instagram.com/reel/AAA111/", "media_type": "video",
+            "content": "Galaxy stars survey across 5,000 stars", "views": 2200, "likes": 120, "shares": 25, "comments": 6, "saves": 30,
+        },
+        {
+            "id": "r2", "platform": "instagram", "published_at": mature_ts,
+            "url": "https://www.instagram.com/reel/BBB222/", "media_type": "video",
+            "content": "Clinical trial audit across 4,000 papers", "views": 600, "likes": 12, "shares": 2, "comments": 1, "saves": 4,
+        },
+        {
+            "id": "r3", "platform": "instagram", "published_at": mature_ts,
+            "url": "https://www.instagram.com/reel/CCC333/", "media_type": "video",
+            "content": "NBA GOAT biomechanics analysis", "views": 3500, "likes": 200, "shares": 40, "comments": 10, "saves": 50,
+        },
+    ]
+    stories = [
+        {
+            "id": f"s{i}", "platform": "instagram", "published_at": mature_ts,
+            "url": f"https://www.instagram.com/stories/rpinho_sci/{1000 + i}/", "media_type": "video",
+            "content": "", "views": 14, "likes": 0, "shares": 0, "comments": 0, "saves": 0,
+        }
+        for i in range(15)
+    ]
+    clean_eval = bt.evaluate_video(reels, "instagram", now=now)
+    polluted_eval = bt.evaluate_video(reels + stories, "instagram", now=now)
+    assert len(clean_eval) == 3
+    assert polluted_eval == clean_eval
+
+
+def test_invariant_temporal_isolation():
+    """Invariant 2: Mutating future rows t >= T cannot alter predictions for t < T; <7d immature rows are excluded."""
+    now = datetime(2027, 1, 20, 0, 0, tzinfo=timezone.utc)
+    rows = [
+        bt.Row(br.auto_score_item({"title": f"Study {i} across {100 * (i + 1)} papers"}), 500 + 200 * i, 10 + i, False,
+               created_at=(now - timedelta(days=30 - i)).isoformat().replace("+00:00", "Z"))
+        for i in range(10)
+    ]
+    # Add an immature (< 7d) row at the end
+    immature = bt.Row(
+        br.auto_score_item({"title": "Brand new immature post 50,000 papers"}), 999999, 5000, False,
+        created_at=(now - timedelta(days=2)).isoformat().replace("+00:00", "Z"),
+    )
+    fwd_before = bt.evaluate_forward(rows + [immature], min_train=3, now=now)
+    assert len(fwd_before) == 7  # 10 mature rows -> indices 3..9 evaluated; immature excluded
+
+    # Mutate all future rows t >= 6 (indices 6, 7, 8, 9) drastically
+    mutated = list(rows)
+    for idx in range(6, 10):
+        mutated[idx] = bt.Row(
+            br.auto_score_item({"title": "Mutated future outlier 999,999 papers"}), 9999999, 99999, False,
+            created_at=rows[idx].created_at,
+        )
+    fwd_after = bt.evaluate_forward(mutated + [immature], min_train=3, now=now)
+    # Predictions for t < 6 (positions 0, 1, 2 in fwd output corresponding to indices 3, 4, 5) MUST be identical
+    for k in range(3):
+        assert fwd_before[k] == fwd_after[k]
+
+
+def test_invariant_missing_aigc_is_none():
+    """Invariant 3: Missing isAiGenerated parses as None, never silently False."""
+    assert bt.parse_is_ai_generated({"id": "1", "platform": "tiktok"}) is None
+    assert bt.parse_is_ai_generated({"id": "2", "isAiGenerated": None}) is None
+    assert bt.parse_is_ai_generated({"id": "3", "isAiGenerated": False}) is False
+    assert bt.parse_is_ai_generated({"id": "4", "isAiGenerated": True}) is True
+
+
+def test_invariant_negation_and_winner_noun_invariance():
+    """Invariant 4: Negated phrases ('not hidden', 'no video') and retrospective winner nouns cannot boost scores."""
+    base = br.auto_score_item({"id": "b0", "title": "Survey results in ocean archive", "genre": "Earth"})
+    neg_hidden = br.auto_score_item({"id": "b1", "title": "Survey results not hidden in ocean archive", "genre": "Earth"})
+    neg_video = br.auto_score_item({"id": "b2", "title": "Survey results with no video in ocean archive", "genre": "Earth"})
+    neg_novel = br.auto_score_item({"id": "b3", "title": "Survey results not newly discovered in ocean archive", "genre": "Earth"})
+    winner_nouns = br.auto_score_item({"id": "b4", "title": "Kilauea rogue wave dyson survey results in ocean archive", "genre": "Earth"})
+
+    base_x = br.compute_x_score(base)
+    base_vid = br.compute_ig_reels_score(base)
+    for variant in (neg_hidden, neg_video, neg_novel, winner_nouns):
+        assert br.compute_x_score(variant) <= base_x
+        assert br.compute_ig_reels_score(variant) <= base_vid
+        assert br.compute_tiktok_score(variant) <= base_vid
+
+
+def test_invariant_queue_consistency():
+    """Invariant 5: Adding a blocked 100-score item cannot reorder eligible ready challengers."""
+    ready_a = {
+        "id": "ready-a", "title": "10,000-Paper Clinical Trial Audit", "genre": "medical",
+        "status": "READY", "ready_to_publish": "YES", "prestige": 88,
     }
-    phys_item = {"title": "Collapsing Wave-Packet Supertask Computer (1+1D Spherical GR)", "genre": "Physics"}
-    t0 = datetime(2027, 1, 1, 0, 0, tzinfo=timezone.utc)
-    t36 = datetime(2027, 1, 2, 12, 0, tzinfo=timezone.utc)
-    assert br.trend_heat_boost(phys_item, trend_heat=heat, now=t0) == pytest.approx(4.0)
-    assert br.trend_heat_boost(phys_item, trend_heat=heat, now=t36) == pytest.approx(2.0)
+    ready_b = {
+        "id": "ready-b", "title": "50-Model Frontier AI Benchmark", "genre": "ai_benchmark",
+        "status": "READY", "ready_to_publish": "YES", "prestige": 85,
+    }
+    ready_c = {
+        "id": "ready-c", "title": "Previously Unreported Galaxy Survey", "genre": "space",
+        "status": "READY", "ready_to_publish": "YES", "novelty_discovery": True, "prestige": 84,
+    }
+    sched = {
+        "id": "sched-item", "title": "Routine Single Note", "genre": "other",
+        "status": "SCHEDULED", "ready_to_publish": "YES", "prestige": 70,
+    }
+    blocked_100 = {
+        "id": "blocked-100", "title": "100,000-Paper Fatal Reversal Previously Unreported",
+        "genre": "medical", "status": "BLOCKED_GATE_FAIL", "ready_to_publish": "NO",
+        "conclusion_reversal": True, "novelty_discovery": True, "prestige": 100, "x_score": 100.0,
+    }
+
+    data_clean = {"items": [dict(ready_a), dict(ready_b), dict(ready_c), dict(sched)]}
+    data_with_blocked = {"items": [dict(ready_a), dict(ready_b), dict(ready_c), dict(sched), dict(blocked_100)]}
+
+    br.enrich_scores(data_clean, recent_genres=["earth"], seed=7)
+    br.enrich_scores(data_with_blocked, recent_genres=["earth"], seed=7)
+
+    ready_q_clean = br.build_x_queue([it for it in data_clean["items"] if br._is_ready_candidate(it)], recent_genres=["earth"], seed=7)
+    ready_q_blocked = br.build_x_queue([it for it in data_with_blocked["items"] if br._is_ready_candidate(it)], recent_genres=["earth"], seed=7)
+    assert [it["id"] for it in ready_q_clean] == [it["id"] for it in ready_q_blocked]
+
+    pre_clean = br.check_preemption(data_clean, scheduled_id="sched-item")
+    pre_blocked = br.check_preemption(data_with_blocked, scheduled_id="sched-item")
+    assert [c["id"] for c in pre_clean["challengers"]] == [c["id"] for c in pre_blocked["challengers"]]
 
 
-def test_video_loocv_holdout_cannot_affect_its_prediction():
-    posts = [
-        {"platform": "instagram", "content": "Black hole flare animation", "views": 2000, "likes": 100, "shares": 20, "comments": 5, "saves": 30},
-        {"platform": "instagram", "content": "Rogue wave 79-ft ocean buoy", "views": 1800, "likes": 80, "shares": 15, "comments": 4, "saves": 20},
-        {"platform": "instagram", "content": "Clinical trial audit paper", "views": 400, "likes": 5, "shares": 0, "comments": 0, "saves": 1},
-        {"platform": "instagram", "content": "NBA GOAT 3D pose physics", "views": 3500, "likes": 200, "shares": 40, "comments": 10, "saves": 50},
-    ]
-    before = bt.evaluate_video(posts, "instagram")
-    for i in range(len(posts)):
-        mod = [dict(p) for p in posts]
-        mod[i]["views"] = 999999
-        mod[i]["shares"] = 9999
-        after = bt.evaluate_video(mod, "instagram")[i]
-        assert before[i]["new"] == after["new"]
-        assert before[i]["heur"] == after["heur"]
-
-
-def test_3platform_loocv_and_mmr_diversity_regression_floor():
-    """Tier-2 regression floor: never regress multi-action LOOCV across X/IG/TikTok or MMR diversity."""
-    root = Path(__file__).resolve().parents[1]
-    zernio = root / "state/zernio_historical_metrics.json"
-    if zernio.exists():
-        import json
-        posts = json.loads(zernio.read_text()).get("posts", [])
-        ig_eval = bt.evaluate_video(posts, "instagram")
-        tt_eval = bt.evaluate_video(posts, "tiktok")
-        if len(ig_eval) >= 30:
-            rho_ig = bt.spearman([r["new"] for r in ig_eval], [r["multi"] for r in ig_eval])
-            assert rho_ig >= 0.55, f"IG Reels LOOCV regressed: {rho_ig:.3f}"
-        if len(tt_eval) >= 20:
-            rho_tt = bt.spearman([r["new"] for r in tt_eval], [r["multi"] for r in tt_eval])
-            assert rho_tt >= 0.15, f"TikTok LOOCV regressed: {rho_tt:.3f}"
-    # Verify MMR never stacks consecutive same-topic items when distinct topics exist
-    sample = [
-        {"id": f"m{i}", "title": f"Clinical Trial Audit {i}", "genre": "medical", "x_score": 80 - i, "overall_virality": 70}
-        for i in range(4)
-    ] + [
-        {"id": "s1", "title": "Black Hole Flare", "genre": "space", "x_score": 76, "overall_virality": 70},
-        {"id": "b1", "title": "Gym Bench", "genre": "ai_benchmark", "x_score": 75, "overall_virality": 70},
-    ]
-    ranked = br.mmr_rerank(sample)
-    assert ranked[0]["genre"] != ranked[1]["genre"]
-
-
-def test_visual_discovery_beats_dry_subthreshold_audit_on_ig_and_tiktok():
-    gwosc_dry = br.auto_score_item({
-        "id": "gwosc-subthreshold-audit-2026",
-        "title": "LIGO GWOSC Open Strain Sub-Threshold Coincident Trigger & Glitch-Morphology Audit (O1-O3b, All 22 Marginal Triggers)",
-        "genre": "Physics & Space",
-        "category": "gravitational-waves",
-        "tam": 70, "dm_shareability": 52, "visual_05s": 76, "ig_tam": 62,
-        "visual_cinema": 72, "text_heavy": 1, "sfw_clean": 1,
-    })
-    nba_goat = br.auto_score_item({
-        "id": "goat-bench-nba",
-        "title": "GOAT-BENCH NBA: Blind 3D Biomechanics vs. Named Reputation",
-        "genre": "Sports GOAT",
-        "category": "sports-goat",
-        "tam": 88, "dm_shareability": 86, "visual_05s": 86, "ig_tam": 88,
-        "visual_cinema": 82, "text_heavy": 0, "sfw_clean": 1,
-    })
-    gw_comp = br.auto_score_item({
-        "id": "gravitational_wave_computer_2027",
-        "title": "Collapsing Wave-Packet Supertask Computer (1+1D Spherical GR): The Error-Correction Black-Hole Paradox",
-        "genre": "Physics & Space",
-        "novelty_discovery": True,
-        "tam": 90, "dm_shareability": 86, "visual_05s": 90, "ig_tam": 88,
-        "visual_cinema": 92, "text_heavy": 0, "sfw_clean": 1,
-    })
-    assert br.is_dry_statistical_audit(gwosc_dry)
-    assert not br.is_dry_statistical_audit(nba_goat)
-    assert not br.is_dry_statistical_audit(gw_comp)
-    assert br.is_visual_discovery_story(gw_comp)
-    assert br.compute_ig_reels_score(gw_comp) > br.compute_ig_reels_score(gwosc_dry) + 15
-    assert br.compute_ig_reels_score(nba_goat) > br.compute_ig_reels_score(gwosc_dry) + 10
-    assert br.compute_tiktok_score(gw_comp) > br.compute_tiktok_score(gwosc_dry) + 15
-
-
-def test_partition_by_ready_floor_separates_sub_65_filler():
+def test_invariant_positive_exploration_support():
+    """Invariant 6: Every ready non-blocked genre has positive selection probability (zero 65-floor starvation)."""
     items = [
-        {"id": "flagship", "x_score": 78.5},
-        {"id": "borderline", "x_score": 65.0},
-        {"id": "filler", "x_score": 57.4},
+        {"id": "med-hi", "title": "10,000-Paper Clinical Trial Reversal", "genre": "medical", "conclusion_reversal": True, "prestige": 92, "status": "READY", "ready_to_publish": "YES"},
+        {"id": "space-hi", "title": "Previously Unreported Galaxy Survey of 5,000 Stars", "genre": "space", "novelty_discovery": True, "prestige": 90, "status": "READY", "ready_to_publish": "YES"},
+        {"id": "bench-hi", "title": "50-Model Frontier AI Benchmark Arena", "genre": "ai_benchmark", "prestige": 88, "status": "READY", "ready_to_publish": "YES"},
+        # Low-score (< 65) ready items in underrepresented genres must NOT be starved
+        {"id": "earth-low", "title": "Routine Ocean Buoy Note", "genre": "earth", "prestige": 75, "status": "READY", "ready_to_publish": "YES"},
+        {"id": "formal-low", "title": "Lean Proof Verification Note", "genre": "formal", "prestige": 75, "status": "READY", "ready_to_publish": "YES"},
+        {"id": "other-low", "title": "Historical Cipher Note", "genre": "other", "prestige": 75, "status": "READY", "ready_to_publish": "YES"},
     ]
-    above, below = br.partition_by_ready_floor(items, score_key="x_score")
-    assert [it["id"] for it in above] == ["flagship", "borderline"]
-    assert [it["id"] for it in below] == ["filler"]
+    for it in items:
+        br.auto_score_item(it)
+        it["x_score"] = br.compute_x_score(it)
+        it["x_genre"] = br.x_genre(it)
+
+    assert items[3]["x_score"] < 65.0
+    assert items[4]["x_score"] < 65.0
+    assert items[5]["x_score"] < 65.0
+
+    # All underrepresented genres are equally 0-count in recent_20; across seeds each must be selectable in Slot 4
+    recent_20 = ["medical"] * 8 + ["space"] * 7 + ["ai_benchmark"] * 5
+    seen_slot4_genres = set()
+    for seed in range(30):
+        q = br.build_x_queue(items, recent_genres=recent_20, seed=seed)
+        assert len(q) == len(items)  # zero floor starvation
+        slot4 = q[3]
+        assert slot4["slot_type"] == "explore"
+        assert slot4["selection_prob"] > 0.0
+        seen_slot4_genres.add(slot4["x_genre"])
+    assert {"earth", "formal", "other"}.issubset(seen_slot4_genres)
