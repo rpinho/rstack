@@ -340,6 +340,7 @@ def state_targets(prefix, specs):
         prefix + "science-gmail-poller": local / "rstack/science_gmail_seen.json",
         prefix + "model-scorer": local / "model-scorer/evaluations.jsonl",
         prefix + "trend-heat-watch": REPO / "state/trend_heat.json",
+        prefix + "offline-algorithm": REPO / "state/offline_algorithm_snapshot.json",
     }
     if specs is None:
         return list(known.values()), known

@@ -456,7 +456,8 @@ def observations(ledger, backlog, cache=None):
     last_native = max((p.get("created_at", "") for p in ledger["tweets"] if p.get("public_metrics")), default="")
     for post in sorted(ledger["tweets"], key=lambda p: p.get("created_at") or ""):
         key, metrics = post.get("id"), post.get("public_metrics")
-        if not key or not metrics or post["created_at"][:10] < START:
+        created = post.get("created_at") or post.get("posted_at") or ""
+        if not key or not metrics or not created or created[:10] < START:
             continue
         if post.get("conversation_id") != key or post.get("referenced_tweets") or post.get("in_reply_to_user_id"):
             continue

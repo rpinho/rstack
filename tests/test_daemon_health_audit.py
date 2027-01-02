@@ -290,6 +290,7 @@ def test_default_state_files_and_alternate_queue(tmp_path, monkeypatch):
         root / "publish-queue/queue.json", root / "disease-rct-factory/state.json",
         root / "rstack/science_gmail_seen.json", root / "model-scorer/evaluations.jsonl",
         tmp_path / "state/trend_heat.json",
+        tmp_path / "state/offline_algorithm_snapshot.json",
     }
     assert mapping[PREFIX + "science-gmail-poller"] == root / "rstack/science_gmail_seen.json"
     alternate = root / "rstack/publish_queue.json"

@@ -394,7 +394,12 @@ def compute_stakes_novelty(item):
     return max(0.0, min(100.0, score))
 
 
-def recent_published_genres(ledger_path=None, window=5):
+def _is_bare_url_only(text):
+    stripped = (text or "").strip()
+    return bool(stripped) and bool(re.fullmatch(r"https?://\S+", stripped))
+
+
+def recent_published_roots(ledger_path=None, window=5):
     """Read the last `window` published root posts from the ledger (most recent first)."""
     path = Path(ledger_path) if ledger_path is not None else Path(LEDGER_PATH)
     if not path.exists():
@@ -407,17 +412,50 @@ def recent_published_genres(ledger_path=None, window=5):
     seen = set()
     for t in ledger.get("tweets", []):
         tid = str(t.get("id") or "")
-        if not tid or t.get("conversation_id") != tid or t.get("referenced_tweets") or t.get("in_reply_to_user_id"):
+        if not tid:
             continue
-        ts = str(t.get("created_at") or "")
+        kind = str(t.get("type") or t.get("kind") or "").strip().lower()
+        is_explicit_reply = (
+            bool(t.get("referenced_tweets"))
+            or bool(t.get("in_reply_to_user_id"))
+            or bool(t.get("reply_to"))
+            or bool(t.get("in_reply_to"))
+            or bool(t.get("is_reply"))
+            or kind in ("reply", "own_thread_reply", "own_thread_crosslink", "crosslink", "quote")
+        )
+        if is_explicit_reply:
+            continue
+        conv_id = t.get("conversation_id")
+        if conv_id is not None and str(conv_id) != tid:
+            continue
+        text = str(t.get("text") or "").strip()
+        if not text or _is_bare_url_only(text):
+            continue
+        ts = str(
+            t.get("created_at")
+            or t.get("posted_at_utc")
+            or t.get("posted_at")
+            or t.get("published_at_utc")
+            or t.get("timestamp_utc")
+            or ""
+        )
         if ts:
             seen.add(tid)
-            entries.append((ts, tid, x_genre({"title": t.get("text", "")})))
+            item_stub = {"title": text, "topic": t.get("topic") or ""}
+            entries.append(
+                {
+                    "id": tid,
+                    "created_at": ts,
+                    "genre": x_genre(item_stub),
+                    "bucket": mmr_topic_bucket(item_stub),
+                    "text": text,
+                }
+            )
     for p in ledger.get("posts", []):
-        kind = p.get("type") or p.get("kind")
+        kind = str(p.get("type") or p.get("kind") or "").strip().lower()
         if kind not in ("post", "root", "launch_root"):
             continue
-        tid = str(p.get("tweet_id") or "")
+        tid = str(p.get("tweet_id") or p.get("id") or "")
         if not tid:
             m = re.search(r"/status/(\d+)", str(p.get("url") or p.get("post1_url") or ""))
             tid = m.group(1) if m else ""
@@ -428,16 +466,33 @@ def recent_published_genres(ledger_path=None, window=5):
             or p.get("published_at_utc")
             or p.get("timestamp_utc")
             or p.get("timestamp")
+            or p.get("created_at")
             or ""
         )
         if not ts:
             continue
         if tid:
             seen.add(tid)
-        text = " ".join(str(p.get(k) or "") for k in ("topic", "campaign", "title", "text"))
-        entries.append((ts, tid, x_genre({"title": text})))
-    entries.sort(key=lambda x: x[0])
-    return [g for _, _, g in reversed(entries[-window:])]
+        text = " ".join(str(p.get(k) or "") for k in ("topic", "campaign", "title", "text")).strip()
+        if not text or _is_bare_url_only(text):
+            continue
+        item_stub = {"title": text}
+        entries.append(
+            {
+                "id": tid,
+                "created_at": ts,
+                "genre": x_genre(item_stub),
+                "bucket": mmr_topic_bucket(item_stub),
+                "text": text,
+            }
+        )
+    entries.sort(key=lambda x: (x["created_at"], x["id"]))
+    return list(reversed(entries[-window:])) if window else list(reversed(entries))
+
+
+def recent_published_genres(ledger_path=None, window=5):
+    """Read the last `window` published root post genres from the ledger (most recent first)."""
+    return [r["genre"] for r in recent_published_roots(ledger_path=ledger_path, window=window)]
 
 
 def topic_diversity_penalty(item, recent_genres=None):
@@ -644,12 +699,13 @@ def compute_tiktok_score(it, model=None):
     return _predict_video_ridge(it, mdl, heur)
 
 
-def mmr_rerank(items, channel="x", streak_decay=MMR_STREAK_DECAY, window_decay=MMR_WINDOW_DECAY, window=MMR_WINDOW):
+def mmr_rerank(items, channel="x", streak_decay=MMR_STREAK_DECAY, window_decay=MMR_WINDOW_DECAY, window=MMR_WINDOW, recent_buckets=None):
     """Greedy Maximal Marginal Relevance (MMR) re-ranking with exponential topic-diversity decay.
 
     Applies `streak_decay**k_consec * window_decay**k_window` to items sharing the same
-    topic bucket as consecutive trailing or recent selected items, naturally interleaving
-    Astronomy/Space, Physics, AI Benchmarks, Earth, Sports, and Medical Audits.
+    topic bucket as consecutive trailing or recent selected items (including recently
+    published root buckets when `recent_buckets` is passed, most-recent-first), naturally
+    interleaving Astronomy/Space, Physics, AI Benchmarks, Earth, Sports, and Medical Audits.
     """
     score_key = {
         "x": "x_score",
@@ -661,7 +717,7 @@ def mmr_rerank(items, channel="x", streak_decay=MMR_STREAK_DECAY, window_decay=M
     remaining = list(items)
     remaining.sort(key=sort_key_for_channel(channel))
     selected = []
-    selected_buckets = []
+    selected_buckets = list(reversed(recent_buckets[:window])) if recent_buckets else []
     while remaining:
         best_idx = 0
         best_tuple = None
@@ -703,7 +759,7 @@ def compute_overall_virality(it):
     )
 
 
-def enrich_scores(data, recent_genres=None, trend_heat=None):
+def enrich_scores(data, recent_genres=None, trend_heat=None, recent_buckets=None):
     # Migrate the legacy formula without touching the other channel descriptions.
     if "scoring_formula" in data:
         new_x_desc = (
@@ -723,10 +779,15 @@ def enrich_scores(data, recent_genres=None, trend_heat=None):
             new_x_desc,
         )
     if recent_genres is None:
-        recent_genres = recent_published_genres()
+        roots = recent_published_roots()
+        recent_genres = [r["genre"] for r in roots]
+        if recent_buckets is None:
+            recent_buckets = [r["bucket"] for r in roots]
     if trend_heat is None:
         trend_heat = load_trend_heat()
     data["recent_published_genres"] = list(recent_genres)
+    if recent_buckets is not None:
+        data["recent_published_buckets"] = list(recent_buckets)
     for it in data["items"]:
         auto_score_item(it)
         it["x_genre"] = x_genre(it)
@@ -797,7 +858,7 @@ def enrich_scores(data, recent_genres=None, trend_heat=None):
                     )
     # Assign deterministic 1-indexed backlog_rank across all unpublished items (MMR-interleaved on X)
     unpublished = [it for it in data["items"] if str(it.get("status", "")).upper() != "PUBLISHED"]
-    unpublished = mmr_rerank(unpublished, channel="x")
+    unpublished = mmr_rerank(unpublished, channel="x", recent_buckets=recent_buckets)
     for idx, it in enumerate(unpublished, 1):
         it["backlog_rank"] = idx
     for it in data["items"]:
@@ -959,7 +1020,7 @@ def render_md(data, channel="x", ready_only=False, use_mmr=True):
     if ready_only:
         items = [it for it in items if it.get("ready_to_publish") == "YES"]
     if channel == "x" and use_mmr:
-        items = mmr_rerank(items, channel="x")
+        items = mmr_rerank(items, channel="x", recent_buckets=data.get("recent_published_buckets"))
     else:
         items.sort(key=sort_key_for_channel(channel))
 
