@@ -2,7 +2,7 @@
 """Ground-truth Precision/Recall evaluator for `ideas-factory`.
 
 Exercises the LIVE `tools/backlog_ranker.py` TAM scorer (`auto_score_item` +
-`compute_x_score`) plus strict primary-archive URL/hostname/format validation,
+`heuristic_x_score`) plus strict primary-archive URL/hostname/format validation,
 1-sentence falsifiability/control checks, duplicate-slug/title detection, and
 anti-noise filtering. Zero label-reading shortcuts.
 """
@@ -170,15 +170,16 @@ def score_idea(item: Dict, published_slugs: Iterable[str] = ()) -> Tuple[bool, L
         "genre": category,
     }
     scored = br.auto_score_item(candidate)
-    x_score = br.compute_x_score(scored)
+    # Intake thresholds were set on the original scale. Genre priors apply at publication.
+    x_score = br.heuristic_x_score(scored)
     tam = float(scored.get("tam", 0))
     prestige = float(scored.get("prestige", 0))
 
     if (tam >= 74.0 and x_score >= 73.0) or (prestige >= 85.0 and tam >= 60.0 and x_score >= 66.0):
-        reasons.append(f"accept:tam={tam:.0f},x_score={x_score:.1f},prestige={prestige:.0f}")
+        reasons.append(f"accept:tam={tam:.0f},x_heuristic={x_score:.1f},prestige={prestige:.0f}")
         return True, reasons
 
-    reasons.append(f"reject:low_tam_or_x_score(tam={tam:.0f},x_score={x_score:.1f})")
+    reasons.append(f"reject:low_tam_or_x_score(tam={tam:.0f},x_heuristic={x_score:.1f})")
     return False, reasons
 
 

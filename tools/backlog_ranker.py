@@ -14,8 +14,9 @@ try:
 except Exception:
     _bsg = None
 
-BACKLOG_PATH = os.path.expanduser("~/dev/ai-research-tools/state/publish_backlog.json")
-MD_OUT = os.path.expanduser("~/dev/ai-research-tools/state/PUBLISH_BACKLOG.md")
+STATE = Path(__file__).resolve().parents[1] / "state"
+BACKLOG_PATH = str(STATE / "publish_backlog.json")
+MD_OUT = str(STATE / "PUBLISH_BACKLOG.md")
 READY_STATUSES = {"READY", "READY_TO_LAUNCH", "READY_TO_PUBLISH", "CARDS_READY", "SCHEDULED"}
 
 
@@ -26,8 +27,7 @@ def _clamp(val, lo=0, hi=100):
 def auto_score_item(it):
     """Automatically estimate TAM and channel sub-scores when not explicitly provided.
 
-    Uses deterministic keyword/genre/signal priors calibrated to @rpinho_sci's
-    empirical engagement audit (journal/disease audits > AI benchmarks > space > earth/history > math).
+    Keep these legacy features stable for the historical comparison and video channels.
     """
     if it.get("tam") is not None and it.get("x_tam") is not None and it.get("x_debate") is not None:
         return it
@@ -115,10 +115,8 @@ def auto_score_item(it):
     return it
 
 
-def compute_x_score(it):
-    # Backtested on N=42 Dec 2026 @rpinho_sci X posts (Spearman views +0.586 -> +0.745):
-    # X rewards: AI/Science/Sports Twitter TAM (30%) + debate/tribal heat (30%)
-    #          + QT Magnet (big-account/lab amplification, 25%) + 0.5s visual hook (15%)
+def heuristic_x_score(it):
+    """Original X formula, also used as the fixed backtest baseline."""
     tam = it.get("tam", 70)
     dm = it.get("dm_shareability", 70)
     vis = it.get("visual_05s", 70)
@@ -134,8 +132,73 @@ def compute_x_score(it):
     )
 
 
+# X calibration from original roots. Refit with tools/backtest_backlog_ranker.py.
+# Scores are priority indices, not probabilities or expected view counts.
+X_PRIORS = {
+    "ai_audit": 40, "ai_benchmark": 50, "earth": 40, "formal": 40,
+    "holiday": 40, "medical": 50, "other": 30, "pooled": 40,
+    "science": 50, "space": 50, "sports": 50,
+}
+
+
+def x_genre(item):
+    """Use subject matter before generic words such as audit, AI or benchmark."""
+    topic = " ".join(str(item.get(k) or "") for k in ("domain", "genre", "category", "title"))
+    topic = topic.lower().replace("_", " ")
+
+    def matches(pattern):
+        return re.search(r"\b(?:" + pattern + r")\b", topic) is not None
+
+    if matches(r"santa|norad"):
+        return "holiday"
+    if matches(r"space[- ]weather"):
+        return "space"
+    if matches(r"history-ciphers|history-epidemiology"):
+        return "other"
+    earth = any(re.match(r"earth\b", str(item.get(k) or ""), re.I)
+                for k in ("domain", "genre", "category"))
+    if earth or matches(
+        r"weather|hurricanes?|lightning|bermuda|sinkholes?|seamounts?|ocean|"
+        r"earthquakes?|quakes?|seismic|volcano\w*|tsunami|rogue wave|shipwrecks?|"
+        r"seabed|eclipse|mh370|climate|tornado\w*|typhoon\w*|flooding|hunga tonga"
+    ):
+        return "earth"
+    if matches(r"christmas"):
+        return "holiday"
+    if matches(r"ai coaches|benchmark-fitness|physics soccer arena|model olympics"):
+        return "ai_benchmark"
+    if matches(r"goat|sports?|soccer|nfl|nba|mlb|nhl|tennis|cricket|boxing|football|basketball"):
+        # Model Olympics compares AI agents, not historical athletes.
+        if not matches(r"olympic\w*"):
+            return "sports"
+    if matches(r"homelessness|deepfake|science papers|science a fraud|research labs"):
+        return "science"
+    if matches(r"medical|medicine|biomedical|clinical|trials?|rcts?|disease\w*|oncology|"
+               r"cancer|diabetes|alzheimer\w*|glp-1|ozempic|pharma|fda|allergy|cardiology"):
+        return "medical"
+    if matches(r"lean|lean4|formal verification|proofs?|erd[oő]s|math records|tao"):
+        return "formal"
+    if matches(r"space|astronomy|gaia|tess|nasa|telescope\w*|stars?|planet\w*|galax\w*|"
+               r"asteroids?|alien\w*|seti|black hole|dyson|supergiants?|three-body|stellar"):
+        return "space"
+    if matches(r"claude conjectures?|ai audits?|x algorithm|metascience"):
+        return "ai_audit"
+    if matches(r"bench(?:marks?)?|ai models?|ais|llms?|sycophancy|gpt|gemini|chatgpt|ai coaches"):
+        return "ai_benchmark"
+    if matches(r"papers?|audits?|audited|journals?|open science|nature|elife|plos|peer review"):
+        return "science"
+    return "other"
+
+
+def compute_x_score(it, priors=None):
+    """Keep one quarter of the editorial score to differentiate similar posts."""
+    if priors is None:
+        priors = X_PRIORS
+    prior = priors.get(x_genre(it), priors["pooled"])
+    return round(0.75 * prior + 0.25 * heuristic_x_score(it), 1)
+
+
 def compute_ig_reels_score(it):
-    # Backtested on N=35 live Zernio IG Reels (Spearman views +0.657 -> +0.740, likes +0.439 -> +0.699):
     # IG Reels rewards <=30s visual-phenomenon cinema (45%) + universal human TAM (30%)
     # + partner/friend DM shareability (25%), minus text-heavy (-10) and non-SFW caption (-6) penalties.
     tam = it.get("tam", 70)
@@ -152,7 +215,6 @@ def compute_ig_reels_score(it):
 
 
 def compute_tiktok_score(it):
-    # Backtested on N=35 live Zernio TikToks (Spearman views +0.080 -> +0.538, likes -0.135 -> +0.251):
     # TikTok rewards pure <=30s visual-phenomenon cinema (65%) + 0.5s scroll-stop (35%),
     # minus strong text-heavy benchmark/audit (-16) and strict SFW (-14) penalties.
     vis = it.get("visual_05s", 70)
@@ -178,8 +240,18 @@ def compute_overall_virality(it):
 
 
 def enrich_scores(data):
+    # Migrate the legacy formula without touching the other channel descriptions.
+    if "scoring_formula" in data:
+        data["scoring_formula"] = data["scoring_formula"].replace(
+            "x_score = 0.30*x_tam + 0.30*x_debate + 0.25*qt_magnet + 0.15*visual_05s",
+            "x_heuristic = 0.30*x_tam + 0.30*x_debate + 0.25*qt_magnet + 0.15*visual_05s"
+            "; x_score = round(0.75*x_prior + 0.25*x_heuristic, 1)",
+        )
     for it in data["items"]:
         auto_score_item(it)
+        it["x_genre"] = x_genre(it)
+        it["x_prior"] = X_PRIORS.get(it["x_genre"], X_PRIORS["pooled"])
+        it["x_heuristic"] = heuristic_x_score(it)
         it["x_score"] = compute_x_score(it)
         it["ig_reels_score"] = compute_ig_reels_score(it)
         it["tiktok_score"] = compute_tiktok_score(it)
@@ -408,6 +480,9 @@ def render_md(data, channel="x", ready_only=False):
         "",
         f"Updated: `{data['updated_at']}` | Sorted by: **`{channel.upper()}`**{filter_note} | Total Unpublished: **{total_unpublished}** | Ready Now: **{ready_count}**",
         "",
+        "X priority weights the historical genre tier at 75% and the original score at 25%. "
+        "Scores are for ranking. [See the backtest and limitations](BACKLOG_RANKER_BACKTEST.md).",
+        "",
         "| Rank | X | IG Reels | TikTok | Viral | RG Fit | TAM | Prest | Ready | Genre | Best Window (ET) | Hub | Repo | Zenodo DOI | What's Missing | ID | Title |",
         "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|---|:---:|---|---|",
     ]
@@ -416,22 +491,24 @@ def render_md(data, channel="x", ready_only=False):
         lines.append(
             f"| {i} | **{it['x_score']:.1f}** | **{it['ig_reels_score']:.1f}** | **{it['tiktok_score']:.1f}** | {it['overall_virality']:.1f} | "
             f"{it.get('reply_guy_fit', 70)} | {it.get('tam', 70)} | {it.get('prestige', 50)} | `{it.get('ready_to_publish', 'NO')}` | "
-            f"{it.get('genre', it.get('category', ''))} | {window} | `{it.get('hub_repo', '')}` | `{it.get('repo', '')}` | `{it.get('zenodo_doi', '')}` | "
+            f"{it.get('genre') or it.get('category') or it.get('x_genre', '')} | {window} | `{it.get('hub_repo', '')}` | `{it.get('repo', '')}` | `{it.get('zenodo_doi', '')}` | "
             f"{it.get('whats_missing', '')} | `{it['id']}` | {it['title']} |"
         )
 
     if data.get("empirical_backtest"):
         lines += [
             "",
-            "## Empirical Backtest (Predicted vs Actual @rpinho_sci Performance)",
+            "## Selected historical snapshots",
             "",
-            "| Post | Channel | Predicted | Actual Result | Lesson |",
-            "|---|---|---:|---|---|",
+            "These legacy examples predate the X recalibration. Their view counts have different capture dates.",
+            "",
+            "| Post | Channel | Reported result |",
+            "|---|---|---|",
         ]
-        for b in data["empirical_backtest"]:
-            lines.append(
-                f"| {b['post']} | {b['channel']} | {b['predicted']} | {b['actual']} | {b['lesson']} |"
-            )
+        for row in data["empirical_backtest"]:
+            if not row["post"].startswith("Multi-Platform Backtest Summary"):
+                result = row["actual"].replace("|", "&#124;")
+                lines.append(f"| {row['post']} | {row['channel']} | {result} |")
 
     with open(MD_OUT, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")

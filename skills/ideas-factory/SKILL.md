@@ -12,17 +12,17 @@ Built on the 6-stage Universal Factory Chassis (`tools/factory_core.py`). Conver
 ## 1. Intake
 - **Saved X bookmarks & daily digests:** high-signal scientific leads, real public viral claims to test empirically (auditing genuine "creator folklore" on raw data rather than internal ops questions), and newly released public datasets.
 - **Community registries (`state/community_registries.md`):** open tracks on PublicPaper, Skydex, Earthdex, Pastdex, and Tao Optimization Problems.
-- **Historical engagement prior (`state/rpinho_sci_published_ledger.json` + `state/BACKTEST_TAM_MODEL_1227.md`):** empirical category medians (Universal Benchmarks > Space Discovery > Earth/History > Science Audits > Sports/AI-Science > Holiday/Niche).
+- Read [the X backtest](../../state/BACKLOG_RANKER_BACKTEST.md) for genre medians, sample sizes and the limits of the refreshed estimates. Individual viral examples can distort the average.
 
 ## 2. Domain Line (`tools/assembly_line.py --status` + `eval_factory.py --item`)
 Run deterministic topic-triage rules before spending compute on a lane, because compute spent on paywalled, non-falsifiable, or low-TAM topics cannot be recovered downstream:
 1. **Primary-Data Gate:** Confirm an open, downloadable primary archive exists (FITS/HDF5/JATS XML/CSV/TAP/API). Secondary-blog rumors and paywalled abstracts fail reproducibility at Stage 1.
 2. **Falsifiability & 1-Sentence Method Gate:** State the core test in 1 sentence with 1 concrete KPI and a negative control so blind referees can verify it cleanly.
-3. **TAM & Follower-Graph Expansion Gate:** Score via `tools/backlog_ranker.py` (`auto_score_item` + `compute_x_score`) to favor topics with broad human interest, clear stakes, and QT-magnet potential beyond narrow niche bubbles.
+3. **TAM & Follower-Graph Expansion Gate:** Use `auto_score_item` and `heuristic_x_score` from `tools/backlog_ranker.py` for the existing intake thresholds. Publication ranking uses `compute_x_score`, which also incorporates historical genre performance.
 4. **De-duplication & Anti-Noise Filter:** Filter out already-published duplicates, social/Slack drama, internal ops trivia, and abstract simulations lacking a concrete human hook.
 
 ## 3. Ground-Truth Calibration (`gold_set.json` + `scripts/eval_factory.py`)
-Calibrated against real historical breakout hits (Gaia DR4 5-star system `236K` views, 31,545 clinical trials audit `182.6K` views, Partner-AI-Bench `1.2M` views, NASA Roman S3 Day-1 `81.2K` views, Kilauea 20/20 precursors, Ocean Station Papa 24.13m rogue wave) versus real historical underperformers and rejected noise (abstract simulated-body Olympiad `663` views, holiday-only trivia `1.6K` views, Slack drama, secondary-blog rumors, duplicate reruns). `eval_factory.py` invokes the live `backlog_ranker.py` scoring engine plus archive-URL, duplicate-slug, and anti-noise checks.
+The gold set tests intake decisions, archive URLs, duplicate slugs and noise filters. Run the publication backtest separately to evaluate ranking against realized impressions.
 
 ```bash
 python3 skills/ideas-factory/scripts/eval_factory.py
