@@ -31,8 +31,8 @@ dirs=()
 for dir in "$@"; do
   dir=${dir%/}
   if [[ $dir == *'*'* ]]; then
-    if found=$(${=ssh_cmd} "$host" "for d in $dir; do [ -f \"\$d/everyday-grades.jsonl\" ] && echo \"\$d\"; done; true"); then
-      dirs+=(${(f)found})
+    if found=$(${=ssh_cmd} "$host" "setopt nullglob 2>/dev/null || true; for d in $dir; do [ -f \"\$d/everyday-grades.jsonl\" ] && echo \"\$d\"; done; true"); then
+      [[ -n $found ]] && dirs+=(${(f)found})
     else
       print -u2 -- "grades-mirror: could not expand $host:$dir; its last copies stay"
       failed=1

@@ -38,9 +38,9 @@ WORK_START_MARKER = "<!-- WORK-STATS:START -->"
 WORK_END_MARKER = "<!-- WORK-STATS:END -->"
 
 UPSTREAM_REPOS = [
-    ("Skydex (Astronomy)", "WoshuaJolk/skydex", "https://skydex.org"),
-    ("Earthdex (Earth & Ocean)", "WoshuaJolk/earthdex", "https://earthdex.org"),
-    ("Pastdex (History & Archives)", "WoshuaJolk/pastdex", "https://pastdex.org"),
+    ("Skydex (Astronomy)", "dexes-org/skydex", "https://skydex.org"),
+    ("Earthdex (Earth & Ocean)", "dexes-org/earthdex", "https://earthdex.org"),
+    ("Pastdex (History & Archives)", "dexes-org/pastdex", "https://pastdex.org"),
     (
         "Terence Tao's Table of Constants",
         "teorth/optimizationproblems",
@@ -127,7 +127,7 @@ def run_cmd(
 
 def gh_search_count(query: str) -> int:
     res = run_cmd(
-        ["gh", "api", "-X", "GET", "search/issues", "-f", f"q={query}", "--jq", ".total_count"],
+        ["gh", "api", "--method", "GET", "search/issues", "-f", f"q={query}", "--jq", ".total_count"],
         timeout=30,
     )
     return int(res.stdout.strip())
