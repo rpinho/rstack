@@ -10,7 +10,7 @@ Trigger phrases: **"do the thing"**, **"do the AI thing"**, **"do the magic thin
 ## Procedure (Zero Hand-Holding)
 
 1. **Read On-Disk State First (1 turn, parallel):**
-   - `~/dev/ai-research-tools/state/moonshots_backlog.json` (blocked hard problems + moonshots + specialist model routing)
+   - `~/dev/ai-research-tools/state/moonshots/MOONSHOTS.json` (canonical 3-lab refereed Moonshots registry + specialist model routing)
    - `~/dev/ai-research-tools/state/ideas_backlog.json` (queued ideas)
    - `~/dev/ai-research-tools/state/publish_backlog.json` (nearly-ready launches needing 1 final polish)
    - Check `/api/v1/credits` (OpenRouter balance) and prefer **`$0` native CLIs** (`claude -p`, `codex exec`, `agy`) first.
@@ -32,4 +32,4 @@ Trigger phrases: **"do the thing"**, **"do the AI thing"**, **"do the magic thin
    - `benchmark_sanity_gate.py` before rendering any leaderboard card.
    - Route new studies into existing 1-word domain hub repos (`biology`, `science`, `space`, `earth`, `ocean`, `aliens`, `math`, `ricardo-bench`); keep `rpinho/ricardo-bench` PRIVATE until explicit launch approval.
    - **NEVER post externally on X, IG, TikTok, or email autonomously** — stage `xlint PASS` + `story_gate 7/7 PASS` drafts and visuals on disk so Ricardo wakes up to ready-to-approve deliverables.
-   - Update `moonshots_backlog.json` / `publish_backlog.json` with exact results, failures, and next angles so every run leaves the disk smarter.
+   - Update `state/moonshots/MOONSHOTS.json` / `publish_backlog.json` with exact results, failures, and next angles so every run leaves the disk smarter.

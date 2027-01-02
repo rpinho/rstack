@@ -594,10 +594,12 @@ def ingest_ideas_backlog(repo_root: Path) -> List[Dict[str, Any]]:
 
 
 def ingest_moonshots(repo_root: Path) -> List[Dict[str, Any]]:
-    """Ingest moonshots and their concrete next_angles from state/moonshots_backlog.json or MOONSHOTS.md."""
+    """Ingest moonshots and their concrete next_angles from state/moonshots/MOONSHOTS.json (or legacy moonshots_backlog.json / MOONSHOTS.md)."""
     state_dir = repo_root / "state"
-    json_path = state_dir / "moonshots_backlog.json"
-    md_path = state_dir / "MOONSHOTS.md"
+    canonical_json = state_dir / "moonshots" / "MOONSHOTS.json"
+    json_path = canonical_json if canonical_json.exists() else (state_dir / "moonshots_backlog.json")
+    canonical_md = state_dir / "moonshots" / "MOONSHOTS.md"
+    md_path = canonical_md if canonical_md.exists() else (state_dir / "MOONSHOTS.md")
     out: List[Dict[str, Any]] = []
 
     if json_path.exists():
