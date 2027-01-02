@@ -41,23 +41,40 @@ ZENODO_URL_RE = re.compile(r"https://(?:doi\.org/10\.5281/zenodo\.\d+|zenodo\.or
 TRAILING_PUNCT = ".,);:]'\""
 
 
+def _post_id(post: dict) -> str | None:
+    tid = post.get("tweet_id") if post.get("tweet_id") is not None else post.get("id")
+    return str(tid) if tid is not None else None
+
+
+def _parent_id(post: dict) -> str | None:
+    pid = post.get("in_reply_to") if post.get("in_reply_to") is not None else post.get("reply_to")
+    return str(pid) if pid is not None else None
+
+
 def load_posts(ledger_path: pathlib.Path) -> list[dict]:
     data = json.loads(ledger_path.read_text(encoding="utf-8"))
-    return data.get("posts", data) if isinstance(data, dict) else data
+    if isinstance(data, dict):
+        posts: list[dict] = []
+        for key in ("posts", "tweets"):
+            val = data.get(key)
+            if isinstance(val, list):
+                posts.extend(val)
+        return posts
+    return data
 
 
 def collect_thread_posts(posts: list[dict], root_tweet_id: str) -> list[dict]:
-    """Walk root_tweet_id + all transitive in_reply_to descendants in ledger."""
+    """Walk root_tweet_id + all transitive in_reply_to/reply_to descendants in ledger."""
     root_id = str(root_tweet_id)
     by_id: dict[str, dict] = {}
     children: dict[str, list[dict]] = {}
     for p in posts:
-        tid = p.get("tweet_id")
+        tid = _post_id(p)
         if tid is not None:
-            by_id[str(tid)] = p
-        parent = p.get("in_reply_to")
+            by_id[tid] = p
+        parent = _parent_id(p)
         if parent is not None:
-            children.setdefault(str(parent), []).append(p)
+            children.setdefault(parent, []).append(p)
 
     thread: list[dict] = []
     visited: set[str] = set()
@@ -71,9 +88,9 @@ def collect_thread_posts(posts: list[dict], root_tweet_id: str) -> list[dict]:
         if curr_id in by_id:
             thread.append(by_id[curr_id])
         for child in children.get(curr_id, []):
-            child_id = child.get("tweet_id")
-            if child_id is not None and str(child_id) not in visited:
-                queue.append(str(child_id))
+            child_id = _post_id(child)
+            if child_id is not None and child_id not in visited:
+                queue.append(child_id)
             elif child_id is None:
                 thread.append(child)
 
@@ -226,7 +243,7 @@ def check_launch(
     posts = load_posts(ledger_path)
     failures: list[str] = []
 
-    root = next((p for p in posts if str(p.get("tweet_id")) == str(root_tweet_id)), None)
+    root = next((p for p in posts if _post_id(p) == str(root_tweet_id)), None)
     if not root:
         failures.append(f"ROOT_NOT_IN_LEDGER ({root_tweet_id})")
 
@@ -247,23 +264,26 @@ def check_launch(
                 "CROSSLINK_UNSPECIFIED (pass --prior-same-topic-id <id> or --no-prior-same-topic)"
             )
         else:
+            prior_id = str(prior_same_topic_id)
+            curr_id = str(root_tweet_id)
+            prior_thread_posts = collect_thread_posts(posts, prior_id)
             has_forward = any(
-                str(p.get("in_reply_to")) == str(prior_same_topic_id)
-                and p.get("type") in ("own_thread_crosslink", "own_thread_reply")
-                for p in posts
+                _post_id(p) != prior_id
+                and curr_id in extract_post_text(p)
+                for p in prior_thread_posts
             )
             has_backward = any(
-                p.get("type") == "own_thread_crosslink"
-                and str(p.get("in_reply_to")) != str(prior_same_topic_id)
-                for p in posts
+                _post_id(p) != curr_id
+                and prior_id in extract_post_text(p)
+                for p in thread_posts
             )
             if not has_forward:
                 failures.append(
-                    f"MISSING_FORWARD_CROSSLINK (no own_thread_crosslink replying to prior {prior_same_topic_id})"
+                    f"MISSING_FORWARD_CROSSLINK (no reply in prior thread {prior_id} linking forward to {curr_id})"
                 )
             if not has_backward:
                 failures.append(
-                    f"MISSING_BACKWARD_CROSSLINK (no own_thread_crosslink from thread {root_tweet_id} back to {prior_same_topic_id})"
+                    f"MISSING_BACKWARD_CROSSLINK (no reply in thread {curr_id} linking back to {prior_id})"
                 )
 
     if verify_live_png:

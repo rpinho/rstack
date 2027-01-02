@@ -1,6 +1,8 @@
-"""Compatibility of the draft gate with existing research link requirements."""
+"""Compatibility of the draft gate and strict circular cross-link enforcement."""
 
-from tools.launch_postflight_gate import check_draft_text
+import json
+
+from tools.launch_postflight_gate import check_draft_text, check_launch
 
 
 def test_draft_outreach_is_opt_in(tmp_path):
@@ -20,3 +22,47 @@ def test_outreach_note_cannot_supply_missing_public_links(tmp_path):
     )
     assert not ok
     assert {failure.split()[0] for failure in failures} == {"MISSING_GITHUB_LINK", "MISSING_ZENODO_DOI"}
+
+
+def test_circular_crosslinks_enforce_both_directions_on_tweets_schema(tmp_path):
+    ledger = tmp_path / "ledger.json"
+    base_tweets = [
+        {"id": "100", "text": "Prior astronomy discovery"},
+        {"id": "200", "text": "New astronomy discovery"},
+        {
+            "id": "201",
+            "reply_to": "200",
+            "text": "https://github.com/rpinho/space https://doi.org/10.5281/zenodo.9999999",
+        },
+        # Unrelated crosslink elsewhere in ledger must NOT falsely satisfy backward link
+        {
+            "id": "999",
+            "reply_to": "888",
+            "type": "own_thread_crosslink",
+            "text": "https://x.com/rpinho_sci/status/777",
+        },
+    ]
+    ledger.write_text(json.dumps({"tweets": base_tweets}))
+    ok, failures = check_launch(ledger, "200", prior_same_topic_id="100")
+    assert not ok
+    codes = {f.split()[0] for f in failures}
+    assert "MISSING_FORWARD_CROSSLINK" in codes
+    assert "MISSING_BACKWARD_CROSSLINK" in codes
+
+    # Add only backward link -> still fails on forward
+    base_tweets.append(
+        {"id": "202", "reply_to": "201", "type": "own_thread_crosslink", "text": "https://x.com/rpinho_sci/status/100"}
+    )
+    ledger.write_text(json.dumps({"tweets": base_tweets}))
+    ok, failures = check_launch(ledger, "200", prior_same_topic_id="100")
+    assert not ok
+    assert {f.split()[0] for f in failures} == {"MISSING_FORWARD_CROSSLINK"}
+
+    # Add forward link from prior thread 100 -> 200 -> PASS
+    base_tweets.append(
+        {"id": "203", "reply_to": "100", "type": "own_thread_crosslink", "text": "https://x.com/rpinho_sci/status/200"}
+    )
+    ledger.write_text(json.dumps({"tweets": base_tweets}))
+    ok, failures = check_launch(ledger, "200", prior_same_topic_id="100")
+    assert ok, failures
+    assert failures == []
